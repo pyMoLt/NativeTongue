@@ -23,6 +23,8 @@
 
 Hold a key, speak, let go: NativeTongue types what you said into whatever app you are using. Speech recognition, commands, formatting, vocabulary and the optional AI step all run on your Mac. There is no account, no cloud service, no telemetry and no automatic update check.
 
+NativeTongue grew out of [Hex](https://github.com/kitlangton/Hex) by Kit Langton – [thank you!](#a-big-thank-you-to-hex-)
+
 ## Features
 
 **Dictation**
@@ -63,8 +65,9 @@ Pick the speech model that suits you; the app recommends one per mode. Models ar
 | Family | Runtime | Good for |
 |---|---|---|
 | Parakeet (TDT v2, v3, Ultra) | FluidAudio · Core ML | Fast everyday dictation |
-| Whisper (Large v3, Large v3 Turbo and smaller) | WhisperKit · Core ML | Literal mode, many languages |
+| Whisper (Large v3, Large v3 Turbo, Turbo German and smaller) | WhisperKit · Core ML | Literal mode, many languages |
 | Qwen3-ASR (0.6B, 1.7B) | MLX | English and Asian languages |
+| Parakeet Ultra, Qwen3-ASR 1.7B *(experimental, macOS 27)* | Apple Core AI | Live streaming / very low memory |
 | Nemotron 3.5 Streaming, Voxtral Mini 4B Realtime | Core ML · MLX | Streaming mode |
 | Apple SpeechAnalyzer | Apple Speech | No extra download size |
 
@@ -112,12 +115,13 @@ scripts/build-dist.sh
 | `Hex/` | SwiftUI/AppKit app, features (TCA), model clients |
 | `HexCore/` | Dictation pipeline, commands, numbers, lexicon, AI styles, profiles, tests |
 | `HexTests/` | App and integration tests |
-| `Packages/LocalASRSpeech/` | Vendored Qwen3-ASR runtime, local LLM and streaming engines |
+| `Packages/LocalASRSpeech/` | Vendored Qwen3-ASR runtime, local LLM, streaming engines and the Core AI runtimes (macOS 27) |
 
 ## Versions
 
 | Version | Highlights |
 |---|---|
+| **3.2** | Literal fine-tuning (no model punctuation, sturdier commands, numbers), gap fill for Whisper, Core AI models (macOS 27), Whisper Turbo German |
 | **3.0** | New design, appearance and text size, AI styles, profiles per app, Command Mode, context |
 | **2.5** | Streaming mode, local AI post-processing |
 | **2.0** | Rebuilt dictation core: Normal/Literal, commands, Dictation Box, vocabulary, files |
@@ -125,6 +129,14 @@ scripts/build-dist.sh
 
 See the [changelog](CHANGELOG.md) for details.
 
+## A big thank you to Hex 💜
+
+NativeTongue would not exist without **[Hex](https://github.com/kitlangton/Hex)** by **[Kit Langton](https://github.com/kitlangton)**.
+
+Hex showed how simple and pleasant on-device dictation on the Mac can be: hold a key, speak, let go. Its clean Swift and Composable Architecture foundation, the hotkey handling and the first WhisperKit and Parakeet integration were the starting point for this project. Everything in NativeTongue grew on top of that work.
+
+Thank you, Kit, for building Hex and for sharing it as open source under the MIT license. If you like NativeTongue, please go and give **[Hex a star](https://github.com/kitlangton/Hex)** too.
+
 ## Credits and license
 
-NativeTongue is MIT licensed. It started as a fork of [Hex](https://github.com/kitlangton/Hex) by Kit Langton (MIT) and has since been rebuilt. It uses [WhisperKit](https://github.com/argmaxinc/WhisperKit), [FluidAudio](https://github.com/FluidInference/FluidAudio), [MLX Swift](https://github.com/ml-explore/mlx-swift) and [The Composable Architecture](https://github.com/pointfreeco/swift-composable-architecture). Model weights have their own licenses, shown in the app before installing.
+NativeTongue is MIT licensed. It started as a fork of [Hex](https://github.com/kitlangton/Hex) by Kit Langton (MIT) and has since been rebuilt. It uses [WhisperKit](https://github.com/argmaxinc/WhisperKit), [FluidAudio](https://github.com/FluidInference/FluidAudio), [MLX Swift](https://github.com/ml-explore/mlx-swift), Apple's [coreai-models](https://github.com/apple/coreai-models) (CoreAISpeech), [coreai-kit](https://github.com/mattt/coreai-kit) and [The Composable Architecture](https://github.com/pointfreeco/swift-composable-architecture). Model weights have their own licenses, shown in the app before installing.
