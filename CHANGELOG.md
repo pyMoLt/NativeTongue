@@ -2,6 +2,18 @@
 
 All notable NativeTongue changes. The app version is set in the Xcode project.
 
+## 3.3.0
+
+### Added
+
+- **Cohere Transcribe 2** (2B) and **Cohere Transcribe 2 Nano** (450M), 8-bit MLX: Cohere's open speech models from December 2026, 14 languages. On our recordings the most accurate models in the app pipeline (Cohere 2 7.0 % WER, Nano 10.9 %; Parakeet Ultra 9.4 %, Whisper Turbo 9.9 %). Normal mode uses Cohere's clean transcript (no fillers or repeats), Literal mode the verbatim one. Swift port of mlx-audio's `cohere_asr_v2` (`CohereTranscribe2ASR`), checked against the reference.
+- **Cohere Transcribe 2 Nano on the Neural Engine** (experimental, macOS 27): same accuracy as MLX at about a third of the power; own Core AI host for coder543's bundles (`CohereTranscribe2CoreAI`, weak-linked like the other Core AI models).
+- Model cards with measured accuracy, memory, speed and energy.
+
+### Removed
+
+- Cohere Transcribe (03-2026) and its runtime; a saved selection moves to Cohere Transcribe 2.
+
 ## 3.2.2
 
 ### Changed

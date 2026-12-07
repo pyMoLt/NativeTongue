@@ -102,6 +102,8 @@ public struct HexSettings: Codable, Equatable, Sendable {
 	public static let retiredModels: [String: String] = [
 		"openai_whisper-large-v3-v20240930": "openai_whisper-large-v3-v20240930_turbo",
 		"openai_whisper-large-v3-v20240930_turbo_632MB": "openai_whisper-large-v3-v20240930_turbo",
+		// 3.3: Cohere Transcribe (03-2026) replaced by Cohere Transcribe 2.
+		"cohere-transcribe-2b-8bit-mlx": "cohere-transcribe-2-8bit-mlx",
 	]
 
 	private mutating func normalizeSettings() {

@@ -352,7 +352,7 @@ private struct RuntimeChip: View {
       ("GPU", "square.stack.3d.up")
     case .appleSpeechAnalyzer:
       ("macOS", "apple.logo")
-    case .parakeetCoreAI, .qwen3CoreAI:
+    case .parakeetCoreAI, .qwen3CoreAI, .cohereCoreAI:
       ("Core AI · macOS 27", "cpu.fill")
     }
   }

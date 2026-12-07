@@ -25,7 +25,8 @@ final class EngineSmokeTests: XCTestCase {
 		"parakeet-tdt-0.6b-v3-coreml",
 		"qwen3-asr-1.7b-8bit-mlx",
 		"canary-1b-v2-int4-coreml",
-		"cohere-transcribe-2b-8bit-mlx",
+		"cohere-transcribe-2-nano-8bit-mlx",
+		"cohere-transcribe-2-8bit-mlx",
 		"apple-speechanalyzer-dictation",
 	]
 
@@ -600,6 +601,47 @@ final class EngineSmokeTests: XCTestCase {
 		Self.metric("MEMORY model=\(model) clip=\(clip) seconds=\(String(format: "%.1f", seconds)) loadedMB=\(loaded.current) peakMB=\(loaded.peak) afterUnloadMB=\(after.current)")
 	}
 
+	/// Memory, speed and energy per model (LOCAL_ASR_RESOURCE_MODELS=id,id; clips from
+	/// LOCAL_ASR_TEST_AUDIO_DIR; markers to LOCAL_ASR_RESOURCE_OUT). Per model: idle baseline,
+	/// warm-up pass over all clips, timed pass, 6 s hold with the model loaded, unload. An external
+	/// power and vm_stat log is matched to the epoch markers (dev-docs werkzeuge/resource_probe.sh).
+	func testModelResourceProbe() async throws {
+		let env = ProcessInfo.processInfo.environment
+		guard let list = env["LOCAL_ASR_RESOURCE_MODELS"], let audioDir = env["LOCAL_ASR_TEST_AUDIO_DIR"] else { throw XCTSkip("probe only on request") }
+		let out = URL(fileURLWithPath: env["LOCAL_ASR_RESOURCE_OUT"] ?? "/private/tmp/NativeTongue-Resources", isDirectory: true)
+		try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+		let clips = try FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: audioDir), includingPropertiesForKeys: nil)
+			.filter { ["m4a", "wav"].contains($0.pathExtension.lowercased()) }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+		let audio = try clips.map { try loadFixture($0.lastPathComponent) }
+		let seconds = audio.reduce(0.0) { $0 + Double($1.count) / 16_000 }
+		let client = TranscriptionClient.liveValue
+		var lines: [String] = []
+		func mark(_ text: String) { lines.append(String(format: "%.3f ", Date().timeIntervalSince1970) + text) }
+		for model in list.split(separator: ",").map(String.init) where await client.isModelDownloaded(model) {
+			await client.unloadModel()
+			MLXMemoryInfo.resetPeak()
+			try await Task.sleep(for: .seconds(5))
+			mark("\(model) baseline-end")
+			let options = RequestOptions(language: "de", punctuation: .natural)
+			let warmStart = Date()
+			for clip in audio { _ = try await client.transcribeSamples(clip, model, options) }
+			mark("\(model) warm-done \(String(format: "%.2f", Date().timeIntervalSince(warmStart)))")
+			mark("\(model) timed-begin")
+			let timedStart = Date()
+			for clip in audio { _ = try await client.transcribeSamples(clip, model, options) }
+			let timed = Date().timeIntervalSince(timedStart)
+			mark("\(model) timed-end \(String(format: "%.2f %.1f", timed, seconds))")
+			try await Task.sleep(for: .seconds(6))
+			let footprint = Double(await client.processFootprintBytes() ?? 0) / 1_048_576
+			mark("\(model) hold-end footprintMB=\(Int(footprint)) mlxPeakMB=\(Int(MLXMemoryInfo.peakMegabytes)) \(MLXMemoryInfo.summary().replacingOccurrences(of: " ", with: "_"))")
+			await client.unloadModel()
+			try await Task.sleep(for: .seconds(4))
+			let after = Double(await client.processFootprintBytes() ?? 0) / 1_048_576
+			mark("\(model) unloaded footprintMB=\(Int(after))")
+			try lines.joined(separator: "\n").write(to: out.appendingPathComponent("markers.txt"), atomically: true, encoding: .utf8)
+		}
+	}
+
 	/// Installs catalog models through the app's own download path
 	/// (LOCAL_ASR_INSTALL_MODELS=id,id); explicit maintenance action only.
 	func testInstallRequestedModels() async throws {
@@ -769,7 +811,9 @@ final class EngineSmokeTests: XCTestCase {
 		case "parakeet-ultra-coreml": "parakeet"
 		case "qwen3-asr-1.7b-8bit-mlx": "qwen"
 		case "qwen3-asr-0.6b-8bit-mlx": "qwen06"
-		case "cohere-transcribe-2b-8bit-mlx": "coheremlx"
+		case "cohere-transcribe-2-nano-8bit-mlx": "cohere2nano"
+		case "cohere-transcribe-2-8bit-mlx": "cohere2"
+		case "cohere-transcribe-2-nano-coreai": "cohere2nanoane"
 		default: model
 		}
 	}

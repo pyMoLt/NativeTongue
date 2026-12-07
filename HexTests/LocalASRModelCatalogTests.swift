@@ -31,9 +31,11 @@ final class LocalASRModelCatalogTests: XCTestCase {
     XCTAssertEqual(turbo.precision, "FP16")
     XCTAssertNotEqual(large.internalName, turbo.internalName)
     // 3.2: the 4-bit turbo and the legacy turbo artifact are retired (settings fall back to turbo).
-    for retired in HexSettings.retiredModels.keys {
+    // 3.3: the old Cohere Transcribe moves to Cohere Transcribe 2. Every target must exist.
+    for (retired, target) in HexSettings.retiredModels {
       XCTAssertNil(entries.first { $0.internalName == retired }, retired)
-      XCTAssertEqual(HexSettings.retiredModels[retired], turbo.internalName)
+      XCTAssertNotNil(entries.first { $0.internalName == target }, target)
+      if retired.hasPrefix("openai_whisper") { XCTAssertEqual(target, turbo.internalName) }
     }
   }
 
@@ -58,7 +60,7 @@ final class LocalASRModelCatalogTests: XCTestCase {
     XCTAssertEqual(CoreAIQwenStore.languageName("de-DE"), "German")
     XCTAssertNil(CoreAIQwenStore.languageName(nil))
     // Every other entry runs on the app's base system.
-    let coreAI: Set<LocalASRBackend> = [.parakeetCoreAI, .qwen3CoreAI]
+    let coreAI: Set<LocalASRBackend> = [.parakeetCoreAI, .qwen3CoreAI, .cohereCoreAI]
     XCTAssertTrue(try LocalASRModelCatalog.load().filter { !coreAI.contains($0.backend) }.allSatisfy { $0.minimumOS == nil })
     // Outside the benchmark table, so the card shows the pipeline measurement instead.
     XCTAssertNotNil(entry.measured)
@@ -101,14 +103,30 @@ final class LocalASRModelCatalogTests: XCTestCase {
 
 	func testCohereMLXAndAppleSpeechAreSelectableWithHonestCapabilities() throws {
 		let entries = try LocalASRModelCatalog.load()
-		let cohere = try XCTUnwrap(entries.first { $0.internalName == CohereMLXASRClient.modelName })
-		XCTAssertEqual(cohere.backend, .cohereMLX)
-		XCTAssertEqual(cohere.revision, CohereMLXASRClient.revision)
-		XCTAssertEqual(cohere.group, .experimental)
-		XCTAssertEqual(cohere.literalRating, .limited)
-		XCTAssertFalse(cohere.engineCapabilities.wordTimings)
-		XCTAssertEqual(cohere.engineCapabilities.punctuationControl, .stripOnly)
-		XCTAssertFalse(cohere.engineCapabilities.supportsAutoLanguage)
+		// 3.3: Cohere Transcribe 2 and Nano replace Cohere Transcribe (03-2026).
+		XCTAssertFalse(entries.contains { $0.internalName == "cohere-transcribe-2b-8bit-mlx" })
+		for variant in Cohere2MLXClient.variants {
+			let cohere = try XCTUnwrap(entries.first { $0.internalName == variant.modelName })
+			XCTAssertEqual(cohere.backend, .cohereMLX)
+			XCTAssertEqual(cohere.repository, variant.repository)
+			XCTAssertEqual(cohere.revision, variant.revision)
+			XCTAssertEqual(cohere.revision?.count, 40)
+			XCTAssertEqual(cohere.literalRating, .limited)
+			XCTAssertFalse(cohere.engineCapabilities.wordTimings)
+			XCTAssertEqual(cohere.engineCapabilities.punctuationControl, .stripOnly)
+			XCTAssertTrue(cohere.engineCapabilities.supportsAutoLanguage)
+			XCTAssertNil(cohere.minimumOS, "MLX runs on the app's base system")
+			XCTAssertNotNil(cohere.measured)
+		}
+		let ane = try XCTUnwrap(entries.first { $0.internalName == CoreAICohereStore.modelName })
+		XCTAssertEqual(ane.backend, .cohereCoreAI)
+		XCTAssertEqual(ane.revision, CoreAICohereStore.revision)
+		XCTAssertEqual(ane.minimumOS, "27.0")
+		XCTAssertEqual(DictationSessionRunner.literalTuning(for: .cohereMLX)?.engine, .general)
+		XCTAssertEqual(DictationSessionRunner.literalTuning(for: .cohereCoreAI)?.engine, .general)
+		XCTAssertEqual(Cohere2MLXClient.language("de-DE"), "de")
+		XCTAssertEqual(Cohere2MLXClient.language("sv"), "de", "unsupported languages fall back to German")
+		XCTAssertNil(Cohere2MLXClient.language(nil))
 
 		let apple = try XCTUnwrap(entries.first { $0.internalName == AppleSpeechASRClient.modelName })
 		XCTAssertEqual(apple.backend, .appleSpeechAnalyzer)

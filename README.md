@@ -66,8 +66,9 @@ Pick the speech model that suits you; the app recommends one per mode. Models ar
 |---|---|---|
 | Parakeet (TDT v2, v3, Ultra) | FluidAudio · Core ML | Fast everyday dictation |
 | Whisper (Large v3, Large v3 Turbo, Turbo German and smaller) | WhisperKit · Core ML | Literal mode, many languages |
+| Cohere Transcribe 2, Transcribe 2 Nano | MLX | Highest accuracy, 14 languages, technical terms |
 | Qwen3-ASR (0.6B, 1.7B) | MLX | English and Asian languages |
-| Parakeet Ultra, Qwen3-ASR 1.7B *(experimental, macOS 27)* | Apple Core AI | Live streaming / very low memory |
+| Parakeet Ultra, Qwen3-ASR 1.7B, Cohere Transcribe 2 Nano *(experimental, macOS 27)* | Apple Core AI | Live streaming / Neural Engine, low power |
 | Nemotron 3.5 Streaming, Voxtral Mini 4B Realtime | Core ML · MLX | Streaming mode |
 | Apple SpeechAnalyzer | Apple Speech | No extra download size |
 
@@ -144,4 +145,4 @@ Thank you, Kit, for building Hex and for sharing it as open source under the MIT
 
 ## Credits and license
 
-NativeTongue is MIT licensed. It started as a fork of [Hex](https://github.com/kitlangton/Hex) by Kit Langton (MIT) and has since been rebuilt. It uses [WhisperKit](https://github.com/argmaxinc/WhisperKit), [FluidAudio](https://github.com/FluidInference/FluidAudio), [MLX Swift](https://github.com/ml-explore/mlx-swift), Apple's [coreai-models](https://github.com/apple/coreai-models) (CoreAISpeech), [coreai-kit](https://github.com/mattt/coreai-kit) and [The Composable Architecture](https://github.com/pointfreeco/swift-composable-architecture). Model weights have their own licenses, shown in the app before installing.
+NativeTongue is MIT licensed. It started as a fork of [Hex](https://github.com/kitlangton/Hex) by Kit Langton (MIT) and has since been rebuilt. It uses [WhisperKit](https://github.com/argmaxinc/WhisperKit), [FluidAudio](https://github.com/FluidInference/FluidAudio), [MLX Swift](https://github.com/ml-explore/mlx-swift), Apple's [coreai-models](https://github.com/apple/coreai-models) (CoreAISpeech), [coreai-kit](https://github.com/mattt/coreai-kit), a Swift port of [mlx-audio](https://github.com/Blaizzy/mlx-audio)'s Cohere Transcribe 2 model, the Core AI bundles of Cohere Transcribe 2 Nano by [coder543](https://huggingface.co/coder543/cohere-transcribe-2.0-nano-glade) and [The Composable Architecture](https://github.com/pointfreeco/swift-composable-architecture). Model weights have their own licenses, shown in the app before installing.
