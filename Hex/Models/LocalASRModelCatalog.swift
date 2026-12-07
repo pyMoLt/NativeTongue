@@ -8,6 +8,7 @@ public enum LocalASRBackend: String, Codable, Equatable, Sendable {
 	case canaryFluidAudioCoreML
 	case omiMedicalParakeetCoreML
 	case cohereMLX
+	case cohereCoreAI
 	case appleSpeechAnalyzer
 	/// Core AI (macOS 27, experimental): Parakeet Ultra streaming bundle via Apple's CoreAISpeech.
 	case parakeetCoreAI
@@ -24,7 +25,8 @@ public enum LocalASRBackend: String, Codable, Equatable, Sendable {
 		case .qwen3MLX: "Qwen3-ASR / MLX"
 		case .canaryFluidAudioCoreML: "Canary / Core ML"
 		case .omiMedicalParakeetCoreML: "Omi Med STT / Core ML"
-		case .cohereMLX: "Cohere Transcribe / MLX"
+		case .cohereMLX: "Cohere Transcribe 2 / MLX"
+		case .cohereCoreAI: "Cohere Transcribe 2 / Core AI (macOS 27)"
 		case .appleSpeechAnalyzer: "Apple SpeechAnalyzer (on-device)"
 		case .parakeetCoreAI: "Parakeet / Core AI (macOS 27)"
 		case .qwen3CoreAI: "Qwen3-ASR / Core AI (macOS 27)"

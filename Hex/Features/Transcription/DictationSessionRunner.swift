@@ -143,7 +143,7 @@ struct DictationSessionRunner {
     switch backend {
     case .whisperKitCoreML: .whisper
     case .qwen3MLX, .qwen3CoreAI: .qwen
-    case .parakeetFluidAudioCoreML, .canaryFluidAudioCoreML, .omiMedicalParakeetCoreML, .cohereMLX, .appleSpeechAnalyzer, .parakeetCoreAI: .general
+    case .parakeetFluidAudioCoreML, .canaryFluidAudioCoreML, .omiMedicalParakeetCoreML, .cohereMLX, .cohereCoreAI, .appleSpeechAnalyzer, .parakeetCoreAI: .general
     case .nemotronStreamingCoreML, .voxtralRealtimeMLX: nil
     }
   }

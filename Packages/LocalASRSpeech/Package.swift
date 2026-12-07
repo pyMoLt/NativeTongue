@@ -11,7 +11,7 @@ let package = Package(
     // new package product reference.
     .library(name: "Qwen3ASR", targets: ["Qwen3ASR", "LocalLLM", "VoxtralRealtime", "CoreAISpeechVendored", "CoreAIQwenASRVendored"]),
     .library(name: "AudioCommon", targets: ["AudioCommon"]),
-    .library(name: "CohereTranscribeASR", targets: ["CohereTranscribeASR"]),
+    .library(name: "CohereTranscribe2ASR", targets: ["CohereTranscribe2ASR", "CohereTranscribe2CoreAI"]),
   ],
   dependencies: [
     .package(
@@ -65,6 +65,17 @@ let package = Package(
         .unsafeFlags(["-weak_framework", "CoreAI"]),
       ]
     ),
+    // Cohere Transcribe 2 Nano on the Neural Engine: same weak-linked CoreAI setup.
+    .target(
+      name: "CohereTranscribe2CoreAI",
+      swiftSettings: [
+        .enableExperimentalFeature("Lifetimes"),
+        .unsafeFlags(["-Xfrontend", "-disable-autolink-framework", "-Xfrontend", "CoreAI"]),
+      ],
+      linkerSettings: [
+        .unsafeFlags(["-weak_framework", "CoreAI"]),
+      ]
+    ),
     .target(
       name: "AudioCommon",
       dependencies: [
@@ -111,7 +122,7 @@ let package = Package(
       ]
     ),
     .target(
-      name: "CohereTranscribeASR",
+      name: "CohereTranscribe2ASR",
       dependencies: [
         "AudioCommon",
         .product(name: "MLX", package: "mlx-swift"),

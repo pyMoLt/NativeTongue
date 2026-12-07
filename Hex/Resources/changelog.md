@@ -1,3 +1,11 @@
+# NativeTongue 3.3.0
+
+## New in 3.3
+
+- **Cohere Transcribe 2 and Nano** — the newest open speech models from Cohere, 14 languages. Cohere Transcribe 2 is the most accurate model in NativeTongue, especially with technical and medical terms; Nano is small and very fast. Normal mode leaves out fillers like "äh".
+- **Nano on the Neural Engine** (experimental, macOS 27) — same accuracy at about a third of the power, so your Mac stays cool.
+- The old Cohere Transcribe model was removed.
+
 # NativeTongue 3.2.2
 
 ## New in 3.2.2

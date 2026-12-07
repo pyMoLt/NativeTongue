@@ -102,18 +102,6 @@
       "wordErrorRatePercent": 28.8,
       "peakProcessRSSGB": 2.5,
       "transcriptionSeconds": 35.6
-    },
-    {
-      "internalName": "cohere-transcribe-2b-8bit-mlx",
-      "configuration": "natural",
-      "literalCommandsRecognized": 11,
-      "automaticPunctuationCount": 8,
-      "terminologyCorrect": 25,
-      "medicalTermsCorrect": 6,
-      "technicalTermsCorrect": 19,
-      "wordErrorRatePercent": 14.6,
-      "peakProcessRSSGB": 2.5,
-      "transcriptionSeconds": 4.0
     }
   ]
 }

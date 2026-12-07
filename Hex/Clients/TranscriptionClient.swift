@@ -133,7 +133,7 @@ actor TranscriptionClientLive {
   private var parakeet: ParakeetClient = ParakeetClient()
   private var qwen: QwenASRClient = QwenASRClient()
   private var additionalFluidAudio = AdditionalFluidAudioASRClient()
-  private var cohere = CohereMLXASRClient()
+  private var cohere = Cohere2MLXClient()
   private var appleSpeech = AppleSpeechASRClient()
   /// Punctuation-only token IDs per Whisper model (literal-mode decoder mask).
   private var whisperPunctuationTokens: [String: [Int]] = [:]
@@ -211,9 +211,17 @@ actor TranscriptionClientLive {
       currentModelName = variant
       return
     case .cohereMLX:
+      guard let cohereVariant = Cohere2MLXClient.variant(descriptor.internalName) else { throw Self.unknownCohere(descriptor) }
       if currentModelName != variant { await unloadCurrentModel() }
-      try await cohere.install(progress: progressCallback)
-      try await cohere.load()
+      try await cohere.install(cohereVariant, progress: progressCallback)
+      try await cohere.load(cohereVariant)
+      currentModelName = variant
+      return
+    case .cohereCoreAI:
+      guard #available(macOS 27.0, *) else { throw CoreAICohereStore.unsupported() }
+      if currentModelName != variant { await unloadCurrentModel() }
+      try await CoreAICohereStore.install(progress: progressCallback)
+      try await CoreAICohereEngine.shared.load()
       currentModelName = variant
       return
     case .appleSpeechAnalyzer:
@@ -315,8 +323,14 @@ actor TranscriptionClientLive {
       if currentModelName == variant { currentModelName = nil }
       return
     }
-    if descriptor.backend == .cohereMLX {
-      try await cohere.delete()
+    if descriptor.backend == .cohereMLX, let cohereVariant = Cohere2MLXClient.variant(descriptor.internalName) {
+      try await cohere.delete(cohereVariant)
+      if currentModelName == variant { currentModelName = nil }
+      return
+    }
+    if descriptor.backend == .cohereCoreAI {
+      if #available(macOS 27.0, *) { await CoreAICohereEngine.shared.unload() }
+      try CoreAICohereStore.delete()
       if currentModelName == variant { currentModelName = nil }
       return
     }
@@ -385,7 +399,11 @@ actor TranscriptionClientLive {
       return await additionalFluidAudio.isModelAvailable(descriptor)
     }
     if descriptor.backend == .cohereMLX {
-      return await cohere.isInstalled()
+      guard let cohereVariant = Cohere2MLXClient.variant(descriptor.internalName) else { return false }
+      return await cohere.isInstalled(cohereVariant)
+    }
+    if descriptor.backend == .cohereCoreAI {
+      return CoreAICohereStore.isInstalled()
     }
     if descriptor.backend == .appleSpeechAnalyzer {
       return await appleSpeech.isInstalled()
@@ -428,7 +446,7 @@ actor TranscriptionClientLive {
     let model = await resolveVariant(model)
     let descriptor = try LocalASRModelCatalog.descriptor(named: model)
     if descriptor.backend == .cohereMLX || descriptor.backend == .appleSpeechAnalyzer || descriptor.backend == .parakeetCoreAI
-      || descriptor.backend == .qwen3CoreAI {
+      || descriptor.backend == .qwen3CoreAI || descriptor.backend == .cohereCoreAI {
       let samples = try AudioFileLoader.load(url: url, targetSampleRate: 16_000)
       let result = try await transcribe(
         samples: samples,
@@ -642,7 +660,11 @@ actor TranscriptionClientLive {
     case .canaryFluidAudioCoreML, .omiMedicalParakeetCoreML:
       result = try await additionalFluidAudio.transcribe(descriptor, samples: samples, options: options)
     case .cohereMLX:
-      result = try await cohere.transcribe(samples: samples, options: options)
+      guard let cohereVariant = Cohere2MLXClient.variant(descriptor.internalName) else { throw Self.unknownCohere(descriptor) }
+      result = try await cohere.transcribe(cohereVariant, samples: samples, options: options)
+    case .cohereCoreAI:
+      guard #available(macOS 27.0, *) else { throw CoreAICohereStore.unsupported() }
+      result = try await CoreAICohereEngine.shared.transcribe(samples: samples, options: options)
     case .appleSpeechAnalyzer:
       result = try await appleSpeech.transcribe(samples: samples, options: options)
     case .parakeetCoreAI:
@@ -773,8 +795,17 @@ actor TranscriptionClientLive {
     }
 
     if descriptor.backend == .cohereMLX {
+      guard let cohereVariant = Cohere2MLXClient.variant(descriptor.internalName) else { throw Self.unknownCohere(descriptor) }
       if currentModelName != variant { await unloadCurrentModel() }
-      try await cohere.load()
+      try await cohere.load(cohereVariant)
+      currentModelName = variant
+      return
+    }
+
+    if descriptor.backend == .cohereCoreAI {
+      guard #available(macOS 27.0, *) else { throw CoreAICohereStore.unsupported() }
+      if currentModelName != variant { await unloadCurrentModel() }
+      try await CoreAICohereEngine.shared.load()
       currentModelName = variant
       return
     }
@@ -933,6 +964,12 @@ actor TranscriptionClientLive {
     return progress
   }
 
+  static func unknownCohere(_ descriptor: LocalASRModelDescriptor) -> NSError {
+    NSError(domain: "TranscriptionClient", code: -8, userInfo: [
+      NSLocalizedDescriptionKey: "\(descriptor.displayName) is not a known Cohere Transcribe 2 variant.",
+    ])
+  }
+
   static func streamingOnlyError(_ descriptor: LocalASRModelDescriptor) -> NSError {
     NSError(domain: "TranscriptionClient", code: -7, userInfo: [
       NSLocalizedDescriptionKey: "\(descriptor.displayName) works in Streaming mode only. Choose another model for Normal or Literal.",
@@ -960,6 +997,7 @@ actor TranscriptionClientLive {
     if #available(macOS 27.0, *) {
       await CoreAIParakeetEngine.shared.unload()
       await CoreAIQwenEngine.shared.unload()
+      await CoreAICohereEngine.shared.unload()
     }
     await StreamingEngineHost.shared.unloadAll()
   }
