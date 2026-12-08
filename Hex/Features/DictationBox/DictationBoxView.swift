@@ -36,19 +36,19 @@ private struct BoxScale: ViewModifier {
 enum DictationBoxMetrics {
   static func defaultSize(_ style: DictationBoxStyle) -> CGSize {
     switch style {
-    case .standard: CGSize(width: 640, height: 360)
-    case .compact: CGSize(width: 520, height: 260)
-    case .minimal: CGSize(width: 460, height: 200)
-    case .tape: CGSize(width: 720, height: 430)
+    case .standard: CGSize(width: 640, height: 336)
+    case .compact: CGSize(width: 520, height: 240)
+    case .minimal: CGSize(width: 460, height: 190)
+    case .tape: CGSize(width: 720, height: 410)
     }
   }
 
   static func minimumSize(_ style: DictationBoxStyle) -> CGSize {
     switch style {
-    case .standard: CGSize(width: 440, height: 240)
-    case .compact: CGSize(width: 360, height: 180)
-    case .minimal: CGSize(width: 320, height: 130)
-    case .tape: CGSize(width: 520, height: 320)
+    case .standard: CGSize(width: 440, height: 200)
+    case .compact: CGSize(width: 360, height: 150)
+    case .minimal: CGSize(width: 320, height: 120)
+    case .tape: CGSize(width: 520, height: 250)
     }
   }
 }
@@ -58,6 +58,8 @@ private struct DictationBoxContent: View {
   let transcription: StoreOf<TranscriptionFeature>
   @Environment(\.flowTheme) private var theme
   @State private var isHovering = false
+  /// Natural height of the AI diff text (the panel never reserves more).
+  @State private var diffTextHeight: CGFloat = 0
 
   private var look: DictationBoxAppearance { store.hexSettings.appearance.dictationBox }
   private var config: DictationBoxConfig { store.hexSettings.dictationBoxConfig }
@@ -68,9 +70,27 @@ private struct DictationBoxContent: View {
     Capsule()
       .fill(Color.primary.opacity(0.14))
       .frame(width: 34, height: 3.5)
-      .padding(.top, 7)
-      .padding(.bottom, 1)
+      .padding(.top, 5)
       .accessibilityHidden(true)
+  }
+
+  /// Smallest editor / text panel height before the middle area starts to scroll.
+  private var minEditorHeight: CGFloat { 72 * look.clampedScale }
+
+  /// Middle area between the pinned header and footer: fills the box when there
+  /// is room and scrolls (instead of squeezing every part) when the box is small.
+  private func scrollingBody<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+    let body = content()
+    return GeometryReader { geo in
+      ScrollView(.vertical) {
+        body
+          .padding(.top, 2)
+          .frame(maxWidth: .infinity)
+          .frame(minHeight: geo.size.height, idealHeight: geo.size.height, alignment: .top)
+      }
+      .scrollBounceBehavior(.basedOnSize)
+      .scrollIndicators(.automatic)
+    }
   }
 
   var body: some View {
@@ -103,24 +123,29 @@ private struct DictationBoxContent: View {
   // MARK: Layouts
 
   private var standardLayout: some View {
-    VStack(spacing: 8) {
+    VStack(spacing: 6) {
       dragHandle
       header
       if store.phase == .learning {
         learnView
       } else {
-        if store.isCommandMode {
-          commandBar
+        scrollingBody {
+          VStack(spacing: 8) {
+            if store.isCommandMode {
+              commandBar
+            }
+            if config.toolbar.showFormattingBar {
+              toolbar
+            }
+            if store.isShowingDiff {
+              diffPanel
+            }
+            editor()
+              .flowPanel()
+              .padding(.horizontal, 10)
+              .frame(minHeight: minEditorHeight, maxHeight: .infinity)
+          }
         }
-        if config.toolbar.showFormattingBar {
-          toolbar
-        }
-        if store.isShowingDiff {
-          diffPanel
-        }
-        editor()
-          .flowPanel()
-          .padding(.horizontal, 10)
         footer
       }
     }
@@ -135,15 +160,20 @@ private struct DictationBoxContent: View {
       if store.phase == .learning {
         learnView
       } else {
-        if store.isCommandMode {
-          commandBar
+        scrollingBody {
+          VStack(spacing: 6) {
+            if store.isCommandMode {
+              commandBar
+            }
+            if store.isShowingDiff {
+              diffPanel
+            }
+            editor()
+              .flowPanel()
+              .padding(.horizontal, 8)
+              .frame(minHeight: minEditorHeight, maxHeight: .infinity)
+          }
         }
-        if store.isShowingDiff {
-          diffPanel
-        }
-        editor()
-          .flowPanel()
-          .padding(.horizontal, 8)
         HStack(spacing: 8) {
           Text(store.lastAction.isEmpty ? " " : store.lastAction)
             .flowFont(.caption)
@@ -215,15 +245,20 @@ private struct DictationBoxContent: View {
       if store.phase == .learning {
         learnView
       } else {
-        if store.isCommandMode {
-          commandBar
+        scrollingBody {
+          VStack(spacing: 4) {
+            if store.isCommandMode {
+              commandBar
+            }
+            if store.isShowingDiff {
+              diffPanel
+            }
+            editor(textColor: colors.text)
+              .padding(.horizontal, 4)
+              .padding(.bottom, 6)
+              .frame(minHeight: minEditorHeight, maxHeight: .infinity)
+          }
         }
-        if store.isShowingDiff {
-          diffPanel
-        }
-        editor(textColor: colors.text)
-          .padding(.horizontal, 4)
-          .padding(.bottom, 6)
       }
     }
     .background(colors.background ?? Color(nsColor: .textBackgroundColor))
@@ -233,42 +268,47 @@ private struct DictationBoxContent: View {
   /// Standalone 4th style: Audio-Tape waveform deck, transport bar, synchronized
   /// ~30 s text around playhead (or full text editor), AI & direct full-tape insert.
   private var tapeLayout: some View {
-    VStack(spacing: 8) {
+    VStack(spacing: 6) {
       dragHandle
       tapeHeader
       if store.phase == .learning {
         learnView
       } else {
-        if store.isCommandMode {
-          commandBar
-        }
-        TapeWaveformDeck(
-          store: store,
-          isRecording: transcription.isRecording,
-          recordingLevel: transcription.meter.averagePower,
-          recordingStartTime: transcription.recordingStartTime
-        )
-        .padding(.horizontal, 12)
+        scrollingBody {
+          VStack(spacing: 8) {
+            if store.isCommandMode {
+              commandBar
+            }
+            TapeWaveformDeck(
+              store: store,
+              isRecording: transcription.isRecording,
+              recordingLevel: transcription.meter.averagePower,
+              recordingStartTime: transcription.recordingStartTime
+            )
+            .padding(.horizontal, 12)
 
-        tapeTransportBar
+            tapeTransportBar
 
-        if store.isShowingDiff {
-          diffPanel
-        }
+            if store.isShowingDiff {
+              diffPanel
+            }
 
-        VStack(spacing: 0) {
-          tapeTextHeader
-          Divider().opacity(0.45)
-          if store.tape.viewMode == .aroundPlayhead {
-            TapeContextTextView(store: store)
-              .frame(maxWidth: .infinity, maxHeight: .infinity)
-          } else {
-            editor()
-              .frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: 0) {
+              tapeTextHeader
+              Divider().opacity(0.45)
+              if store.tape.viewMode == .aroundPlayhead {
+                TapeContextTextView(store: store)
+                  .frame(maxWidth: .infinity, maxHeight: .infinity)
+              } else {
+                editor()
+                  .frame(maxWidth: .infinity, maxHeight: .infinity)
+              }
+            }
+            .flowPanel()
+            .padding(.horizontal, 12)
+            .frame(minHeight: minEditorHeight + 24 * look.clampedScale, maxHeight: .infinity)
           }
         }
-        .flowPanel()
-        .padding(.horizontal, 12)
 
         tapeFooter
       }
@@ -416,9 +456,14 @@ private struct DictationBoxContent: View {
         HStack(spacing: 5) {
           Image(systemName: "mic.fill")
             .flowFont(size: 10, weight: .semibold)
-          Text("Replace \(DictationBoxFeature.formatTapeTime(sel.lowerBound))–\(DictationBoxFeature.formatTapeTime(sel.upperBound))")
-            .flowFont(.caption, weight: .medium, monospacedDigit: true)
-            .lineLimit(1)
+          ViewThatFits(in: .horizontal) {
+            Text("Replace \(DictationBoxFeature.formatTapeTime(sel.lowerBound))–\(DictationBoxFeature.formatTapeTime(sel.upperBound))")
+              .fixedSize()
+            Text("\(DictationBoxFeature.formatTapeTime(sel.lowerBound))–\(DictationBoxFeature.formatTapeTime(sel.upperBound))")
+              .fixedSize()
+          }
+          .flowFont(.caption, weight: .medium, monospacedDigit: true)
+          .help("The marked range is replaced by the next dictation")
           Button {
             store.send(.tapeSelectRange(nil))
           } label: {
@@ -456,8 +501,11 @@ private struct DictationBoxContent: View {
       .help("Playback speed")
 
       HStack(spacing: 1) {
-        tapeIconButton("minus.magnifyingglass", "Zoom out", disabled: store.tape.zoom <= 1.01) {
-          store.send(.tapeSetZoom(store.tape.zoom / 1.5))
+        // Zoom out only exists while zoomed in (saves room on narrow boxes).
+        if store.tape.zoom > 1.01 {
+          tapeIconButton("minus.magnifyingglass", "Zoom out") {
+            store.send(.tapeSetZoom(store.tape.zoom / 1.5))
+          }
         }
         tapeIconButton("plus.magnifyingglass", "Zoom in", disabled: !store.tape.hasAudio || store.tape.zoom >= 8.0) {
           store.send(.tapeSetZoom(store.tape.zoom * 1.5))
@@ -1214,31 +1262,55 @@ private struct DictationBoxContent: View {
     }
   }
 
+  /// AI changes: as tall as the diff needs (one line stays one line) and
+  /// scrolling only beyond a few lines; restore sits in the slim title row.
   private var diffPanel: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      ScrollView {
-        Text(diffText)
-          .flowFont(.callout)
-          .textSelection(.enabled)
-          .frame(maxWidth: .infinity, alignment: .leading)
-      }
-      .frame(maxHeight: 150)
-      HStack(spacing: 10) {
+    VStack(alignment: .leading, spacing: 4) {
+      HStack(spacing: 8) {
+        Label("AI changes", systemImage: "arrow.left.arrow.right")
+          .flowFont(.caption, weight: .semibold)
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+          .fixedSize()
         if let issue = store.aiIssues.first {
           Label(issue.explanation, systemImage: "exclamationmark.triangle.fill")
             .flowFont(.caption)
             .foregroundStyle(.orange)
             .lineLimit(1)
+            .truncationMode(.tail)
+            .help(issue.explanation)
         }
-        Spacer()
-        Button("Restore original") { store.send(.aiRevertTapped) }
-          .buttonStyle(.flowCompact)
+        Spacer(minLength: 4)
+        Button {
+          store.send(.aiRevertTapped)
+        } label: {
+          Label("Restore original", systemImage: "arrow.uturn.backward")
+            .labelStyle(.titleAndIcon)
+            .lineLimit(1)
+        }
+        .buttonStyle(.flowQuiet)
+        .fixedSize()
+        .help("Restore the text from before the AI run")
       }
+      ScrollView {
+        diffTextView
+          .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { diffTextHeight = $0 }
+      }
+      .scrollBounceBehavior(.basedOnSize)
+      .frame(height: min(max(diffTextHeight, 14), 88 * look.clampedScale))
     }
-    .padding(.horizontal, 16)
-    .padding(.vertical, 10)
+    .padding(.horizontal, 12)
+    .padding(.vertical, 8)
     .flowSurface(RoundedRectangle(cornerRadius: FlowMetrics.panelRadius, style: .continuous), highlighted: true)
     .padding(.horizontal, 10)
+  }
+
+  private var diffTextView: some View {
+    Text(diffText)
+      .flowFont(.callout)
+      .textSelection(.enabled)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .fixedSize(horizontal: false, vertical: true)
   }
 
   private var diffText: AttributedString {

@@ -58,7 +58,7 @@ struct TapeWaveformDeck: View {
               retranscribingOverlayBadge
             }
           }
-          .frame(height: 82)
+          .frame(height: 72)
           .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
           .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -86,7 +86,7 @@ struct TapeWaveformDeck: View {
           }
         }
       }
-      .frame(height: 100)
+      .frame(height: 90)
 
       if zoom > 1.01, store.tape.hasAudio {
         overviewScrollbar

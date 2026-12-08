@@ -576,6 +576,22 @@ final class UISnapshotTests: XCTestCase {
       ))
       state.dictationBox.revision = 2
       try render(box(makeStore(state)), name: "readme-tape", size: NSSize(width: 720, height: 430))
+
+      // Space check: AI changes open, at the default and the minimum size.
+      state.dictationBox.$hexSettings.withLock { $0.appearance.accent = .teal }
+      state.dictationBox.mode = .literal
+      state.dictationBox.aiPhase = .done
+      state.dictationBox.isShowingDiff = true
+      state.dictationBox.aiOriginalText = "Hallo was ist der Sinn des Lebens"
+      state.dictationBox.aiResultText = "Hallo, was ist der Sinn des Lebens?"
+      state.dictationBox.lastAction = "AI done — ⇄ shows the changes"
+      for style in [DictationBoxStyle.tape, .standard] {
+        state.dictationBox.$hexSettings.withLock { $0.appearance.dictationBox.style = style }
+        let normal = DictationBoxMetrics.defaultSize(style)
+        let minimum = DictationBoxMetrics.minimumSize(style)
+        try render(box(makeStore(state)), name: "box-\(style.rawValue)-ki-diff", size: NSSize(width: normal.width, height: normal.height))
+        try render(box(makeStore(state)), name: "box-\(style.rawValue)-ki-diff-minimum", size: NSSize(width: minimum.width, height: minimum.height))
+      }
     }
 
     var appearancePage = appState(tab: .appearance)

@@ -32,6 +32,9 @@ final class DictationBoxPanel: NSPanel {
     minSize = NSSize(width: 300, height: 120)
     let hosting = NSHostingView(rootView: content)
     hosting.sizingOptions = [.minSize]
+    // The title bar is hidden: no safe-area inset, so the content starts right
+    // below the drag handle instead of under an empty 28 pt band.
+    hosting.safeAreaRegions = []
     contentView = hosting
     title = "Dictation Box"
     setAccessibilityTitle("Dictation Box")
