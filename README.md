@@ -49,8 +49,11 @@ NativeTongue grew out of [Hex](https://github.com/kitlangton/Hex) by Kit Langton
   <img src=".github/assets/profiles.jpg" width="420" alt="Profiles">
 </p>
 <p align="center">
-  <img src=".github/assets/appearance.jpg" width="420" alt="Appearance settings">
+  <img src=".github/assets/appearance.jpg" width="420" alt="Appearance settings with live preview">
   <img src=".github/assets/menubar.jpg" width="220" alt="Menu bar panel">
+</p>
+<p align="center">
+  <img src=".github/assets/tape.jpg" width="560" alt="Tape dictation box with waveform, playhead and synchronized text">
 </p>
 
 ---

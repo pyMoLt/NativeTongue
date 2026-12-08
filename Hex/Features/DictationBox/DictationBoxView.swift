@@ -297,6 +297,67 @@ private struct DictationBoxContent: View {
     .padding(.horizontal, 16)
   }
 
+  private var tapeRecordModePill: some View {
+    HStack(spacing: 2) {
+      ForEach(TapeRecordMode.allCases, id: \.self) { mode in
+        let selected = store.tape.recordMode == mode
+        Button {
+          store.send(.tapeSetRecordMode(mode))
+        } label: {
+          Text(mode.displayName)
+            .flowFont(.caption2, weight: selected ? .semibold : .medium)
+            .lineLimit(1)
+            .fixedSize()
+            .foregroundStyle(selected ? Color.white : Color.secondary)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(selected ? AnyShapeStyle(theme.accent) : AnyShapeStyle(Color.clear), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(mode.helpText)
+      }
+    }
+    .padding(2)
+    .background(Color.primary.opacity(0.06), in: Capsule())
+    .fixedSize()
+  }
+
+  private var tapeRecordModeMenu: some View {
+    Menu {
+      ForEach(TapeRecordMode.allCases, id: \.self) { mode in
+        Button {
+          store.send(.tapeSetRecordMode(mode))
+        } label: {
+          if store.tape.recordMode == mode {
+            Label(mode.displayName, systemImage: "checkmark")
+          } else {
+            Text(mode.displayName)
+          }
+        }
+        .help(mode.helpText)
+      }
+    } label: {
+      HStack(spacing: 3) {
+        Text(store.tape.recordMode.displayName)
+          .flowFont(.caption2, weight: .semibold)
+          .lineLimit(1)
+        Image(systemName: "chevron.down")
+          .flowFont(size: 8, weight: .semibold)
+      }
+      .foregroundStyle(theme.accent)
+      .padding(.horizontal, 8)
+      .padding(.vertical, 4)
+      .background(theme.accent.opacity(0.14), in: Capsule())
+      .fixedSize()
+    }
+    .menuStyle(.button)
+    .menuIndicator(.hidden)
+    .buttonStyle(.plain)
+    .fixedSize()
+    .help("Recording mode at the playhead")
+    .accessibilityLabel("Recording mode: \(store.tape.recordMode.displayName)")
+  }
+
   private var tapeTransportBar: some View {
     HStack(spacing: 6) {
       // Transport controls (strictly SF Symbols)
@@ -373,25 +434,12 @@ private struct DictationBoxContent: View {
         .padding(.vertical, 3)
         .background(theme.accent.opacity(0.14), in: Capsule())
       } else {
-        HStack(spacing: 2) {
-          ForEach(TapeRecordMode.allCases, id: \.self) { mode in
-            let selected = store.tape.recordMode == mode
-            Button {
-              store.send(.tapeSetRecordMode(mode))
-            } label: {
-              Text(mode.displayName)
-                .flowFont(.caption2, weight: selected ? .semibold : .medium)
-                .foregroundStyle(selected ? Color.white : Color.secondary)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(selected ? AnyShapeStyle(theme.accent) : AnyShapeStyle(Color.clear), in: Capsule())
-            }
-            .buttonStyle(.plain)
-            .help(mode.helpText)
-          }
+        // Full segmented pill when there is room, otherwise a compact menu
+        // (narrow boxes must never wrap the mode names).
+        ViewThatFits(in: .horizontal) {
+          tapeRecordModePill
+          tapeRecordModeMenu
         }
-        .padding(2)
-        .background(Color.primary.opacity(0.06), in: Capsule())
       }
 
       Button {

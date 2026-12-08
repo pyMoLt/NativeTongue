@@ -562,6 +562,20 @@ final class UISnapshotTests: XCTestCase {
       state.dictationBox.revision = 1
       state.dictationBox.lastAction = "Full tape · 00:42"
       try render(box(makeStore(state)), name: "box-tape-aktiv", size: NSSize(width: 720, height: 430))
+
+      // README showcase: the same tape in English with the showcase accent.
+      state.dictationBox.$hexSettings.withLock { $0.appearance.accent = .ocean }
+      state.dictationBox.mode = .normal
+      state.dictationBox.tape.words = TapeTimeline.synthesizeWords(
+        from: "Thanks for the update on the release. The installer is signed and every automated check passed. Next we refresh the screenshots and review light and dark mode. Then the notes go out tomorrow morning.",
+        in: 4.0..<34.0
+      )
+      state.dictationBox.text = BoxText(BoxTextConverter.attributed(
+        fromMarkdown: TapeTimeline.renderText(from: state.dictationBox.tape.words),
+        baseFont: BoxTextStyle.baseFont(name: "", size: 15)
+      ))
+      state.dictationBox.revision = 2
+      try render(box(makeStore(state)), name: "readme-tape", size: NSSize(width: 720, height: 430))
     }
 
     var appearancePage = appState(tab: .appearance)
