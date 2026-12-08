@@ -525,10 +525,48 @@ final class UISnapshotTests: XCTestCase {
       state.dictationBox.lastAction = "Target: Pages"
       try render(box(makeStore(state)), name: "box-standard-mit-labels", size: NSSize(width: 680, height: 360))
     }
+    do {
+      var state = appState(tab: .dictation)
+      var settings = HexSettings()
+      settings.selectedModel = "cohere-transcribe-2-8bit-mlx"
+      settings.postProcessing.enabled = true
+      settings.appearance.glass = .solid
+      settings.appearance.accent = .teal
+      settings.appearance.dictationBox.style = .tape
+      state.dictationBox = DictationBoxFeature.State(hexSettings: Shared(value: settings))
+      state.dictationBox.isPresented = true
+      state.dictationBox.isVisible = true
+      state.dictationBox.mode = .literal
+      state.dictationBox.targetAppName = "Pages"
+      state.dictationBox.originApp = ExternalAppTarget(bundleID: "com.apple.iWork.Pages", name: "Pages", pid: 101)
+      let duration = 42.0
+      let peakCount = Int(duration) * TapeTimeline.peaksPerSecond
+      state.dictationBox.tape.peaks = (0..<peakCount).map { i in
+        let t = Double(i) / Double(TapeTimeline.peaksPerSecond)
+        let envelope = 0.25 + 0.55 * abs(sin(t * 0.9)) * (0.4 + 0.6 * abs(cos(t * 2.7)))
+        let pause = (Int(t) % 9 == 4) ? 0.05 : 1.0
+        let amp = Float(min(0.95, envelope * pause))
+        return TapeWaveformPeak(min: -amp, max: amp)
+      }
+      state.dictationBox.tape.durationSec = duration
+      state.dictationBox.tape.playheadSec = 18.4
+      state.dictationBox.tape.selectionSec = 14.5..<21.0
+      state.dictationBox.tape.words = TapeTimeline.synthesizeWords(
+        from: "Patient stellt sich heute zur Verlaufskontrolle vor. Der klinische Befund zeigt eine deutliche Besserung der Beschwerden unter aktueller Medikation. Keine neuen Nebenwirkungen berichtet. Wiedervorstellung in vier Wochen empfohlen.",
+        in: 4.0..<34.0
+      )
+      state.dictationBox.text = BoxText(BoxTextConverter.attributed(
+        fromMarkdown: TapeTimeline.renderText(from: state.dictationBox.tape.words),
+        baseFont: BoxTextStyle.baseFont(name: "", size: 15)
+      ))
+      state.dictationBox.revision = 1
+      state.dictationBox.lastAction = "Full tape · 00:42"
+      try render(box(makeStore(state)), name: "box-tape-aktiv", size: NSSize(width: 720, height: 430))
+    }
 
     var appearancePage = appState(tab: .appearance)
     appearancePage.settings.hexSettings.appearance.glass = .solid
-    appearancePage.settings.hexSettings.appearance.dictationBox.style = .minimal
+    appearancePage.settings.hexSettings.appearance.dictationBox.style = .tape
     appearancePage.settings.hexSettings.appearance.dictationBox.followsApp = false
     try render(AppView(store: makeStore(appearancePage)), name: "box-einstellung-darstellung", size: NSSize(width: 1_040, height: 1_300))
     var boxPage = appState(tab: .dictationBox)

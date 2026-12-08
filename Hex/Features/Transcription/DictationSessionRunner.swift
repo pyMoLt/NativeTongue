@@ -18,6 +18,8 @@ struct DictationSessionOutput: Equatable, Sendable {
   /// Words the engine was unsure about (confidence < 0.5), for the orange
   /// underline in the dictation box (plan 5.7).
   var uncertainWords: [String] = []
+  /// Per-word timestamps (seconds relative to recording start) for Tape mode sync.
+  var wordTimings: [TranscriptWordTiming] = []
 }
 
 /// Turns one captured recording into a `DictationDocument`.
@@ -82,7 +84,15 @@ struct DictationSessionRunner {
     options.performance = request.performance
     if request.bypassFormatting {
       let result = try await transcribeSamples(samples, request.model, options)
-      return DictationSessionOutput(document: DictationDocument(), language: result.detectedLanguage ?? fallbackLanguage, text: result.text, markdown: result.text, rawText: result.text)
+      let timings = result.words.map { TranscriptWordTiming(word: $0.text, startTime: $0.start, endTime: $0.end) }
+      return DictationSessionOutput(
+        document: DictationDocument(),
+        language: result.detectedLanguage ?? fallbackLanguage,
+        text: result.text,
+        markdown: result.text,
+        rawText: result.text,
+        wordTimings: timings
+      )
     }
 
     let descriptor = try? LocalASRModelCatalog.descriptor(named: request.model)
@@ -132,12 +142,35 @@ struct DictationSessionRunner {
     let text = document.render(AssemblerOptions(language: language, mode: request.mode))
     let markdown = document.render(AssemblerOptions(language: language, mode: request.mode, format: .markdown))
     let rawText = aligned.map(\.text).joined(separator: " ")
+    let timings = Self.buildWordTimings(from: aligned, collected: await collector.timings)
     return DictationSessionOutput(
       document: document, language: language, text: text, markdown: markdown, rawText: rawText,
       // Low engine confidence, or probably a vocabulary term (orange marker,
       // the hover suggestions offer the term; plan B7).
-      uncertainWords: await collector.words + document.hints.map(\.word)
+      uncertainWords: await collector.words + document.hints.map(\.word),
+      wordTimings: timings
     )
+  }
+
+  /// Prefers exact engine word timestamps when available; otherwise distributes
+  /// each aligned utterance's words across its measured audio sample range.
+  private static func buildWordTimings(
+    from aligned: [AlignedUtterance],
+    collected: [TranscriptWordTiming]
+  ) -> [TranscriptWordTiming] {
+    if !collected.isEmpty { return collected }
+    var out: [TranscriptWordTiming] = []
+    let sr = Double(TapeTimeline.sampleRate)
+    for item in aligned {
+      let startSec = Double(item.utterance.range.lowerBound) / sr
+      let endSec = Double(item.utterance.range.upperBound) / sr
+      guard endSec > startSec else { continue }
+      let words = TapeTimeline.synthesizeWords(from: item.text, in: startSec..<endSec)
+      out.append(contentsOf: words.map {
+        TranscriptWordTiming(word: $0.text, startTime: $0.startSec, endTime: $0.endSec)
+      })
+    }
+    return out
   }
 
   /// Literal fine-tuning per engine family (`LiteralTuning`): Whisper and Qwen
@@ -199,12 +232,16 @@ struct DictationSessionRunner {
   }
 }
 
-/// Collects low-confidence words from engine results.
+/// Collects low-confidence words and word timestamps from engine results.
 actor UncertainWordCollector {
   private(set) var words: [String] = []
+  private(set) var timings: [TranscriptWordTiming] = []
 
   func add(_ engineWords: [EngineWord]) {
     for word in engineWords {
+      if word.end >= word.start {
+        timings.append(TranscriptWordTiming(word: word.text, startTime: word.start, endTime: word.end))
+      }
       guard let confidence = word.confidence, confidence < 0.5 else { continue }
       let clean = word.text.trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
       if clean.count >= 3, !words.contains(clean) { words.append(clean) }

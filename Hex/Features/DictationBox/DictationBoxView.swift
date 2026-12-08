@@ -39,6 +39,7 @@ enum DictationBoxMetrics {
     case .standard: CGSize(width: 640, height: 360)
     case .compact: CGSize(width: 520, height: 260)
     case .minimal: CGSize(width: 460, height: 200)
+    case .tape: CGSize(width: 720, height: 430)
     }
   }
 
@@ -47,6 +48,7 @@ enum DictationBoxMetrics {
     case .standard: CGSize(width: 440, height: 240)
     case .compact: CGSize(width: 360, height: 180)
     case .minimal: CGSize(width: 320, height: 130)
+    case .tape: CGSize(width: 520, height: 320)
     }
   }
 }
@@ -78,6 +80,7 @@ private struct DictationBoxContent: View {
       case .standard: standardLayout
       case .compact: compactLayout
       case .minimal: minimalLayout
+      case .tape: tapeLayout
       }
     }
     .frame(minWidth: minimum.width * look.clampedScale, minHeight: minimum.height * look.clampedScale)
@@ -225,6 +228,355 @@ private struct DictationBoxContent: View {
     }
     .background(colors.background ?? Color(nsColor: .textBackgroundColor))
     .modifier(SchemeOverride(scheme: colors.scheme))
+  }
+
+  /// Standalone 4th style: Audio-Tape waveform deck, transport bar, synchronized
+  /// ~30 s text around playhead (or full text editor), AI & direct full-tape insert.
+  private var tapeLayout: some View {
+    VStack(spacing: 8) {
+      dragHandle
+      tapeHeader
+      if store.phase == .learning {
+        learnView
+      } else {
+        if store.isCommandMode {
+          commandBar
+        }
+        TapeWaveformDeck(
+          store: store,
+          isRecording: transcription.isRecording,
+          recordingLevel: transcription.meter.averagePower,
+          recordingStartTime: transcription.recordingStartTime
+        )
+        .padding(.horizontal, 12)
+
+        tapeTransportBar
+
+        if store.isShowingDiff {
+          diffPanel
+        }
+
+        VStack(spacing: 0) {
+          tapeTextHeader
+          Divider().opacity(0.45)
+          if store.tape.viewMode == .aroundPlayhead {
+            TapeContextTextView(store: store)
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
+          } else {
+            editor()
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
+          }
+        }
+        .flowPanel()
+        .padding(.horizontal, 12)
+
+        tapeFooter
+      }
+    }
+    .background(FlowBackdrop(variant: store.mode == .literal ? 1 : 0))
+  }
+
+  private var tapeHeader: some View {
+    HStack(spacing: 8) {
+      Label(store.mode == .literal ? "Literal" : "Normal", systemImage: store.mode == .literal ? "paragraphsign" : "waveform")
+        .flowFont(.callout, weight: .semibold)
+        .labelStyle(.titleAndIcon)
+        .foregroundStyle(theme.accent)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background(theme.accent.opacity(0.14), in: Capsule())
+      Text(store.tape.activeModelName ?? modelName)
+        .flowFont(.callout)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+      languageMenu
+      Spacer(minLength: 6)
+      statusIndicator
+      pinButton
+    }
+    .padding(.horizontal, 16)
+  }
+
+  private var tapeTransportBar: some View {
+    HStack(spacing: 6) {
+      // Transport controls (strictly SF Symbols)
+      HStack(spacing: 2) {
+        tapeIconButton("backward.end.fill", "Jump to start (⌘←)", disabled: !store.tape.hasAudio) {
+          store.send(.tapeJumpStart)
+        }
+        tapeIconButton("gobackward.5", "Back 5 seconds (←)", disabled: !store.tape.hasAudio) {
+          store.send(.tapeStep(-5))
+        }
+        Button {
+          store.send(.tapeTogglePlay)
+        } label: {
+          Image(systemName: store.tape.isPlaying ? "pause.fill" : "play.fill")
+            .flowFont(size: 12, weight: .semibold)
+            .frame(width: 28, height: 24)
+            .foregroundStyle(store.tape.isPlaying ? Color.white : (store.tape.hasAudio ? theme.accent : Color.secondary))
+            .background(
+              store.tape.isPlaying
+                ? AnyShapeStyle(theme.accent)
+                : AnyShapeStyle(theme.accent.opacity(store.tape.hasAudio ? 0.14 : 0.06)),
+              in: Capsule()
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(!store.tape.hasAudio)
+        .help(store.tape.isPlaying ? "Pause (Space)" : "Play (Space)")
+        .accessibilityLabel(store.tape.isPlaying ? "Pause" : "Play")
+
+        tapeIconButton("goforward.5", "Forward 5 seconds (→)", disabled: !store.tape.hasAudio) {
+          store.send(.tapeStep(5))
+        }
+        tapeIconButton("forward.end.fill", "Jump to end (⌘→)", disabled: !store.tape.hasAudio) {
+          store.send(.tapeJumpEnd)
+        }
+      }
+
+      Text("\(DictationBoxFeature.formatTapeTime(store.tape.playheadSec)) / \(DictationBoxFeature.formatTapeTime(store.tape.durationSec))")
+        .flowFont(.caption, monospacedDigit: true)
+        .foregroundStyle(.secondary)
+        .fixedSize()
+        .padding(.horizontal, 4)
+
+      tapeIconButton(
+        store.tape.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+        store.tape.isMuted ? "Unmute tape audio (M)" : "Mute tape audio (M)",
+        active: store.tape.isMuted
+      ) {
+        store.send(.tapeToggleMute)
+      }
+
+      Spacer(minLength: 4)
+
+      // Selection indicator OR record mode segmented pill
+      if let sel = store.tape.selectionSec, store.tape.hasSelection {
+        HStack(spacing: 5) {
+          Image(systemName: "mic.fill")
+            .flowFont(size: 10, weight: .semibold)
+          Text("Replace \(DictationBoxFeature.formatTapeTime(sel.lowerBound))–\(DictationBoxFeature.formatTapeTime(sel.upperBound))")
+            .flowFont(.caption, weight: .medium, monospacedDigit: true)
+            .lineLimit(1)
+          Button {
+            store.send(.tapeSelectRange(nil))
+          } label: {
+            Image(systemName: "xmark")
+              .flowFont(size: 9, weight: .bold)
+              .padding(3)
+          }
+          .buttonStyle(.plain)
+          .help("Clear selection")
+        }
+        .foregroundStyle(theme.accent)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(theme.accent.opacity(0.14), in: Capsule())
+      } else {
+        HStack(spacing: 2) {
+          ForEach(TapeRecordMode.allCases, id: \.self) { mode in
+            let selected = store.tape.recordMode == mode
+            Button {
+              store.send(.tapeSetRecordMode(mode))
+            } label: {
+              Text(mode.displayName)
+                .flowFont(.caption2, weight: selected ? .semibold : .medium)
+                .foregroundStyle(selected ? Color.white : Color.secondary)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(selected ? AnyShapeStyle(theme.accent) : AnyShapeStyle(Color.clear), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .help(mode.helpText)
+          }
+        }
+        .padding(2)
+        .background(Color.primary.opacity(0.06), in: Capsule())
+      }
+
+      Button {
+        store.send(.tapeCycleRate)
+      } label: {
+        Text(String(format: "%.2g×", store.tape.playbackRate))
+          .flowFont(.caption, weight: .medium, monospacedDigit: true)
+          .foregroundStyle(.secondary)
+          .padding(.horizontal, 6)
+          .padding(.vertical, 3)
+          .background(Color.primary.opacity(0.06), in: Capsule())
+      }
+      .buttonStyle(.plain)
+      .help("Playback speed")
+
+      HStack(spacing: 1) {
+        tapeIconButton("minus.magnifyingglass", "Zoom out", disabled: store.tape.zoom <= 1.01) {
+          store.send(.tapeSetZoom(store.tape.zoom / 1.5))
+        }
+        tapeIconButton("plus.magnifyingglass", "Zoom in", disabled: !store.tape.hasAudio || store.tape.zoom >= 8.0) {
+          store.send(.tapeSetZoom(store.tape.zoom * 1.5))
+        }
+      }
+
+      tapeMoreMenu
+    }
+    .padding(.horizontal, 10)
+    .padding(.vertical, 5)
+    .flowSurface(Capsule())
+    .padding(.horizontal, 12)
+  }
+
+  private func tapeIconButton(
+    _ symbol: String,
+    _ help: String,
+    active: Bool = false,
+    disabled: Bool = false,
+    action: @escaping () -> Void
+  ) -> some View {
+    Button(action: action) {
+      Image(systemName: symbol)
+        .flowFont(size: 11.5, weight: .medium)
+        .frame(width: 24, height: 22)
+        .foregroundStyle(
+          disabled
+            ? Color.secondary.opacity(0.35)
+            : (active ? Color.white : Color.primary)
+        )
+        .background(active ? AnyShapeStyle(theme.accent) : AnyShapeStyle(Color.clear), in: Circle())
+        .contentShape(Circle())
+    }
+    .buttonStyle(.plain)
+    .disabled(disabled)
+    .help(help)
+    .accessibilityLabel(help)
+  }
+
+  private var tapeMoreMenu: some View {
+    Menu {
+      if store.tape.hasSelection {
+        Button(role: .destructive) {
+          store.send(.tapeDeleteSelection)
+        } label: {
+          Label("Delete selection", systemImage: "trash")
+        }
+        Divider()
+      }
+      Section {
+        Button {
+          store.send(.tapeUndo)
+        } label: {
+          Label("Undo tape edit", systemImage: "arrow.uturn.backward")
+        }
+        .disabled(!store.tape.canUndo)
+
+        Button {
+          store.send(.tapeRedo)
+        } label: {
+          Label("Redo tape edit", systemImage: "arrow.uturn.forward")
+        }
+        .disabled(!store.tape.canRedo)
+      }
+      Section {
+        Button {
+          store.send(.tapeRetranscribe(model: nil, windowSec: nil))
+        } label: {
+          Label("Re-transcribe full tape", systemImage: "arrow.clockwise")
+        }
+        .disabled(!store.tape.hasAudio || store.tape.isRetranscribing)
+
+        if !store.tape.installedBatchModels.isEmpty {
+          Menu {
+            ForEach(store.tape.installedBatchModels, id: \.self) { modelID in
+              let title = (try? LocalASRModelCatalog.descriptor(named: modelID))?.displayName ?? modelID
+              Button(title) {
+                store.send(.tapeRetranscribe(model: modelID, windowSec: nil))
+              }
+            }
+          } label: {
+            Label("Re-transcribe with…", systemImage: "cpu")
+          }
+          .disabled(!store.tape.hasAudio || store.tape.isRetranscribing)
+        }
+      }
+      Section {
+        Picker("Insert as", selection: outputFormatBinding) { outputFormatOptions }
+        Menu("Font: \(fontTitle)") { fontItems }
+        Menu("Size: \(Int(store.hexSettings.boxFontSize)) pt") { sizeItems }
+      }
+    } label: {
+      Image(systemName: "ellipsis.circle")
+        .flowFont(size: 13, weight: .medium)
+        .foregroundStyle(.secondary)
+    }
+    .menuStyle(.borderlessButton)
+    .menuIndicator(.hidden)
+    .fixedSize()
+    .help("More tape actions")
+    .accessibilityLabel("More tape actions")
+  }
+
+  private var tapeTextHeader: some View {
+    HStack(spacing: 8) {
+      HStack(spacing: 2) {
+        ForEach(TapeTextViewMode.allCases, id: \.self) { mode in
+          let selected = store.tape.viewMode == mode
+          Button {
+            store.send(.tapeSetViewMode(mode))
+          } label: {
+            Text(mode.displayName)
+              .flowFont(.caption2, weight: selected ? .semibold : .medium)
+              .foregroundStyle(selected ? Color.white : Color.secondary)
+              .padding(.horizontal, 8)
+              .padding(.vertical, 3)
+              .background(selected ? AnyShapeStyle(theme.accent) : AnyShapeStyle(Color.clear), in: Capsule())
+          }
+          .buttonStyle(.plain)
+        }
+      }
+      .padding(2)
+      .background(Color.primary.opacity(0.06), in: Capsule())
+
+      if store.tape.viewMode == .aroundPlayhead, store.tape.hasAudio {
+        Text("±15 s window · click word to seek")
+          .flowFont(.caption2)
+          .foregroundStyle(.tertiary)
+          .lineLimit(1)
+      }
+
+      Spacer(minLength: 4)
+
+      if store.offersAI || store.isCommandMode {
+        aiButton
+      }
+    }
+    .padding(.horizontal, 10)
+    .padding(.vertical, 6)
+  }
+
+  private var tapeFooter: some View {
+    HStack(spacing: 8) {
+      let summary: String = {
+        if !store.lastAction.isEmpty { return store.lastAction }
+        if store.tape.hasAudio {
+          return "Full tape · \(DictationBoxFeature.formatTapeTime(store.tape.durationSec))"
+        }
+        return "Tape ready · audio is cleared after insert"
+      }()
+      Text(summary)
+        .flowFont(.callout)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .truncationMode(.middle)
+      Spacer(minLength: 4)
+      if config.toolbar.showWordCount {
+        Text("\(store.wordCount) words")
+          .flowFont(.caption, monospacedDigit: true)
+          .foregroundStyle(.tertiary)
+          .fixedSize()
+      }
+      destinationMenu(compact: false)
+      actionButtons(compact: false)
+    }
+    .padding(.horizontal, 16)
+    .padding(.bottom, 12)
   }
 
   /// The editor with its placeholder; `textColor` only in Minimal with an own colour.

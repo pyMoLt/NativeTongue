@@ -126,6 +126,22 @@ final class DictationBoxPanelController {
         self.store.send(.dictationBox(.externalAppActivated(target)))
       }
     })
+    observers.append(center.addObserver(forName: .tapePlaybackTick, object: nil, queue: .main) { [weak self] note in
+      MainActor.assumeIsolated {
+        guard let self, self.store.dictationBox.isPresented,
+              let time = note.userInfo?["time"] as? Double
+        else { return }
+        self.store.send(.dictationBox(.tapePlaybackTick(time)))
+      }
+    })
+    observers.append(center.addObserver(forName: .tapePlaybackFinished, object: nil, queue: .main) { [weak self] note in
+      MainActor.assumeIsolated {
+        guard let self, self.store.dictationBox.isPresented,
+              let time = note.userInfo?["time"] as? Double
+        else { return }
+        self.store.send(.dictationBox(.tapePlaybackFinished(time)))
+      }
+    })
     // Less in the way while another app is active; opaque while you work in the box.
     for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
       observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
@@ -206,6 +222,51 @@ final class DictationBoxPanelController {
     if flags == .command, chars == "p" {
       store.send(.dictationBox(.togglePinned))
       return true
+    }
+
+    // Tape-style transport & editing shortcuts (active in Around-playhead mode,
+    // or with Option modifier even while typing in Full-text mode).
+    if store.dictationBox.isTapeStyle {
+      let inPlayheadMode = store.dictationBox.tape.viewMode == .aroundPlayhead
+      if inPlayheadMode || flags.contains(.option) {
+        // Left / Right arrow: ±5 s (Shift: ±1 s, Command: Start / End)
+        if keyCode == 123 { // Left arrow
+          if flags.contains(.command) { store.send(.dictationBox(.tapeJumpStart)); return true }
+          if flags.contains(.shift) { store.send(.dictationBox(.tapeStep(-1))); return true }
+          if flags.isEmpty || flags == .option { store.send(.dictationBox(.tapeStep(-5))); return true }
+        }
+        if keyCode == 124 { // Right arrow
+          if flags.contains(.command) { store.send(.dictationBox(.tapeJumpEnd)); return true }
+          if flags.contains(.shift) { store.send(.dictationBox(.tapeStep(1))); return true }
+          if flags.isEmpty || flags == .option { store.send(.dictationBox(.tapeStep(5))); return true }
+        }
+        // Space (or ⌥Space): Play / Pause
+        if keyCode == 49, (inPlayheadMode && flags.isEmpty) || flags == .option {
+          store.send(.dictationBox(.tapeTogglePlay))
+          return true
+        }
+        // M (or ⌥M): Mute / Unmute
+        if chars == "m", (inPlayheadMode && flags.isEmpty) || flags == .option {
+          store.send(.dictationBox(.tapeToggleMute))
+          return true
+        }
+      }
+      if inPlayheadMode {
+        // Backspace / Delete deletes active waveform selection
+        if (keyCode == 51 || keyCode == 117), flags.isEmpty, store.dictationBox.tape.hasSelection {
+          store.send(.dictationBox(.tapeDeleteSelection))
+          return true
+        }
+        // ⌘Z / ⌘⇧Z undo / redo tape edits
+        if flags == .command, chars == "z", store.dictationBox.tape.canUndo {
+          store.send(.dictationBox(.tapeUndo))
+          return true
+        }
+        if flags == [.command, .shift], chars == "z", store.dictationBox.tape.canRedo {
+          store.send(.dictationBox(.tapeRedo))
+          return true
+        }
+      }
     }
     return false
   }

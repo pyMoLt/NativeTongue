@@ -57,7 +57,8 @@ struct AppearancePageView: View {
           FlowOption(DictationBoxStyle.standard, "Standard"),
           FlowOption(.compact, "Compact"),
           FlowOption(.minimal, "Minimal"),
-        ])
+          FlowOption(.tape, "Tape"),
+        ], width: 316)
         .flowRow("Style", caption: styleCaption)
       }
 
@@ -152,6 +153,7 @@ struct AppearancePageView: View {
     case .standard: "Header, formatting toolbar, editor and footer at a glance."
     case .compact: "One compact control row; formatting lives in the “…” menu."
     case .minimal: "Plain writing surface; controls appear on hover or once there is text."
+    case .tape: "Audio waveform deck with playback, scrubbing, range re-recording and synchronized text."
     }
   }
 
@@ -525,10 +527,37 @@ private struct DictationBoxStylePreview: View {
           }
           sampleText
             .foregroundStyle(colors.text.map { Color(nsColor: $0) } ?? Color.primary)
+        case .tape:
+          HStack(spacing: 6) {
+            pill("Tape")
+            Text("00:42 / 01:18").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+            Spacer()
+            Image(systemName: "play.fill").font(.caption2).foregroundStyle(accent)
+            Image(systemName: "speaker.wave.2.fill").font(.caption2).foregroundStyle(.secondary)
+            buttons
+          }
+          ZStack {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+              .fill(Color.secondary.opacity(0.1))
+            HStack(spacing: 2) {
+              ForEach([6, 12, 18, 10, 22, 16, 8, 20, 24, 14, 18, 12, 6, 16, 20, 10, 14, 8, 18, 12, 16, 22, 10, 8].indices, id: \.self) { i in
+                let heights: [CGFloat] = [6, 12, 18, 10, 22, 16, 8, 20, 24, 14, 18, 12, 6, 16, 20, 10, 14, 8, 18, 12, 16, 22, 10, 8]
+                Capsule()
+                  .fill(i < 13 ? accent.opacity(0.85) : accent.opacity(0.35))
+                  .frame(width: 3, height: heights[i])
+              }
+            }
+            Rectangle()
+              .fill(Color.primary.opacity(0.85))
+              .frame(width: 1.2, height: 28)
+              .offset(x: 8)
+          }
+          .frame(height: 30)
+          sampleText.padding(7).background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
         }
       }
       .padding(10)
-      .frame(width: look.style == .standard ? 300 : look.style == .compact ? 250 : 220)
+      .frame(width: (look.style == .standard || look.style == .tape) ? 300 : look.style == .compact ? 250 : 220)
       .background(previewBackground(colors), in: RoundedRectangle(cornerRadius: 12))
       .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.secondary.opacity(0.22)))
       .modifier(PreviewScheme(scheme: (look.style == .minimal ? colors.scheme : nil) ?? ownScheme))

@@ -41,6 +41,54 @@ struct DictationBoxFeature {
     case learning
   }
 
+  /// Lightweight UI mirror of the active Tape timeline (raw 16 kHz PCM samples live
+  /// in `TapeSessionAudioStore` so TCA value-type diffs stay fast and 0-copy).
+  struct TapeState: Equatable {
+    var peaks: [TapeWaveformPeak] = []
+    var durationSec: Double = 0
+    var words: [TapeWord] = []
+    var playheadSec: Double = 0
+    var selectionSec: Range<Double>? = nil
+    var recordMode: TapeRecordMode = .insert
+    var viewMode: TapeTextViewMode = .aroundPlayhead
+    var playbackRate: Float = 1.0
+    var zoom: Double = 1.0
+    var isPlaying = false
+    var isMuted = false
+    var canUndo = false
+    var canRedo = false
+    var isRetranscribing = false
+    /// Installed batch ASR model IDs available in the "Re-transcribe with…" menu.
+    var installedBatchModels: [String] = []
+    /// Display name override after re-transcribing with a different model.
+    var activeModelName: String? = nil
+    /// Anchor word for Shift-click range selection in the synchronized text view.
+    var wordSelectionAnchorID: UUID? = nil
+
+    var hasAudio: Bool { durationSec > 0.01 }
+    var hasSelection: Bool {
+      guard let sel = selectionSec else { return false }
+      return sel.upperBound - sel.lowerBound >= 0.05
+    }
+  }
+
+  /// Payload sent from `TapeSessionAudioStore` back to TCA state after a timeline mutation.
+  struct TapeSyncPayload: Equatable, Sendable {
+    var peaks: [TapeWaveformPeak]
+    var durationSec: Double
+    var words: [TapeWord]
+    var fullText: String
+    var uncertainWords: [String]
+    var playheadSec: Double
+    var selectionSec: Range<Double>?
+    var canUndo: Bool
+    var canRedo: Bool
+    var statusMessage: String
+    var modelName: String?
+    /// Non-nil when a middle splice touched existing audio and should refine cross-boundary context.
+    var localRetranscribeWindow: Range<Double>?
+  }
+
   @ObservableState
   struct State: Equatable {
     /// A box session is running: dictation results go into the box.
@@ -92,6 +140,8 @@ struct DictationBoxFeature {
     /// the selection.
     var isCommandMode = false
     var instruction = ""
+    /// Audio-Tape dictation box state (active when `appearance.dictationBox.style == .tape`).
+    var tape = TapeState()
     @Shared(.hexSettings) var hexSettings: HexSettings
     /// Settings of the target app's profile (C2).
     var targetSettings: HexSettings { hexSettings.effective(forApp: targetBundleID) }
@@ -110,6 +160,11 @@ struct DictationBoxFeature {
     /// The ✨ button is offered when AI post-processing and the box button are on.
     var offersAI: Bool {
       hexSettings.postProcessing.enabled && hexSettings.postProcessing.boxButtonEnabled
+    }
+
+    /// True when the standalone Audio-Tape box style is active.
+    var isTapeStyle: Bool {
+      hexSettings.appearance.dictationBox.style == .tape
     }
 
     /// Resolves the currently active insert destination into target metadata.
@@ -192,6 +247,33 @@ struct DictationBoxFeature {
     case aiCancelTapped
     case diffToggled
     case aiRevertTapped
+    // Tape mode (standalone 4th box style)
+    case tapeInstalledModelsLoaded([String])
+    case tapeApplied(TapeSyncPayload)
+    case tapeTogglePlay
+    case tapePlayFrom(Double, endSec: Double?)
+    case tapeStopPlayback
+    case tapePlaybackTick(Double)
+    case tapePlaybackFinished(Double)
+    case tapeSeek(Double)
+    case tapeStep(Double)
+    case tapeJumpStart
+    case tapeJumpEnd
+    case tapeSelectRange(Range<Double>?)
+    case tapeSelectUtterance(Double)
+    case tapeWordTapped(UUID, extendSelection: Bool)
+    case tapeSelectSentence(UUID)
+    case tapeToggleMute
+    case tapeCycleRate
+    case tapeSetRecordMode(TapeRecordMode)
+    case tapeSetViewMode(TapeTextViewMode)
+    case tapeSetZoom(Double)
+    case tapeDeleteSelection
+    case tapeUndo
+    case tapeRedo
+    case tapeRetranscribe(model: String?, windowSec: Range<Double>?)
+    case tapeRetranscribeFailed(String)
+    case tapeQuickLearnWord(String)
     // Finish & window controls
     case originCaptured(ExternalAppTarget)
     case externalAppActivated(ExternalAppTarget)
@@ -215,8 +297,9 @@ struct DictationBoxFeature {
   @Dependency(\.transcriptPersistence) var transcriptPersistence
   @Dependency(\.lexicon) var lexicon
   @Dependency(\.llm) var llm
+  @Dependency(\.transcription) var transcription
 
-  private enum CancelID { case suggestions, draft, ai, autoClose }
+  private enum CancelID { case suggestions, draft, ai, autoClose, tapeRetranscribe }
 
   var body: some ReducerOf<Self> {
     BindingReducer()
@@ -246,7 +329,20 @@ struct DictationBoxFeature {
           }
           if let captured { await send(.originCaptured(captured)) }
         }
-        return .merge(captureEffect, visible ? show(&state) : .none, loadLearnedCorrections())
+        let tapeInitEffect: Effect<Action> = state.isTapeStyle ? .run { [transcription] send in
+          await MainActor.run {
+            TapeAudioPlayer.shared.stopAndRelease()
+            TapeSessionAudioStore.shared.clear()
+          }
+          var installed: [String] = []
+          for descriptor in LocalASRModelCatalog.bundled where !descriptor.streamingOnly {
+            if await transcription.isModelDownloaded(descriptor.internalName) {
+              installed.append(descriptor.internalName)
+            }
+          }
+          await send(.tapeInstalledModelsLoaded(installed))
+        } : .none
+        return .merge(captureEffect, tapeInitEffect, visible ? show(&state) : .none, loadLearnedCorrections())
 
       case .recordingAbandoned:
         return closeIfStillEmpty(&state)
@@ -305,14 +401,26 @@ struct DictationBoxFeature {
       case .recordingStarted:
         state.replacementRange = state.selection.length > 0 ? state.selection : nil
         state.suggestion = nil
+        let stopTape: Effect<Action>
+        if state.tape.isPlaying {
+          state.tape.isPlaying = false
+          stopTape = .run { _ in await MainActor.run { TapeAudioPlayer.shared.pause() } }
+        } else {
+          stopTape = .none
+        }
         // A new dictation keeps an empty box open.
-        return .cancel(id: CancelID.autoClose)
+        return .merge(stopTape, .cancel(id: CancelID.autoClose))
 
       case let .dictationFinished(output, audioURL) where state.isCommandMode && state.aiPhase != .done:
         // Command Mode: the dictation is the instruction, not more text.
         try? FileManager.default.removeItem(at: audioURL)
         state.instruction = output.text.trimmingCharacters(in: .whitespacesAndNewlines)
         return .send(.commandRun)
+
+      case let .dictationFinished(output, audioURL) where state.isTapeStyle && !state.isCommandMode:
+        let abortAI = abortRunningAI(&state)
+        resetAI(&state)
+        return .merge(abortAI, applyTapeDictation(&state, output: output, audioURL: audioURL))
 
       case let .dictationFinished(output, audioURL):
         state.audioURLs.append(audioURL)
@@ -495,6 +603,387 @@ struct DictationBoxFeature {
       case let .setLanguage(language):
         state.language = language ?? state.hexSettings.outputLanguage ?? "de"
         return .none
+
+      case let .tapeInstalledModelsLoaded(models):
+        state.tape.installedBatchModels = models
+        return .none
+
+      case let .tapeApplied(payload):
+        state.tape.peaks = payload.peaks
+        state.tape.durationSec = payload.durationSec
+        state.tape.words = payload.words
+        state.tape.playheadSec = payload.playheadSec
+        state.tape.selectionSec = payload.selectionSec
+        state.tape.canUndo = payload.canUndo
+        state.tape.canRedo = payload.canRedo
+        state.tape.isRetranscribing = false
+        state.tape.wordSelectionAnchorID = nil
+        if let modelName = payload.modelName {
+          state.tape.activeModelName = modelName
+        }
+        let attributed = NSMutableAttributedString(
+          attributedString: BoxTextConverter.attributed(fromMarkdown: payload.fullText, baseFont: state.baseFont)
+        )
+        BoxTextConverter.markUncertain(payload.uncertainWords, in: attributed)
+        state.text = BoxText(attributed)
+        state.selection = NSRange(location: attributed.length, length: 0)
+        state.revision += 1
+        state.lastAction = payload.statusMessage
+        var effects: [Effect<Action>] = [settle(&state), saveDraft(state)]
+        if let localWindow = payload.localRetranscribeWindow, !isTesting {
+          effects.append(.send(.tapeRetranscribe(model: nil, windowSec: localWindow)))
+        }
+        return .merge(effects)
+
+      case .tapeTogglePlay:
+        guard state.tape.hasAudio else { return .none }
+        if state.tape.isPlaying {
+          return .send(.tapeStopPlayback)
+        }
+        let startSec: Double
+        let endSec: Double?
+        if let sel = state.tape.selectionSec, sel.upperBound - sel.lowerBound >= 0.05 {
+          startSec = sel.lowerBound
+          endSec = sel.upperBound
+        } else {
+          startSec = state.tape.playheadSec >= state.tape.durationSec - 0.08 ? 0 : state.tape.playheadSec
+          endSec = nil
+        }
+        return .send(.tapePlayFrom(startSec, endSec: endSec))
+
+      case let .tapePlayFrom(startSec, endSec):
+        guard state.tape.hasAudio else { return .none }
+        let clampedStart = min(max(0, startSec), state.tape.durationSec)
+        state.tape.playheadSec = clampedStart
+        state.tape.isPlaying = true
+        let rate = state.tape.playbackRate
+        let muted = state.tape.isMuted
+        guard !isTesting else { return .none }
+        return .run { _ in
+          await MainActor.run {
+            TapeAudioPlayer.shared.play(from: clampedStart, to: endSec, rate: rate, muted: muted)
+          }
+        }
+
+      case .tapeStopPlayback:
+        state.tape.isPlaying = false
+        guard !isTesting else { return .none }
+        return .run { _ in
+          await MainActor.run { TapeAudioPlayer.shared.pause() }
+        }
+
+      case let .tapePlaybackTick(sec):
+        guard state.tape.isPlaying else { return .none }
+        state.tape.playheadSec = min(max(0, sec), state.tape.durationSec)
+        return .none
+
+      case let .tapePlaybackFinished(sec):
+        state.tape.isPlaying = false
+        state.tape.playheadSec = min(max(0, sec), state.tape.durationSec)
+        return .none
+
+      case let .tapeSeek(sec):
+        guard state.tape.hasAudio else { return .none }
+        let clamped = min(max(0, sec), state.tape.durationSec)
+        state.tape.playheadSec = clamped
+        if state.tape.isPlaying {
+          let endSec: Double? = {
+            if let sel = state.tape.selectionSec, clamped >= sel.lowerBound, clamped < sel.upperBound {
+              return sel.upperBound
+            }
+            return nil
+          }()
+          return .send(.tapePlayFrom(clamped, endSec: endSec))
+        }
+        return .none
+
+      case let .tapeStep(delta):
+        guard state.tape.hasAudio else { return .none }
+        return .send(.tapeSeek(state.tape.playheadSec + delta))
+
+      case .tapeJumpStart:
+        guard state.tape.hasAudio else { return .none }
+        return .send(.tapeSeek(0))
+
+      case .tapeJumpEnd:
+        guard state.tape.hasAudio else { return .none }
+        return .send(.tapeSeek(state.tape.durationSec))
+
+      case let .tapeSelectRange(range):
+        if let range {
+          let lo = min(max(0, min(range.lowerBound, range.upperBound)), state.tape.durationSec)
+          let hi = min(max(0, max(range.lowerBound, range.upperBound)), state.tape.durationSec)
+          if hi - lo >= 0.05 {
+            state.tape.selectionSec = lo..<hi
+            state.tape.playheadSec = lo
+            state.lastAction = "Selected \(Self.formatTapeTime(lo))–\(Self.formatTapeTime(hi)) — press dictation key to replace"
+          } else {
+            state.tape.selectionSec = nil
+          }
+        } else {
+          state.tape.selectionSec = nil
+          state.tape.wordSelectionAnchorID = nil
+        }
+        return .none
+
+      case let .tapeSelectUtterance(sec):
+        guard state.tape.hasAudio else { return .none }
+        return .run { send in
+          let range = await MainActor.run {
+            TapeSessionAudioStore.shared.timeline.utteranceRange(at: sec)
+          }
+          await send(.tapeSelectRange(range))
+        }
+
+      case let .tapeWordTapped(wordID, extendSelection):
+        guard let tapped = state.tape.words.first(where: { $0.id == wordID }) else { return .none }
+        if extendSelection,
+           let anchorID = state.tape.wordSelectionAnchorID,
+           let anchorIdx = state.tape.words.firstIndex(where: { $0.id == anchorID }),
+           let tappedIdx = state.tape.words.firstIndex(where: { $0.id == wordID })
+        {
+          let loIdx = min(anchorIdx, tappedIdx)
+          let hiIdx = max(anchorIdx, tappedIdx)
+          let ids = Set(state.tape.words[loIdx...hiIdx].map(\.id))
+          let start = max(0, (state.tape.words[loIdx].startSec) - 0.05)
+          let end = min(state.tape.durationSec, max(start + 0.06, state.tape.words[hiIdx].endSec + 0.05))
+          _ = ids
+          return .send(.tapeSelectRange(start..<end))
+        }
+        state.tape.wordSelectionAnchorID = wordID
+        state.tape.selectionSec = nil
+        return .send(.tapeSeek(tapped.startSec))
+
+      case let .tapeSelectSentence(wordID):
+        guard state.tape.hasAudio else { return .none }
+        return .run { send in
+          let range: Range<Double>? = await MainActor.run {
+            let timeline = TapeSessionAudioStore.shared.timeline
+            let ids = timeline.sentenceWordIDs(containing: wordID)
+            return timeline.timeRange(forWordIDs: ids)
+          }
+          await send(.tapeSelectRange(range))
+        }
+
+      case .tapeToggleMute:
+        state.tape.isMuted.toggle()
+        let muted = state.tape.isMuted
+        state.lastAction = muted ? "Tape audio muted" : "Tape audio unmuted"
+        guard !isTesting else { return .none }
+        return .run { _ in
+          await MainActor.run { TapeAudioPlayer.shared.setMuted(muted) }
+        }
+
+      case .tapeCycleRate:
+        let rates: [Float] = [1.0, 1.25, 1.5, 2.0]
+        let nextIndex = ((rates.firstIndex(where: { abs($0 - state.tape.playbackRate) < 0.05 }) ?? 0) + 1) % rates.count
+        let next = rates[nextIndex]
+        state.tape.playbackRate = next
+        state.lastAction = String(format: "Playback speed %.2g×", next)
+        guard !isTesting else { return .none }
+        return .run { _ in
+          await MainActor.run { TapeAudioPlayer.shared.setRate(next) }
+        }
+
+      case let .tapeSetRecordMode(recordMode):
+        state.tape.recordMode = recordMode
+        state.lastAction = recordMode.helpText
+        return .none
+
+      case let .tapeSetViewMode(viewMode):
+        state.tape.viewMode = viewMode
+        return .none
+
+      case let .tapeSetZoom(zoom):
+        state.tape.zoom = min(max(1.0, zoom), 8.0)
+        return .none
+
+      case .tapeDeleteSelection:
+        guard let sel = state.tape.selectionSec, sel.upperBound - sel.lowerBound >= 0.05 else { return .none }
+        state.tape.isPlaying = false
+        let playhead = state.tape.playheadSec
+        let skipAudioPlayer = isTesting
+        return .run { send in
+          let payload: TapeSyncPayload = await MainActor.run {
+            if !skipAudioPlayer { TapeAudioPlayer.shared.pause() }
+            let edit = TapeSessionAudioStore.shared.timeline.deleteRange(sel, priorPlayhead: playhead)
+            let timeline = TapeSessionAudioStore.shared.timeline
+            if !skipAudioPlayer { TapeAudioPlayer.shared.load(samples: timeline.samples) }
+            return TapeSyncPayload(
+              peaks: timeline.peaks,
+              durationSec: timeline.durationSec,
+              words: timeline.words,
+              fullText: timeline.fullText,
+              uncertainWords: timeline.words.filter(\.isUncertain).map(\.text),
+              playheadSec: edit.newPlayheadSec,
+              selectionSec: nil,
+              canUndo: timeline.canUndo,
+              canRedo: timeline.canRedo,
+              statusMessage: "Selection deleted",
+              modelName: nil,
+              localRetranscribeWindow: nil
+            )
+          }
+          await send(.tapeApplied(payload))
+        }
+
+      case .tapeUndo:
+        guard state.tape.canUndo else { return .none }
+        state.tape.isPlaying = false
+        let playhead = state.tape.playheadSec
+        let sel = state.tape.selectionSec
+        let skipAudioPlayer = isTesting
+        return .run { send in
+          let payload: TapeSyncPayload? = await MainActor.run {
+            if !skipAudioPlayer { TapeAudioPlayer.shared.pause() }
+            guard let restored = TapeSessionAudioStore.shared.timeline.undo(
+              currentPlayheadSec: playhead,
+              currentSelectionSec: sel
+            ) else { return nil }
+            let timeline = TapeSessionAudioStore.shared.timeline
+            if !skipAudioPlayer { TapeAudioPlayer.shared.load(samples: timeline.samples) }
+            return TapeSyncPayload(
+              peaks: timeline.peaks,
+              durationSec: timeline.durationSec,
+              words: timeline.words,
+              fullText: timeline.fullText,
+              uncertainWords: timeline.words.filter(\.isUncertain).map(\.text),
+              playheadSec: restored.playheadSec,
+              selectionSec: restored.selectionSec,
+              canUndo: timeline.canUndo,
+              canRedo: timeline.canRedo,
+              statusMessage: "Undo",
+              modelName: nil,
+              localRetranscribeWindow: nil
+            )
+          }
+          if let payload { await send(.tapeApplied(payload)) }
+        }
+
+      case .tapeRedo:
+        guard state.tape.canRedo else { return .none }
+        state.tape.isPlaying = false
+        let playhead = state.tape.playheadSec
+        let sel = state.tape.selectionSec
+        let skipAudioPlayer = isTesting
+        return .run { send in
+          let payload: TapeSyncPayload? = await MainActor.run {
+            if !skipAudioPlayer { TapeAudioPlayer.shared.pause() }
+            guard let restored = TapeSessionAudioStore.shared.timeline.redo(
+              currentPlayheadSec: playhead,
+              currentSelectionSec: sel
+            ) else { return nil }
+            let timeline = TapeSessionAudioStore.shared.timeline
+            if !skipAudioPlayer { TapeAudioPlayer.shared.load(samples: timeline.samples) }
+            return TapeSyncPayload(
+              peaks: timeline.peaks,
+              durationSec: timeline.durationSec,
+              words: timeline.words,
+              fullText: timeline.fullText,
+              uncertainWords: timeline.words.filter(\.isUncertain).map(\.text),
+              playheadSec: restored.playheadSec,
+              selectionSec: restored.selectionSec,
+              canUndo: timeline.canUndo,
+              canRedo: timeline.canRedo,
+              statusMessage: "Redo",
+              modelName: nil,
+              localRetranscribeWindow: nil
+            )
+          }
+          if let payload { await send(.tapeApplied(payload)) }
+        }
+
+      case let .tapeRetranscribe(modelOverride, windowSec):
+        guard state.tape.hasAudio else { return .none }
+        let modelID = modelOverride ?? state.hexSettings.model(for: state.mode)
+        let modelDisplay = (try? LocalASRModelCatalog.descriptor(named: modelID))?.displayName ?? modelID
+        state.tape.isRetranscribing = true
+        state.lastAction = windowSec == nil ? "Re-transcribing with \(modelDisplay) …" : "Refining splice …"
+        let settings = state.targetSettings
+        let mode = state.mode
+        let language = state.language
+        let playhead = state.tape.playheadSec
+        let sel = state.tape.selectionSec
+        return .run { [transcription, lexicon] send in
+          let sliceInfo: (windowSec: Range<Double>?, samples: [Float], duration: Double) = await MainActor.run {
+            let timeline = TapeSessionAudioStore.shared.timeline
+            if let windowSec {
+              let (snapped, slice) = timeline.retranscribeWindow(around: windowSec)
+              return (snapped, slice, timeline.durationSec)
+            }
+            return (nil, timeline.samples, timeline.durationSec)
+          }
+          guard !sliceInfo.samples.isEmpty else {
+            await send(.tapeRetranscribeFailed("No audio to transcribe"))
+            return
+          }
+          do {
+            let userLexicon = await lexicon.userLexicon()
+            var request = DictationSessionRunner.Request(settings: settings, bypassFormatting: false)
+            request.model = modelID
+            request.mode = mode
+            request.language = language
+            request.boxOpen = true
+            request.biasTerms = userLexicon.entries.map(\.term)
+            request.vocabulary = Set(userLexicon.entries.map { $0.term.lowercased() })
+            let runner = DictationSessionRunner(transcribeSamples: transcription.transcribeSamples)
+            let output = try await runner.run(samples: sliceInfo.samples, request: request)
+            let clipDuration = Double(sliceInfo.samples.count) / Double(TapeTimeline.sampleRate)
+            let decodedWords = TapeTimeline.synthesizeWords(
+              from: output.text,
+              in: 0..<clipDuration,
+              timings: output.wordTimings,
+              uncertainWords: Set(output.uncertainWords)
+            )
+            let payload: TapeSyncPayload = await MainActor.run {
+              if let snapped = sliceInfo.windowSec {
+                TapeSessionAudioStore.shared.timeline.spliceWords(decodedWords, into: snapped)
+              } else {
+                TapeSessionAudioStore.shared.timeline.replaceAllWords(decodedWords)
+              }
+              let timeline = TapeSessionAudioStore.shared.timeline
+              return TapeSyncPayload(
+                peaks: timeline.peaks,
+                durationSec: timeline.durationSec,
+                words: timeline.words,
+                fullText: timeline.fullText,
+                uncertainWords: timeline.words.filter(\.isUncertain).map(\.text),
+                playheadSec: min(playhead, timeline.durationSec),
+                selectionSec: sel,
+                canUndo: timeline.canUndo,
+                canRedo: timeline.canRedo,
+                statusMessage: sliceInfo.windowSec == nil ? "Re-transcribed with \(modelDisplay)" : "Splice refined",
+                modelName: modelOverride != nil ? modelDisplay : nil,
+                localRetranscribeWindow: nil
+              )
+            }
+            await send(.tapeApplied(payload))
+          } catch {
+            await send(.tapeRetranscribeFailed("Re-transcription failed"))
+          }
+        }
+        .cancellable(id: CancelID.tapeRetranscribe, cancelInFlight: true)
+
+      case let .tapeRetranscribeFailed(message):
+        state.tape.isRetranscribing = false
+        state.lastAction = message
+        return .none
+
+      case let .tapeQuickLearnWord(rawWord):
+        let clean = rawWord.trimmingCharacters(in: .punctuationCharacters.union(.whitespacesAndNewlines))
+        guard !clean.isEmpty else { return .none }
+        let entry = LexiconEntry(
+          term: clean,
+          lang: state.language.hasPrefix("en") ? "en" : "de",
+          category: "user",
+          aliases: [],
+          caseSensitive: true,
+          autoReplace: true
+        )
+        state.lastAction = "Added “\(clean)” to vocabulary"
+        return .run { [lexicon] _ in
+          try? await lexicon.addUserEntries([entry])
+        }
 
       case let .originCaptured(target):
         guard state.isPresented else { return .none }
@@ -872,22 +1361,43 @@ struct DictationBoxFeature {
     let maxHistoryEntries = state.hexSettings.maxHistoryEntries
     let history = state.$transcriptionHistory
     let historyText = BoxTextConverter.plainText(from: text)
+    let isTape = state.isTapeStyle
+    let tapeDuration = state.tape.durationSec
+    state.tape.isPlaying = false
     state.$lastTranscript.withLock { $0 = LastTranscript(text: historyText, date: Date(), appName: resolved.appName) }
     let target = (resolved.bundleID, resolved.appName)
     return .merge(
       .run { [pasteboard, transcriptPersistence, lexicon] send in
-        await MainActor.run { NotificationCenter.default.post(name: .dictationBoxWillPaste, object: nil) }
+        await MainActor.run {
+          TapeAudioPlayer.shared.stopAndRelease()
+          TapeSessionAudioStore.shared.clear()
+          NotificationCenter.default.post(name: .dictationBoxWillPaste, object: nil)
+        }
         await pasteboard.pasteRich(payload)
         // Keep the text in the history (the user's fallback when insertion fails).
-        if saveHistory, let firstAudio = audioURLs.first {
-          let duration = audioURLs.reduce(0.0) { total, url in
-            guard let file = try? AVAudioFile(forReading: url), file.processingFormat.sampleRate > 0 else { return total }
-            return total + Double(file.length) / file.processingFormat.sampleRate
-          }
-          if let transcript = try? await transcriptPersistence.save(historyText, firstAudio, duration, target.0, target.1) {
+        // Tape mode never persists audio to disk — only the transcript is stored if History is enabled.
+        if saveHistory {
+          if isTape {
+            let transcript = Transcript(
+              timestamp: Date(),
+              text: historyText,
+              audioPath: URL(fileURLWithPath: ""),
+              duration: tapeDuration,
+              sourceAppBundleID: target.0,
+              sourceAppName: target.1
+            )
             let removed = history.withLock { $0.insertNewest(transcript, limit: maxHistoryEntries) }
-            // Trimmed entries take their recordings along (audit M6).
             for entry in removed { try? await transcriptPersistence.deleteAudio(entry) }
+          } else if let firstAudio = audioURLs.first {
+            let duration = audioURLs.reduce(0.0) { total, url in
+              guard let file = try? AVAudioFile(forReading: url), file.processingFormat.sampleRate > 0 else { return total }
+              return total + Double(file.length) / file.processingFormat.sampleRate
+            }
+            if let transcript = try? await transcriptPersistence.save(historyText, firstAudio, duration, target.0, target.1) {
+              let removed = history.withLock { $0.insertNewest(transcript, limit: maxHistoryEntries) }
+              // Trimmed entries take their recordings along (audit M6).
+              for entry in removed { try? await transcriptPersistence.deleteAudio(entry) }
+            }
           }
         }
         for url in audioURLs { FileManager.default.removeItemIfExists(at: url) }
@@ -895,8 +1405,111 @@ struct DictationBoxFeature {
         if !corrections.isEmpty { _ = await lexicon.recordCorrections(corrections) }
         if !hasLearnCandidates { await send(.close) }
       },
-      .cancel(id: CancelID.draft)
+      .cancel(id: CancelID.draft),
+      .cancel(id: CancelID.tapeRetranscribe)
     )
+  }
+
+  // MARK: - Audio Tape Dictation
+
+  private func applyTapeDictation(
+    _ state: inout State,
+    output: DictationSessionOutput,
+    audioURL: URL
+  ) -> Effect<Action> {
+    let trimmed = output.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    if trimmed.isEmpty, !state.tape.hasAudio {
+      FileManager.default.removeItemIfExists(at: audioURL)
+      return closeIfStillEmpty(&state)
+    }
+    state.tape.isPlaying = false
+    let playhead = state.tape.playheadSec
+    let selection = state.tape.selectionSec
+    let recordMode = state.tape.recordMode
+    let hadAudio = state.tape.hasAudio
+    let existingDuration = state.tape.durationSec
+    let skipAudioPlayer = isTesting
+
+    return .run { send in
+      let loadedSamples = TapeSessionAudioStore.loadMono16kSamples(from: audioURL)
+      // Strict audio hygiene: delete the temporary WAV right after loading PCM into RAM.
+      FileManager.default.removeItemIfExists(at: audioURL)
+
+      let samples: [Float]
+      if !loadedSamples.isEmpty {
+        samples = loadedSamples
+      } else if !trimmed.isEmpty {
+        // Fallback for synthetic/stub files in unit tests (1 s silent buffer).
+        samples = [Float](repeating: 0, count: TapeTimeline.sampleRate)
+      } else {
+        return
+      }
+
+      let payload: TapeSyncPayload = await MainActor.run {
+        if !skipAudioPlayer { TapeAudioPlayer.shared.pause() }
+        let wasSelection = selection.map { $0.upperBound - $0.lowerBound >= 0.05 } ?? false
+        let wasMiddleEdit = hadAudio && (wasSelection || playhead < max(0, existingDuration - 0.15))
+
+        let edit = TapeSessionAudioStore.shared.timeline.record(
+          samples,
+          playheadSec: playhead,
+          selectionSec: selection,
+          mode: recordMode
+        )
+        let clipDuration = max(0.05, edit.editedRangeSec.upperBound - edit.editedRangeSec.lowerBound)
+        let relativeWords = TapeTimeline.synthesizeWords(
+          from: trimmed,
+          in: 0..<clipDuration,
+          timings: output.wordTimings,
+          uncertainWords: Set(output.uncertainWords)
+        )
+        TapeSessionAudioStore.shared.timeline.spliceWords(relativeWords, into: edit.editedRangeSec)
+        let timeline = TapeSessionAudioStore.shared.timeline
+        if !skipAudioPlayer { TapeAudioPlayer.shared.load(samples: timeline.samples) }
+
+        let status: String
+        if wasSelection {
+          status = "Selection replaced"
+        } else if !wasMiddleEdit {
+          status = hadAudio ? "Tape extended" : "Recorded"
+        } else {
+          switch recordMode {
+          case .insert: status = "Inserted at \(Self.formatTapeTime(playhead))"
+          case .overwrite: status = "Overwritten from \(Self.formatTapeTime(playhead))"
+          case .fromHere: status = "Replaced from \(Self.formatTapeTime(playhead))"
+          }
+        }
+
+        // Refine boundary punctuation/capitalization with local context when splicing into existing tape.
+        let localWindow: Range<Double>? = (wasMiddleEdit && timeline.durationSec > clipDuration + 0.5)
+          ? edit.editedRangeSec
+          : nil
+
+        return TapeSyncPayload(
+          peaks: timeline.peaks,
+          durationSec: timeline.durationSec,
+          words: timeline.words,
+          fullText: timeline.fullText,
+          uncertainWords: timeline.words.filter(\.isUncertain).map(\.text),
+          playheadSec: edit.newPlayheadSec,
+          selectionSec: nil,
+          canUndo: timeline.canUndo,
+          canRedo: timeline.canRedo,
+          statusMessage: status,
+          modelName: nil,
+          localRetranscribeWindow: localWindow
+        )
+      }
+      await send(.tapeApplied(payload))
+    }
+  }
+
+  static func formatTapeTime(_ seconds: Double) -> String {
+    let clamped = max(0, seconds)
+    let total = Int(clamped.rounded(.down))
+    let mins = total / 60
+    let secs = total % 60
+    return String(format: "%02d:%02d", mins, secs)
   }
 
   // MARK: - Streaming into the box
@@ -1023,6 +1636,7 @@ struct DictationBoxFeature {
     state.originApp = nil
     state.frontmostApp = nil
     state.destination = .origin
+    state.tape = TapeState()
     state.learnCandidates = []
     state.suggestion = nil
     state.spellingMode = false
@@ -1033,10 +1647,13 @@ struct DictationBoxFeature {
       .cancel(id: CancelID.suggestions),
       .cancel(id: CancelID.ai),
       .cancel(id: CancelID.autoClose),
+      .cancel(id: CancelID.tapeRetranscribe),
       .run { _ in
         for url in audioURLs { FileManager.default.removeItemIfExists(at: url) }
         DictationBoxDraftStore.remove()
         await MainActor.run {
+          TapeAudioPlayer.shared.stopAndRelease()
+          TapeSessionAudioStore.shared.clear()
           DictationTargetTracker.shared.clear()
           NotificationCenter.default.post(name: .dismissDictationBox, object: nil)
         }
