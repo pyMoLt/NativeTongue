@@ -33,6 +33,13 @@ struct AppFeature {
     var footprintMB: Int?
   }
 
+  /// Overview → Activity: statistics and both model hosts (numbers only, no content).
+  struct ActivityStatus: Equatable {
+    var stats = UsageStats()
+    var asr = ModelHostSnapshot()
+    var llm = ModelHostSnapshot()
+  }
+
 	@ObservableState
 	struct State {
 		var transcription: TranscriptionFeature.State = .init()
@@ -43,6 +50,9 @@ struct AppFeature {
 		var dictationBox: DictationBoxFeature.State = .init()
 		var activeTab: ActiveTab = .dictation
 		var modelStatus = ModelStatus()
+		var activity = ActivityStatus()
+		/// Power adapter (true) or battery; updated by IOKit notifications, not polling.
+		var isOnACPower = true
 		var isOnboardingPresented = false
 		@Shared(.hexSettings) var hexSettings: HexSettings
 		@Shared(.modelBootstrapState) var modelBootstrapState: ModelBootstrapState
@@ -69,6 +79,11 @@ struct AppFeature {
     case refreshModelStatus
     case modelStatusLoaded(String?, Int?)
     case unloadModel
+    case refreshActivity
+    case activityLoaded(ActivityStatus)
+    case unloadLanguageModel
+    case resetUsageStats
+    case powerSourceChanged(Bool)
     case presentOnboarding(Bool)
     case finishOnboarding
     case lexiconMigrated
@@ -79,6 +94,12 @@ struct AppFeature {
     case settingsTransferFailed(String)
     case task
     case pasteLastTranscript
+    case copyLastTranscript
+    case cycleDictationMode
+    case switchDictationMode(DictationMode)
+    case toggleDictationBox
+    case toggleMenuPanel
+    case quickLearnWord(LexiconEntry)
 
     // Permission actions
     case checkPermissions
@@ -92,6 +113,8 @@ struct AppFeature {
   @Dependency(\.transcription) var transcription
   @Dependency(\.permissions) var permissions
   @Dependency(\.lexicon) var lexicon
+  @Dependency(\.llm) var llm
+  @Dependency(\.usageStats) var usageStats
 
   var body: some ReducerOf<Self> {
     BindingReducer()
@@ -128,6 +151,7 @@ struct AppFeature {
       case .task:
         return .merge(
           startPasteLastTranscriptMonitoring(),
+          startPowerSourceMonitoring(),
           ensureSelectedModelReadiness(),
           startPermissionMonitoring(),
           promptForPendingRecordingRecovery(),
@@ -135,12 +159,63 @@ struct AppFeature {
         )
         
       case .pasteLastTranscript:
-        @Shared(.transcriptionHistory) var transcriptionHistory: TranscriptionHistory
-        guard let lastTranscript = transcriptionHistory.history.first?.text else {
+        guard let text = Self.latestTranscriptText() else {
           return .none
         }
+        return .run { [pasteboard] _ in
+          await pasteboard.paste(text)
+        }
+
+      case .copyLastTranscript:
+        guard let text = Self.latestTranscriptText() else {
+          return .none
+        }
+        return .run { [pasteboard] _ in
+          await pasteboard.copy(text)
+          await MainActor.run {
+            NotificationCenter.default.post(name: .showModeHUD, object: nil, userInfo: ["payload": ModeHUDPayload.copied])
+          }
+        }
+
+      case .cycleDictationMode:
+        return .send(.switchDictationMode(state.hexSettings.dictationMode.next))
+
+      case let .switchDictationMode(mode):
+        state.$hexSettings.withLock { $0.dictationMode = mode }
+        let modelID = state.hexSettings.model(for: mode)
+        let modelName = (try? LocalASRModelCatalog.descriptor(named: modelID))?
+          .displayName.components(separatedBy: " · ").first
+        let payload = ModeHUDPayload.mode(mode, modelName: modelName)
         return .run { _ in
-          await pasteboard.paste(lastTranscript)
+          await MainActor.run {
+            NotificationCenter.default.post(name: .showModeHUD, object: nil, userInfo: ["payload": payload])
+          }
+        }
+
+      case .toggleDictationBox:
+        @Shared(.isDictationBoxVisible) var isDictationBoxVisible: Bool
+        if isDictationBoxVisible {
+          return .send(.dictationBox(.discardTapped))
+        }
+        let frontmost = NSWorkspace.shared.frontmostApplication
+        let isSelf = frontmost?.bundleIdentifier == Bundle.main.bundleIdentifier
+        return .send(.dictationBox(.present(
+          targetBundleID: isSelf ? nil : frontmost?.bundleIdentifier,
+          targetAppName: isSelf ? nil : frontmost?.localizedName,
+          mode: state.hexSettings.dictationMode
+        )))
+
+      case .toggleMenuPanel:
+        return .run { _ in
+          await MainActor.run {
+            NotificationCenter.default.post(name: .toggleMenuPanel, object: nil)
+          }
+        }
+
+      case let .quickLearnWord(entry):
+        return .run { [lexicon] send in
+          try? await lexicon.addUserEntries([entry])
+          await send(.lexicon(.task))
         }
         
       case .transcription(.modelMissing):
@@ -263,7 +338,39 @@ struct AppFeature {
         return .run { [transcription] send in
           await transcription.unloadModel()
           await send(.refreshModelStatus)
+          await send(.refreshActivity)
         }
+
+      case .refreshActivity:
+        return .run { [transcription, llm, usageStats] send in
+          let status = ActivityStatus(
+            stats: await usageStats.snapshot(),
+            asr: await transcription.statusSnapshot(),
+            llm: await llm.status()
+          )
+          await send(.activityLoaded(status))
+        }
+
+      case let .activityLoaded(status):
+        state.activity = status
+        state.modelStatus.loadedModel = status.asr.modelID
+        return .none
+
+      case .unloadLanguageModel:
+        return .run { [llm] send in
+          await llm.unload()
+          await send(.refreshActivity)
+        }
+
+      case .resetUsageStats:
+        return .run { [usageStats] send in
+          await usageStats.reset()
+          await send(.refreshActivity)
+        }
+
+      case let .powerSourceChanged(onAC):
+        state.isOnACPower = onAC
+        return .none
 
       case let .presentOnboarding(presented):
         state.isOnboardingPresented = presented
@@ -357,49 +464,89 @@ struct AppFeature {
     }
   }
   
+  /// IOKit posts a notification on change; the stream waits without waking the CPU.
+  private func startPowerSourceMonitoring() -> Effect<Action> {
+    guard !isTesting else { return .none }
+    return .run { send in
+      let monitor = PowerSourceMonitor.shared
+      await send(.powerSourceChanged(monitor.isOnACPower))
+      for await onAC in monitor.changes() {
+        await send(.powerSourceChanged(onAC))
+      }
+    }
+  }
+
+  private static func latestTranscriptText() -> String? {
+    @Shared(.lastTranscript) var lastTranscript: LastTranscript? = nil
+    @Shared(.transcriptionHistory) var transcriptionHistory: TranscriptionHistory
+    if let text = lastTranscript?.text, !text.isEmpty { return text }
+    return transcriptionHistory.history.first?.text
+  }
+
+  /// Pure shortcut matcher used by the global event monitor and unit tests.
+  static func globalShortcutAction(for keyEvent: KeyEvent, settings: HexSettings) -> Action? {
+    guard let key = keyEvent.key else { return nil }
+    if settings.postProcessing.enabled, settings.postProcessing.commandModeEnabled,
+       let hk = settings.commandModeHotkey, hk.matches(key: key, modifiers: keyEvent.modifiers) {
+      return .commandModeTriggered
+    }
+    if let hk = settings.pasteLastTranscriptHotkey, hk.matches(key: key, modifiers: keyEvent.modifiers) {
+      return .pasteLastTranscript
+    }
+    if let hk = settings.globalShortcuts.copyLastTranscript, hk.matches(key: key, modifiers: keyEvent.modifiers) {
+      return .copyLastTranscript
+    }
+    if let hk = settings.globalShortcuts.cycleMode, hk.matches(key: key, modifiers: keyEvent.modifiers) {
+      return .cycleDictationMode
+    }
+    if let hk = settings.globalShortcuts.normalMode, hk.matches(key: key, modifiers: keyEvent.modifiers) {
+      return .switchDictationMode(.normal)
+    }
+    if let hk = settings.globalShortcuts.literalMode, hk.matches(key: key, modifiers: keyEvent.modifiers) {
+      return .switchDictationMode(.literal)
+    }
+    if let hk = settings.globalShortcuts.streamingMode, hk.matches(key: key, modifiers: keyEvent.modifiers) {
+      return .switchDictationMode(.streaming)
+    }
+    if let hk = settings.globalShortcuts.dictationBox, hk.matches(key: key, modifiers: keyEvent.modifiers) {
+      return .toggleDictationBox
+    }
+    if let hk = settings.globalShortcuts.menuPanel, hk.matches(key: key, modifiers: keyEvent.modifiers) {
+      return .toggleMenuPanel
+    }
+    return nil
+  }
+
   private func startPasteLastTranscriptMonitoring() -> Effect<Action> {
     .run { send in
-      @Shared(.isSettingPasteLastTranscriptHotkey) var isSettingPasteLastTranscriptHotkey: Bool
-      @Shared(.isSettingCommandModeHotkey) var isSettingCommandModeHotkey: Bool
+      @Shared(.isSettingHotKey) var isSettingHotKey: Bool
+      @Shared(.capturingShortcutSlot) var capturingShortcutSlot: GlobalShortcutSlot?
       @Shared(.hexSettings) var hexSettings: HexSettings
 
       let token = keyEventMonitor.handleKeyEvent { keyEvent in
-        // Skip if user is setting a hotkey
-        if isSettingPasteLastTranscriptHotkey || isSettingCommandModeHotkey {
+        // Skip if user is setting any shortcut
+        if isSettingHotKey || capturingShortcutSlot != nil {
           return false
         }
 
-        // Command Mode shortcut (C3), only when enabled.
-        if hexSettings.postProcessing.enabled, hexSettings.postProcessing.commandModeEnabled,
-           let commandHotkey = hexSettings.commandModeHotkey,
-           let key = keyEvent.key, key == commandHotkey.key,
-           keyEvent.modifiers.matchesExactly(commandHotkey.modifiers) {
-          MainActor.assumeIsolated { send(.commandModeTriggered) }
-          return true
-        }
-
-        // Check if this matches the paste last transcript hotkey
-        guard let pasteHotkey = hexSettings.pasteLastTranscriptHotkey,
-              let key = keyEvent.key,
-              key == pasteHotkey.key,
-              keyEvent.modifiers.matchesExactly(pasteHotkey.modifiers) else {
+        guard let action = Self.globalShortcutAction(for: keyEvent, settings: hexSettings) else {
           return false
         }
 
-        // Trigger paste action - use MainActor to avoid escaping send
         MainActor.assumeIsolated {
-          send(.pasteLastTranscript)
+          send(action)
         }
         return true // Intercept the key event
       }
 
       defer { token.cancel() }
 
+      let (stream, continuation) = AsyncStream<Never>.makeStream()
       await withTaskCancellationHandler {
-        while !Task.isCancelled {
-          try? await Task.sleep(for: .seconds(60))
-        }
+        // Suspend with zero kernel timers/wakeups until cancelled.
+        for await _ in stream {}
       } onCancel: {
+        continuation.finish()
         token.cancel()
       }
     }

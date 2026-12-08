@@ -2,6 +2,42 @@
 
 All notable NativeTongue changes. The app version is set in the Xcode project.
 
+## 3.5.0
+
+### Added
+
+- **Native Swift MLX port for Whisper Large v3 Turbo** (`WhisperMLX`): runs on Apple Silicon GPU with lower memory footprint than Core ML, exact Literal punctuation suppression, cross-attention word timestamps, and pipelined decoding in Max speed mode (8-bit standard, FP16 experimental).
+- **Cohere Transcribe 2 & Nano word timestamps and Literal mode**: ported the `word_boundary_head` and `word_timestamp_head` forced-alignment heads into `CohereTranscribe2ASR` for whole-clip decoding without VAD fragmentation, plus `<|nopnc|>` + punctuation logit masking in Literal mode.
+- **Performance profile & Activity dashboard on Overview**: switch between *Balanced*, *Auto* (power adapter vs. battery via event-driven IOKit notifications, zero polling) and *Max speed*, with granular *Advanced · Acceleration* controls, 14-day local usage charts, loaded ASR/LLM status with live auto-unload countdown and one-click unload, and expandable live process memory/CPU metrics.
+- **Vocabulary boosting (FluidAudio 0.18.5)**: optional offline CTC vocabulary booster for Parakeet (`Models → Advanced`) and zero-overhead shallow-fusion vocabulary biasing for Nemotron 3.5 Streaming.
+- **Overhauled Files tab & offline VBx speaker separation**: upgraded diarization to FluidAudio's offline PyAnnote + WeSpeaker + VBx pipeline with post-hoc speaker separation (no re-transcription), colour-coded speaker badges with inline renaming, per-file model/language/profile and Auto-AI options, `AVPlayer` audio & video playback (`1×`–`2×`), in-transcript search (`⌘F`), Segments/Text view toggle, export templates (TXT, Markdown, Markdown with timestamps, SRT, VTT, AI result export), and local persistence with *Clear completed*.
+- **Menu bar upgrades, two-stage shortcuts, minimal HUD & Quick-Learn**: native AppKit `StatusItemController` with right-click context menu and audio/video drag-and-drop onto the menu bar icon; in-panel shortcuts (`⌘1`–`⌘3`, `⌘C`, `⌘D`, `⌘O`, `⌘Y`, `⌘E`) plus optional global shortcuts with conflict detection; understated click-through macOS glass HUD pill on shortcut feedback; and *Add to Vocabulary* Quick-Learn in History and the menu bar panel.
+- **AI Post-Processing upgrades**: 11 built-in styles rewritten in compact rule blocks with few-shot examples for small local models (adding *Meeting minutes*, *Formal text*, and *Translate DE ↔ EN* with number-preserving guard); system-prompt KV-cache reuse (96 MB cap); adaptive **Prompt Lookup speculative decoding** in *Max speed* mode for faster editing without extra weights or memory (while *Balanced* keeps low-power 1-token decoding and a tight 64 MB buffer cache); new MLX models including **LFM3 1.7B**, **MedGemma 2 E4B**, and **Qwen3.5 4B NVFP4**; and filterable category browsers for both speech and language models.
+
+### Changed
+
+- **Refined Flow UI**: uniform control alignment across all settings pages, compact circular accent colour popover with 11 moderate accents, consistent collapsible *Advanced* sections, public benchmarks with source attributions on model cards, and redesigned *Models* active-model pickers.
+- **Runtime upgrades & efficiency**: upgraded to WhisperKit 1.1.1 (Argmax OSS SDK), FluidAudio 0.18.5, MLX Swift 0.33.0, `mlx-swift-lm` (LFM3 support), and `swift-transformers` 1.4.0. Eliminated 60-second idle polling loops (zero idle wakeups), tightened MLX/Core ML memory footprints and unload cleanup, and pre-allocated Cohere 2 KV caches.
+
+### Fixed
+
+- Menu bar panel now closes reliably before opening Settings, History, Files or the Dictation Box.
+- Files tab header alignment now matches Overview, Models and History cleanly without clipping at standard window widths, and Literal mode in Files now uses the configured Literal model.
+- Dark mode backdrop colours no longer bleed light backing patches.
+- Paste and Copy Last Transcript shortcuts now work even when History saving is turned off.
+
+## 3.3.0
+
+### Added
+
+- **Cohere Transcribe 2** (2B) and **Cohere Transcribe 2 Nano** (450M), 8-bit MLX: Cohere's open speech models across 14 languages. Normal mode uses Cohere's clean transcript (without fillers or repeats), Literal mode the verbatim output. Swift port of mlx-audio's `cohere_asr_v2` (`CohereTranscribe2ASR`).
+- **Cohere Transcribe 2 Nano on the Neural Engine** (experimental, macOS 27): Neural Engine execution via Core AI (`CohereTranscribe2CoreAI`, weak-linked like the other Core AI models).
+- Public benchmark figures with sources on model cards.
+
+### Removed
+
+- Cohere Transcribe (03-2026) and its runtime; a saved selection moves to Cohere Transcribe 2.
+
 ## 3.2.2
 
 ### Changed

@@ -265,6 +265,7 @@ actor QwenASRClient {
 		// working set is far smaller; measured peak was 8.6 GB with the default.
 		// Never raises the app policy (512 MB, `MLXMemoryPolicy`).
 		MLXMemoryControl.capCacheLimit(1 << 30)
+		MLXMemoryControl.releaseUnusedMemory()
 		progress(completedProgress())
 	}
 
@@ -284,17 +285,17 @@ actor QwenASRClient {
 		}
 
 		let chunkSize = 28 * 16_000
-		var chunks: [[Float]] = []
-		chunks.reserveCapacity(max(1, Int(ceil(Double(samples.count) / Double(chunkSize)))))
-		for start in stride(from: 0, to: samples.count, by: chunkSize) {
-			chunks.append(Array(samples[start..<min(start + chunkSize, samples.count)]))
-		}
 		let options = Qwen3DecodingOptions(language: language, context: context)
-		let texts = chunks.map { model.transcribe(audio: $0, sampleRate: 16_000, options: options) }
+		var texts: [String] = []
+		for start in stride(from: 0, to: samples.count, by: chunkSize) {
+			let chunk = Array(samples[start..<min(start + chunkSize, samples.count)])
+			let piece = model.transcribe(audio: chunk, sampleRate: 16_000, options: options)
+				.trimmingCharacters(in: .whitespacesAndNewlines)
+			if !piece.isEmpty { texts.append(piece) }
+			MLXMemoryControl.clearCache()
+		}
 		return TranscriptionOutput(
-			text: texts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-				.filter { !$0.isEmpty }
-				.joined(separator: " "),
+			text: texts.joined(separator: " "),
 			wordTimings: []
 		)
 	}
@@ -331,6 +332,7 @@ actor QwenASRClient {
 			HexLog.transcription.notice("Qwen3-ASR context leak detected; re-decoding without context")
 			text = run(context: nil)
 		}
+		MLXMemoryControl.clearCache()
 		return EngineResult(
 			text: text,
 			detectedLanguage: options.language,

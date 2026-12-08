@@ -28,10 +28,15 @@ struct StreamingUpdate: Equatable, Sendable {
 
 /// A speech engine that turns live 16 kHz audio into text while you speak.
 protocol StreamingEngine: Actor {
+  func configureBiasTerms(_ terms: [String]) async
   func begin(language: String?) async throws
   func feed(_ samples: [Float]) async throws -> StreamingUpdate
   func end() async throws -> StreamingUpdate
   func unload() async
+}
+
+extension StreamingEngine {
+  func configureBiasTerms(_ terms: [String]) async {}
 }
 
 // MARK: - Nemotron 3.5 (native, Core ML)
@@ -82,6 +87,12 @@ actor NemotronStreamingEngine: StreamingEngine {
     try await manager.loadModels(from: directory)
     self.manager = manager
     loadedDirectory = directory
+  }
+
+  func configureBiasTerms(_ terms: [String]) async {
+    guard let manager else { return }
+    let cleaned = terms.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { $0.count >= 3 }
+    await manager.setCustomVocabulary(cleaned.map { CustomVocabularyTerm(text: $0) })
   }
 
   func begin(language: String?) async throws {

@@ -116,10 +116,12 @@ struct HistoryFeature {
 		case confirmDeleteAll
 		case playbackFinished(UUID)
 		case navigateToSettings
+		case quickLearnWord(LexiconEntry)
 	}
 
 	@Dependency(\.pasteboard) var pasteboard
 	@Dependency(\.transcriptPersistence) var transcriptPersistence
+	@Dependency(\.lexicon) var lexicon
 
 	private func deleteAudioEffect(for transcripts: [Transcript]) -> Effect<Action> {
 		.run { [transcriptPersistence] _ in
@@ -212,6 +214,11 @@ struct HistoryFeature {
 			case .navigateToSettings:
 				// This will be handled by the parent reducer
 				return .none
+
+			case let .quickLearnWord(entry):
+				return .run { [lexicon] _ in
+					try? await lexicon.addUserEntries([entry])
+				}
 			}
 		}
 	}
@@ -220,9 +227,13 @@ struct HistoryFeature {
 struct TranscriptView: View {
 	let transcript: Transcript
 	let isPlaying: Bool
+	let defaultLanguage: String
+	let appearance: AppearanceSettings
 	let onPlay: () -> Void
 	let onCopy: () -> Void
 	let onDelete: () -> Void
+	let onQuickLearn: (LexiconEntry) -> Void
+	@State private var isShowingQuickLearn = false
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
@@ -263,6 +274,25 @@ struct TranscriptView: View {
 
 				HStack(spacing: 10) {
 					Button {
+						isShowingQuickLearn = true
+					} label: {
+						Image(systemName: "character.book.closed")
+					}
+					.buttonStyle(.plain)
+					.foregroundStyle(.secondary)
+					.help("Add a word from this transcript to your vocabulary")
+					.accessibilityLabel("Add word to vocabulary")
+					.popover(isPresented: $isShowingQuickLearn, arrowEdge: .bottom) {
+						QuickLearnPopover(
+							transcriptText: transcript.text,
+							defaultLanguage: defaultLanguage,
+							onSave: onQuickLearn,
+							onDismiss: { isShowingQuickLearn = false }
+						)
+						.flowThemed(appearance)
+					}
+
+					Button {
 						onCopy()
 						showCopyAnimation()
 					} label: {
@@ -298,6 +328,12 @@ struct TranscriptView: View {
 			.padding(.bottom, 12)
 		}
 		.flowPanel()
+		.contextMenu {
+			Button("Copy", action: onCopy)
+			Button("Add word to vocabulary…") { isShowingQuickLearn = true }
+			Divider()
+			Button("Delete", role: .destructive, action: onDelete)
+		}
 		.onDisappear {
 			// Clean up any running task when view disappears
 			copyTask?.cancel()
@@ -328,9 +364,12 @@ struct TranscriptView: View {
 	TranscriptView(
 		transcript: Transcript(timestamp: Date(), text: "Hello, world!", audioPath: URL(fileURLWithPath: "/tmp/sample-recording.m4a"), duration: 1.0),
 		isPlaying: false,
+		defaultLanguage: "en",
+		appearance: AppearanceSettings(),
 		onPlay: {},
 		onCopy: {},
-		onDelete: {}
+		onDelete: {},
+		onQuickLearn: { _ in }
 	)
 }
 
@@ -351,23 +390,26 @@ struct HistoryView: View {
 					FlowLabel("Save transcription history", caption: "Keeps transcripts and their recordings for later access.")
 				}
 				if hexSettings.saveTranscriptionHistory {
-					Picker("Maximum entries", selection: Binding(
-						get: { hexSettings.maxHistoryEntries ?? 0 },
-						set: { settingsStore.send(.setMaxHistoryEntries($0 == 0 ? nil : $0)) }
-					)) {
-						Text("Unlimited").tag(0)
-						Text("50").tag(50)
-						Text("100").tag(100)
-						Text("200").tag(200)
-						Text("500").tag(500)
-						Text("1000").tag(1000)
-					}
-					.flowRow("Maximum entries", caption: hexSettings.maxHistoryEntries != nil ? "The oldest entries are deleted when the limit is reached." : nil)
+					FlowPicker(
+						selection: Binding(
+							get: { hexSettings.maxHistoryEntries ?? 0 },
+							set: { settingsStore.send(.setMaxHistoryEntries($0 == 0 ? nil : $0)) }
+						),
+						options: [
+							FlowOption(0, "Unlimited"),
+							FlowOption(50, "50 entries"),
+							FlowOption(100, "100 entries"),
+							FlowOption(200, "200 entries"),
+							FlowOption(500, "500 entries"),
+							FlowOption(1000, "1000 entries"),
+						]
+					)
+					.flowRow("Maximum entries", caption: hexSettings.maxHistoryEntries != nil ? "Oldest entries are removed automatically." : nil)
 				}
 			}
 
 			if hexSettings.saveTranscriptionHistory {
-				FlowGroup("Transcripts") {
+				FlowGroup("Transcripts", grouped: false) {
 					if store.transcriptionHistory.history.isEmpty {
 						FlowBlock {
 							FlowEmptyState(symbol: "text.bubble", title: "No transcripts yet", message: "Your dictations will appear here.")
@@ -378,9 +420,12 @@ struct HistoryView: View {
 								TranscriptView(
 									transcript: transcript,
 									isPlaying: store.playingTranscriptID == transcript.id,
+									defaultLanguage: hexSettings.outputLanguage ?? "de",
+									appearance: hexSettings.appearance,
 									onPlay: { store.send(.playTranscript(transcript.id)) },
 									onCopy: { store.send(.copyToClipboard(transcript.text)) },
-									onDelete: { store.send(.deleteTranscript(transcript.id)) }
+									onDelete: { store.send(.deleteTranscript(transcript.id)) },
+									onQuickLearn: { entry in store.send(.quickLearnWord(entry)) }
 								)
 							}
 						}

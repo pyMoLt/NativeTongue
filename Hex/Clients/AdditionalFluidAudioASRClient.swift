@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import CryptoKit
 import HexCore
@@ -121,6 +122,8 @@ actor AdditionalFluidAudioASRClient {
 	private let logger = HexLog.parakeet
 	private var canaryModels: CanaryModels?
 	private var medicalParakeetManager: AsrManager?
+	private var medicalParakeetModels: AsrModels?
+	private var medicalChunkConcurrency = 1
 	private var loadedModelName: String?
 
 	private let canaryName = "canary-1b-v2-int4-coreml"
@@ -157,7 +160,7 @@ actor AdditionalFluidAudioASRClient {
 			progress(Self.completedProgress())
 			return
 		}
-		unload()
+		await unload()
 		if Self.isMedicalParakeet(descriptor) {
 			try await installMedicalParakeet(descriptor, progress: progress)
 			try loadMedicalParakeet(descriptor)
@@ -199,7 +202,7 @@ actor AdditionalFluidAudioASRClient {
 			progress(Self.completedProgress())
 			return
 		}
-		unload()
+		await unload()
 		ModelHub.offlineMode = true
 		progress(Progress(totalUnitCount: 100))
 		if Self.isMedicalParakeet(descriptor) {
@@ -259,7 +262,14 @@ actor AdditionalFluidAudioASRClient {
 		guard !samples.isEmpty else { return EngineResult(text: "") }
 		switch descriptor.internalName {
 		case OmiMedicalInstallationValidator.modelName:
-			guard let medicalParakeetManager else { throw modelNotLoaded(descriptor.displayName) }
+			guard var medicalParakeetManager else { throw modelNotLoaded(descriptor.displayName) }
+			// Long recordings: up to `workers` chunks at once (speed setting); the manager only wraps the models.
+			let workers = TranscriptionClientLive.performance(for: options).resolvedASRWorkers(onACPower: PowerSourceMonitor.shared.isOnACPower)
+			if workers != medicalChunkConcurrency, let medicalParakeetModels {
+				medicalParakeetManager = AsrManager(config: ASRConfig(parallelChunkConcurrency: workers), models: medicalParakeetModels)
+				self.medicalParakeetManager = medicalParakeetManager
+				medicalChunkConcurrency = workers
+			}
 			var padded = samples
 			if padded.count < 16_000 { padded += [Float](repeating: 0, count: 16_000 - padded.count) }
 			var decoderState = TdtDecoderState.make(decoderLayers: await medicalParakeetManager.decoderLayerCount)
@@ -282,9 +292,9 @@ actor AdditionalFluidAudioASRClient {
 		}
 	}
 
-	func deleteModel(_ descriptor: LocalASRModelDescriptor) throws {
+	func deleteModel(_ descriptor: LocalASRModelDescriptor) async throws {
 		guard isSupported(descriptor) else { throw unsupportedModel(descriptor.internalName) }
-		if loadedModelName == descriptor.internalName { unload() }
+		if loadedModelName == descriptor.internalName { await unload() }
 		if Self.isMedicalParakeet(descriptor) {
 			let directory = try Self.medicalParakeetDirectory(for: descriptor)
 			if FileManager.default.fileExists(atPath: directory.path) { try FileManager.default.removeItem(at: directory) }
@@ -296,10 +306,14 @@ actor AdditionalFluidAudioASRClient {
 		}
 	}
 
-	func unload() {
+	func unload() async {
+		if let medicalParakeetManager { await medicalParakeetManager.cleanup() }
 		canaryModels = nil
 		medicalParakeetManager = nil
+		medicalParakeetModels = nil
+		medicalChunkConcurrency = 1
 		loadedModelName = nil
+		malloc_zone_pressure_relief(nil, 0)
 	}
 
 	func validateLanguage(_ descriptor: LocalASRModelDescriptor, language: String?) throws {
@@ -397,7 +411,10 @@ actor AdditionalFluidAudioASRClient {
 		default:
 			throw unsupportedModel(descriptor.internalName)
 		}
-		medicalParakeetManager = AsrManager(config: .default, models: models)
+		medicalParakeetManager = AsrManager(config: ASRConfig(parallelChunkConcurrency: 1), models: models)
+		medicalParakeetModels = models
+		medicalChunkConcurrency = 1
+		malloc_zone_pressure_relief(nil, 0)
 	}
 
 	private func modelDirectory(for descriptor: LocalASRModelDescriptor) throws -> URL {

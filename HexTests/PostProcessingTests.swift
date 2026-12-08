@@ -228,9 +228,52 @@ final class PostProcessingTests: XCTestCase {
 final class LLMModelCatalogTests: XCTestCase {
   /// The recommendation is only a hint on the model cards; it is never used implicitly.
   func testRecommendationIsCatalogHintOnly() {
-    XCTAssertEqual(LLMModelCatalog.recommended(for: .auto)?.id, "qwen35-4b-4bit")
+    XCTAssertEqual(LLMModelCatalog.recommended(for: .auto)?.id, "qwen35-4b-nvfp4")
     XCTAssertEqual(PostProcessingSettings().autoModel, "")
     XCTAssertEqual(PostProcessingSettings().boxModel, "")
+  }
+
+  func testBundledEntriesCarrySizeMetadataForTheBrowser() {
+    for model in LLMModelCatalog.bundled {
+      XCTAssertNotNil(model.parameterBillions, model.id)
+      XCTAssertNotNil(model.ramEstimateGB, model.id)
+    }
+  }
+
+  func testFeaturedSlotsAreUniqueAndInSlotOrder() {
+    let featured = LLMModelCatalog.featured(LLMModelCatalog.bundled)
+    let slots = featured.compactMap(\.featuredSlot)
+    XCTAssertEqual(Set(slots).count, slots.count)
+    XCTAssertEqual(slots, LLMModelCatalog.featuredSlots.filter(slots.contains))
+  }
+
+  func testFilterNarrowsByScopeParamsMemoryAndSearch() throws {
+    let models = LLMModelCatalog.bundled
+    XCTAssertEqual(models.filter { LLMModelFilter().matches($0, installed: false) }.count, models.count)
+
+    var installedOnly = LLMModelFilter()
+    installedOnly.category = .installed
+    XCTAssertTrue(models.filter { installedOnly.matches($0, installed: false) }.isEmpty)
+
+    var compact = LLMModelFilter()
+    compact.category = .compact
+    XCTAssertTrue(models.filter { compact.matches($0, installed: false) }.allSatisfy { $0.category == .compact })
+
+    var big = LLMModelFilter()
+    big.params = .atLeast4
+    big.memory = .over4
+    XCTAssertTrue(models.filter { big.matches($0, installed: false) }.allSatisfy { ($0.parameterBillions ?? 0) >= 4 && ($0.ramEstimateGB ?? 0) > 4 })
+
+    var search = LLMModelFilter()
+    search.search = "qwen"
+    let hits = models.filter { search.matches($0, installed: false) }
+    XCTAssertFalse(hits.isEmpty)
+    XCTAssertTrue(hits.allSatisfy { "\($0.displayName) \($0.family) \($0.repository)".localizedCaseInsensitiveContains("qwen") })
+
+    var none = LLMModelFilter()
+    none.search = "no-such-model-xyz"
+    XCTAssertTrue(models.filter { none.matches($0, installed: false) }.isEmpty)
+    XCTAssertFalse(none.isDefault)
   }
 }
 

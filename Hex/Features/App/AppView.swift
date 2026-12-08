@@ -177,26 +177,26 @@ struct FlowSidebar: View {
     .frame(maxHeight: .infinity, alignment: .top)
     // Only the selection pill glides; the page itself switches instantly.
     .animation(theme.animation(), value: store.activeTab)
-    .flowSurface(RoundedRectangle(cornerRadius: 26, style: .continuous))
+    .flowSurface(RoundedRectangle(cornerRadius: FlowMetrics.sidebarRadius, style: .continuous))
   }
 
   private var brand: some View {
-    HStack(spacing: 7) {
+    HStack(spacing: 8) {
       Image("MenuBarIdle")
         .renderingMode(.template)
         .resizable()
         .scaledToFit()
-        .frame(width: 14 * theme.textScale, height: 14 * theme.textScale)
+        .frame(width: 13 * theme.textScale, height: 13 * theme.textScale)
         .foregroundStyle(.white)
         .frame(width: 22 * theme.textScale, height: 22 * theme.textScale)
-        .background(LinearGradient(colors: [theme.accent, theme.companion], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 7, style: .continuous))
+        .background(theme.accent, in: .rect(cornerRadius: 6, style: .continuous))
       Text(AppBrand.name)
-        .flowFont(.subheadline, weight: .semibold, design: .rounded)
+        .flowFont(.subheadline, weight: .semibold)
         .lineLimit(1)
         .minimumScaleFactor(0.8)
       Spacer(minLength: 0)
     }
-    .frame(minHeight: 22)
+    .frame(minHeight: 24)
     .help("\(AppBrand.name) · \(modeLabel) mode")
   }
 
@@ -210,10 +210,10 @@ struct FlowSidebar: View {
 
   private func section(_ title: String) -> some View {
     Text(title)
-      .flowFont(size: 11, weight: .semibold, design: .rounded)
+      .flowFont(size: 11, weight: .semibold)
       .foregroundStyle(.tertiary)
       .padding(.leading, 12)
-      .padding(.top, 8)
+      .padding(.top, 9)
       .padding(.bottom, 2)
       .accessibilityAddTraits(.isHeader)
   }

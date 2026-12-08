@@ -2,21 +2,25 @@ import ComposableArchitecture
 import HexCore
 import SwiftUI
 
-/// Start page "Dictation": mode, model, profile, language and shortcut.
+/// Start page "Overview": mode, model, profile, language, performance, shortcut and activity.
 struct DictationHomeView: View {
   @Bindable var store: StoreOf<AppFeature>
+  /// Snapshot tests render the Activity card expanded.
+  var activityInitiallyExpanded = false
   @Environment(\.flowTheme) private var theme
 
   private var settings: HexSettings { store.hexSettings }
 
   var body: some View {
-    FlowPage("Overview", subtitle: "Mode, model and language for your next dictation", symbol: "mic.fill") {
+    FlowPage("Overview", subtitle: "Mode, model, performance and live status", symbol: "mic.fill") {
       ModeSwitch(mode: settings.dictationMode) { mode in
         store.send(.settings(.setDictationMode(mode)))
       }
       modelGroup
       profileGroup
       shortcutGroup
+      OverviewActivityCard(store: store, initiallyExpanded: activityInitiallyExpanded)
+      OverviewAccelerationSection(store: store)
     }
     .task { store.send(.refreshModelStatus) }
   }
@@ -28,48 +32,50 @@ struct DictationHomeView: View {
   }
 
   private var modelGroup: some View {
-    FlowGroup("Model") {
-      FlowBlock {
-        HStack(alignment: .center, spacing: 14) {
-          VStack(alignment: .leading, spacing: 6) {
-            Text(activeDescriptor?.displayName ?? (settings.activeModel.isEmpty ? "No model selected" : settings.activeModel))
-              .flowFont(.title3, weight: .semibold, design: .rounded)
-            FlowLayout(spacing: 6) {
-              if let descriptor = activeDescriptor {
-                ForEach(descriptor.bestFor, id: \.self) { mode in
-                  Badge(text: "Best for \(mode)", systemImage: "star.fill", style: .accent)
+    VStack(alignment: .leading, spacing: 8) {
+      FlowGroup("Model", grouped: false) {
+        FlowBlock {
+          HStack(alignment: .center, spacing: 14) {
+            VStack(alignment: .leading, spacing: 6) {
+              Text(activeDescriptor?.displayName ?? (settings.activeModel.isEmpty ? "No model selected" : settings.activeModel))
+                .flowFont(.title3, weight: .semibold)
+              FlowLayout(spacing: 6) {
+                if let descriptor = activeDescriptor {
+                  ForEach(descriptor.bestFor, id: \.self) { mode in
+                    Badge(text: "Best for \(mode)", systemImage: "star.fill", style: .accent)
+                  }
+                  if settings.isBiasingEnabled(for: descriptor.internalName), descriptor.capabilities.contextPrompt || !descriptor.capabilities.biasing.isEmpty {
+                    Badge(text: "Vocabulary biasing", systemImage: "text.book.closed", style: .accent)
+                  }
                 }
-                if settings.isBiasingEnabled(for: descriptor.internalName), descriptor.capabilities.contextPrompt || !descriptor.capabilities.biasing.isEmpty {
-                  Badge(text: "Vocabulary biasing", systemImage: "text.book.closed", style: .accent)
+                if settings.dictationMode == .literal, !settings.literalModel.isEmpty {
+                  Badge(text: "Separate Literal model", systemImage: "paragraphsign")
                 }
+                Badge(text: store.modelStatus.loadedModel != nil ? "Loaded" : "Not loaded",
+                      systemImage: store.modelStatus.loadedModel != nil ? "checkmark.circle.fill" : "moon.zzz",
+                      style: store.modelStatus.loadedModel != nil ? .positive : .neutral)
               }
-              if settings.dictationMode == .literal, !settings.literalModel.isEmpty {
-                Badge(text: "Separate Literal model", systemImage: "paragraphsign")
-              }
-              Badge(text: store.modelStatus.loadedModel != nil ? "Loaded" : "Not loaded",
-                    systemImage: store.modelStatus.loadedModel != nil ? "checkmark.circle.fill" : "moon.zzz",
-                    style: store.modelStatus.loadedModel != nil ? .positive : .neutral)
+              Text(statusLine)
+                .flowFont(.caption)
+                .foregroundStyle(.secondary)
             }
-            Text(statusLine)
-              .flowFont(.caption)
-              .foregroundStyle(.secondary)
-          }
-          Spacer(minLength: 8)
-          VStack(alignment: .trailing, spacing: 6) {
-            Button {
-              store.send(.setActiveTab(.models))
-            } label: {
-              Label("Models", systemImage: "square.grid.2x2")
-            }
-            .buttonStyle(.flow)
-            if store.modelStatus.loadedModel != nil {
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 6) {
               Button {
-                store.send(.unloadModel)
+                store.send(.setActiveTab(.models))
               } label: {
-                Label("Unload", systemImage: "eject")
+                Label("Models", systemImage: "square.grid.2x2")
               }
-              .buttonStyle(.flowQuiet)
-              .help("Free the model's memory; it reloads on the next dictation")
+              .buttonStyle(.flow)
+              if store.modelStatus.loadedModel != nil {
+                Button {
+                  store.send(.unloadModel)
+                } label: {
+                  Label("Unload", systemImage: "eject")
+                }
+                .buttonStyle(.flowQuiet)
+                .help("Free the model's memory; it reloads on the next dictation")
+              }
             }
           }
         }
@@ -100,32 +106,54 @@ struct DictationHomeView: View {
   // MARK: Profile & language
 
   private var profileGroup: some View {
-    FlowGroup("Profile and language") {
-      Picker("Profile", selection: Binding(
-        get: { settings.profiles.manualProfileID },
-        set: { store.send(.selectManualProfile($0)) }
-      )) {
-        ForEach(settings.profiles.profiles) { profile in
-          Label(profile.name, systemImage: profile.symbol).tag(profile.id)
-        }
-      }
-      .flowRow("Profile", caption: settings.profiles.switchByApp
-        ? "For apps without their own profile; Mail, Xcode and others switch automatically (Profiles page)."
-        : "Mode, vocabulary and AI style for every dictation (Profiles page).")
+    VStack(alignment: .leading, spacing: 8) {
+      FlowGroup("Profile, language and performance") {
+        FlowPicker(
+          selection: Binding(
+            get: { settings.profiles.manualProfileID },
+            set: { store.send(.selectManualProfile($0)) }
+          ),
+          options: settings.profiles.profiles.map { FlowOption($0.id, $0.name, systemImage: $0.symbol) }
+        )
+        .flowRow("Profile", caption: settings.profiles.switchByApp
+          ? "For apps without their own profile; other apps switch automatically."
+          : "Mode, vocabulary and AI style for every dictation.")
 
-      Picker("Language", selection: Binding(
-        get: { settings.outputLanguage ?? "auto" },
-        set: { value in store.$hexSettings.withLock { $0.outputLanguage = value == "auto" ? nil : value } }
-      )) {
-        Text("Automatic").tag("auto")
-        Text("German").tag("de")
-        Text("English").tag("en")
-      }
-      .flowRow("Language")
+        FlowPicker(
+          selection: Binding(
+            get: { settings.outputLanguage ?? "auto" },
+            set: { value in store.$hexSettings.withLock { $0.outputLanguage = value == "auto" ? nil : value } }
+          ),
+          options: [
+            FlowOption("auto", "Automatic"),
+            FlowOption("de", "German"),
+            FlowOption("en", "English"),
+          ]
+        )
+        .flowRow("Language")
 
+        FlowSegmented(
+          selection: Binding(
+            get: { settings.performance.mode },
+            set: { value in store.$hexSettings.withLock { $0.performance.mode = value } }
+          ),
+          options: PerformanceMode.allCases.map { FlowOption($0, $0.displayName) }
+        )
+        .flowRow("Performance", caption: performanceCaption)
+      }
       if settings.outputLanguage == nil, let descriptor = activeDescriptor, !descriptor.capabilities.supportsAutoLanguage {
         FlowNote("\(descriptor.displayName) cannot detect the language; German is used.", systemImage: "exclamationmark.triangle.fill", tone: .warning)
       }
+    }
+  }
+
+  private var performanceCaption: String {
+    switch settings.performance.mode {
+    case .balanced: "Low memory and power use; one worker."
+    case .maxSpeed: "Fastest dictation and AI post-processing; more memory and power."
+    case .autoPower: store.isOnACPower
+      ? "On power adapter — running at maximum speed."
+      : "On battery — balanced."
     }
   }
 
@@ -135,8 +163,8 @@ struct DictationHomeView: View {
     FlowGroup("Shortcut", footer: "Esc cancels the current dictation.") {
       FlowRow(hotkeyHint) {
         Text(Self.describe(settings.hotkey))
-          .flowFont(.title3, weight: .semibold, design: .rounded)
-          .padding(.horizontal, 14)
+          .flowFont(.headline, weight: .semibold)
+          .padding(.horizontal, 12)
           .padding(.vertical, 4)
           .foregroundStyle(theme.accent)
           .background(theme.accent.opacity(0.14), in: Capsule())

@@ -45,6 +45,20 @@ final class PolishBenchmarkTests: XCTestCase {
       Case(name: "note", input: "einkauf für samstag milch eier und zwei kilo mehl und nicht vergessen die geburtstagskarte für oma",
            mustContain: ["Milch", "Eier", "2 kg|zwei Kilo|2 Kilo", "Geburtstagskarte"], mustNotContain: [], needsList: true),
     ]),
+    (AIStyleCatalog.builtIn(id: AIStyleCatalog.meetingMinutesID)!, [
+      Case(name: "minutes", input: "Speaker 1: Wir verschieben den Launch auf den 12. Mai, das ist entschieden. Anna, kannst du bis Mittwoch die Preisliste aktualisieren? Speaker 2: Ja. Ob wir eine Messe machen, ist noch offen. Wir buchen keinen Stand ohne Budgetfreigabe.",
+           mustContain: ["12. Mai", "Anna", "Mittwoch", "- [ ]", "Messe"], mustNotContain: ["Summary", "Action items"]),
+    ]),
+    (AIStyleCatalog.builtIn(id: AIStyleCatalog.formalReportID)!, [
+      Case(name: "formal", input: "also wir haben die server am montag geprüft zwei von sechs festplatten zeigen fehler die anderen laufen normal wir raten dazu die zwei nicht länger als bis freitag zu betreiben",
+           mustContain: ["Montag", "zwei|2", "sechs|6", "nicht", "Freitag"], mustNotContain: ["Sehr geehrte", "Mit freundlichen", "Hallo"]),
+    ]),
+    (AIStyleCatalog.builtIn(id: AIStyleCatalog.translateID)!, [
+      Case(name: "de-en", input: "Bitte gib dem Patienten nicht mehr als 2,5 mg und prüfe die Datei report.pdf bis Dienstag.",
+           mustContain: ["not|no more|don't", "2.5 mg|2,5 mg", "report.pdf", "Tuesday"], mustNotContain: ["Bitte", "Dienstag"]),
+      Case(name: "en-de", input: "We will not ship version 3.5 before Friday because 4 tests still fail.",
+           mustContain: ["nicht", "3.5|3,5", "Freitag", "4"], mustNotContain: ["We will", "Friday"]),
+    ]),
   ]
 
   static let rewriteCases: [Case] = [
@@ -94,11 +108,18 @@ final class PolishBenchmarkTests: XCTestCase {
   func testBenchmarkInstalledModels() async throws {
     let env = ProcessInfo.processInfo.environment
     guard env["LOCAL_ASR_LLM_BENCH"] != nil else { throw XCTSkip("Set LOCAL_ASR_LLM_BENCH=1") }
-    let settings = PostProcessingSettings()
+    var settings = PostProcessingSettings()
+    // Candidates outside the catalog: LOCAL_ASR_LLM_BENCH_EXTRA="org/repo@revision,…" (benchmark folder only).
+    for item in env["LOCAL_ASR_LLM_BENCH_EXTRA"]?.split(separator: ",") ?? [] {
+      let parts = item.split(separator: "@").map(String.init)
+      guard parts.count == 2 else { continue }
+      settings.customModels.append(CustomLLMModel(repository: parts[0], revision: parts[1], modelType: nil, license: nil, downloadBytes: 0))
+    }
     let catalog = LLMModelCatalog.all(settings: settings)
+    let extraIDs = Set(settings.customModels.map(\.id))
 
-    if let wanted = env["LOCAL_ASR_LLM_BENCH_DOWNLOAD"]?.split(separator: ",").map(String.init) {
-      for model in catalog where wanted.contains(model.id) && installedDirectory(model) == nil {
+    if let wanted = env["LOCAL_ASR_LLM_BENCH_DOWNLOAD"]?.split(separator: ",").map(String.init) ?? (extraIDs.isEmpty ? nil : []) {
+      for model in catalog where (wanted.contains(model.id) || extraIDs.contains(model.id)) && installedDirectory(model) == nil {
         print("Downloading \(model.id) …")
         _ = try await LLMModelInstaller.download(
           repository: model.repository, revision: model.revision, baseDirectory: Self.benchDirectory, progress: { _ in })
@@ -111,7 +132,7 @@ final class PolishBenchmarkTests: XCTestCase {
     var details = ""
     var scores: [Score] = []
 
-    for model in catalog where only?.contains(model.id) ?? true {
+    for model in catalog where only?.contains(model.id) ?? true || extraIDs.contains(model.id) {
       guard let directory = installedDirectory(model) else { continue }
       let engine = LocalLLMEngine()
       MLXMemoryInfo.resetPeak()

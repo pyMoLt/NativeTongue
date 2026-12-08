@@ -20,6 +20,18 @@ final class IdleUnloadTests: XCTestCase {
     XCTAssertEqual(later, 1)
   }
 
+  /// Overview → Activity shows the countdown from the timer's deadline.
+  func testDeadlineFollowsScheduleAndCancel() {
+    var timer = IdleUnloadTimer()
+    XCTAssertNil(timer.deadline)
+    timer.schedule(after: .seconds(120)) { _ in }
+    let deadline = timer.deadline
+    XCTAssertNotNil(deadline)
+    XCTAssertEqual(deadline?.timeIntervalSinceNow ?? 0, 120, accuracy: 2)
+    timer.cancel()
+    XCTAssertNil(timer.deadline)
+  }
+
   /// Second ✨ right after the first with "unload after each task": the unload
   /// of the first job must not pull the model away from the second.
   func testBackToBackPolishWithUnloadAfterEachTask() async throws {

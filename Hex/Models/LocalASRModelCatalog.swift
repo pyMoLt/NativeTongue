@@ -8,6 +8,9 @@ public enum LocalASRBackend: String, Codable, Equatable, Sendable {
 	case canaryFluidAudioCoreML
 	case omiMedicalParakeetCoreML
 	case cohereMLX
+	/// Whisper Large v3 Turbo through the `WhisperMLX` port (3.5).
+	case whisperMLX
+	case cohereCoreAI
 	case appleSpeechAnalyzer
 	/// Core AI (macOS 27, experimental): Parakeet Ultra streaming bundle via Apple's CoreAISpeech.
 	case parakeetCoreAI
@@ -24,7 +27,9 @@ public enum LocalASRBackend: String, Codable, Equatable, Sendable {
 		case .qwen3MLX: "Qwen3-ASR / MLX"
 		case .canaryFluidAudioCoreML: "Canary / Core ML"
 		case .omiMedicalParakeetCoreML: "Omi Med STT / Core ML"
-		case .cohereMLX: "Cohere Transcribe / MLX"
+		case .cohereMLX: "Cohere Transcribe 2 / MLX"
+		case .whisperMLX: "Whisper / MLX"
+		case .cohereCoreAI: "Cohere Transcribe 2 / Core AI (macOS 27)"
 		case .appleSpeechAnalyzer: "Apple SpeechAnalyzer (on-device)"
 		case .parakeetCoreAI: "Parakeet / Core AI (macOS 27)"
 		case .qwen3CoreAI: "Qwen3-ASR / Core AI (macOS 27)"
@@ -115,8 +120,8 @@ public struct LocalASRModelDescriptor: Codable, Equatable, Identifiable, Sendabl
 	public let blurb: String?
 	/// Oldest macOS that can run the model ("27.0" for Core AI); nil = the app's base.
 	public let minimumOS: String?
-	/// Short measurement summary for models outside the benchmark table (model-benchmarks.json).
-	public let measured: String?
+	/// Speed class for the model browser; nil = estimated from the download size.
+	public let speedTier: LocalASRSpeedTier?
 
 	/// False for Core AI models on macOS 26: the card shows them as unavailable.
 	public var isSupportedOnThisMac: Bool {
@@ -132,7 +137,7 @@ public struct LocalASRModelDescriptor: Codable, Equatable, Identifiable, Sendabl
 	private enum CodingKeys: String, CodingKey {
 		case displayName, internalName, backend, repository, revision, precision, license
 		case languages, size, storageSize, capabilities, experimental, group, literalRating, recommendedFor
-		case streaming, recommendedForStreaming, blurb, streamingOnly, minimumOS, measured
+		case streaming, recommendedForStreaming, blurb, streamingOnly, minimumOS, speedTier
 	}
 
 	public init(from decoder: Decoder) throws {
@@ -157,7 +162,7 @@ public struct LocalASRModelDescriptor: Codable, Equatable, Identifiable, Sendabl
 		blurb = try values.decodeIfPresent(String.self, forKey: .blurb)
 		streamingOnly = try values.decodeIfPresent(Bool.self, forKey: .streamingOnly) ?? false
 		minimumOS = try values.decodeIfPresent(String.self, forKey: .minimumOS)
-		measured = try values.decodeIfPresent(String.self, forKey: .measured)
+		speedTier = try? values.decodeIfPresent(LocalASRSpeedTier.self, forKey: .speedTier)
 	}
 }
 

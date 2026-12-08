@@ -97,11 +97,17 @@ public struct HexSettings: Codable, Equatable, Sendable {
 	public var textProcessing: TextProcessingSettings
 	/// Dictation profiles and switching by app (2.6, C2).
 	public var profiles: ProfileSettings
+	/// Speed profile and acceleration options (3.5).
+	public var performance: PerformanceSettings
+	/// Optional system-wide action shortcuts (3.5; all nil by default).
+	public var globalShortcuts: GlobalShortcuts
 
 	/// Catalog entries removed in 3.2 → the model that replaces them.
 	public static let retiredModels: [String: String] = [
 		"openai_whisper-large-v3-v20240930": "openai_whisper-large-v3-v20240930_turbo",
 		"openai_whisper-large-v3-v20240930_turbo_632MB": "openai_whisper-large-v3-v20240930_turbo",
+		// 3.3: Cohere Transcribe (03-2026) replaced by Cohere Transcribe 2.
+		"cohere-transcribe-2b-8bit-mlx": "cohere-transcribe-2-8bit-mlx",
 	]
 
 	private mutating func normalizeSettings() {
@@ -180,7 +186,9 @@ public struct HexSettings: Codable, Equatable, Sendable {
 		appearance: AppearanceSettings = AppearanceSettings(),
 		textProcessing: TextProcessingSettings = TextProcessingSettings(),
 		profiles: ProfileSettings = ProfileSettings(),
-		commandModeHotkey: HotKey? = nil
+		commandModeHotkey: HotKey? = nil,
+		performance: PerformanceSettings = PerformanceSettings(),
+		globalShortcuts: GlobalShortcuts = GlobalShortcuts()
 	) {
 		self.soundEffectsEnabled = soundEffectsEnabled
 		self.soundEffectsVolume = soundEffectsVolume
@@ -241,6 +249,8 @@ public struct HexSettings: Codable, Equatable, Sendable {
 		self.textProcessing = textProcessing
 		self.profiles = profiles
 		self.commandModeHotkey = commandModeHotkey
+		self.performance = performance
+		self.globalShortcuts = globalShortcuts
 		normalizeSettings()
 	}
 
@@ -374,6 +384,8 @@ private enum HexSettingKey: String, CodingKey, CaseIterable {
 	case commandModeHotkey
 	case hotkeyTapToggle
 	case whisperGapFill
+	case performance
+	case globalShortcuts
 }
 
 private struct SettingsField<Value: Codable & Sendable> {
@@ -551,7 +563,11 @@ private enum HexSettingsSchema {
 		SettingsField(.hotkeyTapToggle, keyPath: \.hotkeyTapToggle, default: defaults.hotkeyTapToggle,
 		              decode: { container, key, value in (try? container.decodeIfPresent(Bool.self, forKey: key)) ?? value }).eraseToAny(),
 		SettingsField(.whisperGapFill, keyPath: \.whisperGapFill, default: defaults.whisperGapFill,
-		              decode: { container, key, value in (try? container.decodeIfPresent(Bool.self, forKey: key)) ?? value }).eraseToAny()
+		              decode: { container, key, value in (try? container.decodeIfPresent(Bool.self, forKey: key)) ?? value }).eraseToAny(),
+		SettingsField(.performance, keyPath: \.performance, default: defaults.performance,
+		              decode: { container, key, value in (try? container.decodeIfPresent(PerformanceSettings.self, forKey: key)) ?? value }).eraseToAny(),
+		SettingsField(.globalShortcuts, keyPath: \.globalShortcuts, default: defaults.globalShortcuts,
+		              decode: { container, key, value in (try? container.decodeIfPresent(GlobalShortcuts.self, forKey: key)) ?? value }).eraseToAny()
 	]
 }
 

@@ -2,8 +2,7 @@ import ComposableArchitecture
 import HexCore
 import SwiftUI
 
-/// "General" (2.6): permissions, start-up and how text is inserted.
-/// Recording, models, history and appearance have their own pages.
+/// General: permissions and start-up up front; clipboard insertion details under Advanced.
 struct SettingsView: View {
   @Bindable var store: StoreOf<SettingsFeature>
   let microphonePermission: PermissionStatus
@@ -13,10 +12,13 @@ struct SettingsView: View {
   private var settings: HexSettings { store.hexSettings }
 
   var body: some View {
-    FlowPage("General", subtitle: "Permissions, start-up and how text reaches your apps", symbol: "gearshape") {
+    FlowPage("General", subtitle: "Permissions, start-up and text insertion", symbol: "gearshape") {
       permissionsGroup
       startGroup
-      insertGroup
+
+      FlowAdvancedSection("Advanced", subtitle: "Clipboard and insertion behaviour") {
+        insertGroup
+      }
     }
     .task { await store.send(.task).finish() }
   }
@@ -24,7 +26,7 @@ struct SettingsView: View {
   // MARK: Permissions
 
   private var permissionsGroup: some View {
-    FlowGroup("Permissions", footer: "NativeTongue needs the microphone to hear you, Accessibility to insert text and Input Monitoring to notice the dictation key.") {
+    FlowGroup("Permissions", footer: "NativeTongue needs Microphone to hear you, Accessibility to insert text and Input Monitoring for the global dictation key.") {
       permissionRow("Microphone", symbol: "mic.fill", status: microphonePermission) {
         store.send(.requestMicrophone)
       }
@@ -52,7 +54,7 @@ struct SettingsView: View {
   // MARK: Start
 
   private var startGroup: some View {
-    FlowGroup("Start") {
+    FlowGroup("Start-up") {
       Toggle(isOn: Binding(
         get: { settings.openOnLogin },
         set: { store.send(.toggleOpenOnLogin($0)) }
@@ -68,7 +70,7 @@ struct SettingsView: View {
     }
   }
 
-  // MARK: Insert
+  // MARK: Insert (Advanced)
 
   private var insertGroup: some View {
     FlowGroup("Inserting text") {
@@ -76,13 +78,13 @@ struct SettingsView: View {
         get: { settings.useClipboardPaste },
         set: { store.send(.setUseClipboardPaste($0)) }
       )) {
-        FlowLabel("Insert via the clipboard", caption: "Fast and works everywhere; your clipboard is restored afterwards. Off: simulated typing, slower but never touches the clipboard.")
+        FlowLabel("Insert via the clipboard", caption: "Fast and works everywhere; your previous clipboard is restored afterwards. Off: simulated typing.")
       }
       Toggle(isOn: Binding(
         get: { settings.copyToClipboard },
         set: { value in store.$hexSettings.withLock { $0.copyToClipboard = value } }
       )) {
-        FlowLabel("Keep the transcript on the clipboard", caption: "Off (default): after every dictation your previous clipboard is fully restored – including images and files.")
+        FlowLabel("Keep the transcript on the clipboard", caption: "Off (default): restores your previous clipboard including images and files.")
       }
     }
   }

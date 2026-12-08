@@ -7,7 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		C0DE00112F2B000000000011 /* CohereTranscribeASR in Frameworks */ = {isa = PBXBuildFile; productRef = C0DE00122F2B000000000012 /* CohereTranscribeASR */; };
+		C0DE00112F2B000000000011 /* CohereTranscribe2ASR in Frameworks */ = {isa = PBXBuildFile; productRef = C0DE00122F2B000000000012 /* CohereTranscribe2ASR */; };
 		4F0D6A012F1A000100000001 /* HexCore in Frameworks */ = {isa = PBXBuildFile; productRef = 476316262E5FB31400913CDE /* HexCore */; };
 		4F0D6A022F1A000100000001 /* ComposableArchitecture in Frameworks */ = {isa = PBXBuildFile; productRef = 47E05E012D444EE900D26DA6 /* ComposableArchitecture */; };
 		A26E00012F3A000100000001 /* IssueReporting in Frameworks */ = {isa = PBXBuildFile; productRef = A26E00032F3A000100000003 /* IssueReporting */; };
@@ -118,7 +118,7 @@
 				A17B00022F25092500000002 /* Tokenizers in Frameworks */,
 				A17B00212F25092500000021 /* Qwen3ASR in Frameworks */,
 				A17B00222F25092500000022 /* AudioCommon in Frameworks */,
-				C0DE00112F2B000000000011 /* CohereTranscribeASR in Frameworks */,
+				C0DE00112F2B000000000011 /* CohereTranscribe2ASR in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -207,7 +207,7 @@
 			);
 			name = Hex;
 			packageProductDependencies = (
-				C0DE00122F2B000000000012 /* CohereTranscribeASR */,
+				C0DE00122F2B000000000012 /* CohereTranscribe2ASR */,
 				47E05E012D444EE900D26DA6 /* ComposableArchitecture */,
 				47E05E042D444EF800D26DA6 /* Sauce */,
 				47E05E092D44525B00D26DA6 /* Dependencies */,
@@ -333,11 +333,11 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 322;
+				CURRENT_PROJECT_VERSION = 350;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 3.2.2;
+				MARKETING_VERSION = 3.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pymolt.NativeTongueTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -352,11 +352,11 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 322;
+				CURRENT_PROJECT_VERSION = 350;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 3.2.2;
+				MARKETING_VERSION = 3.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pymolt.NativeTongueTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -500,7 +500,7 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 322;
+				CURRENT_PROJECT_VERSION = 350;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"Hex/Preview Content\"";
 				DEVELOPMENT_TEAM = "";
@@ -528,7 +528,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 3.2.2;
+				MARKETING_VERSION = 3.5.0;
 				OTHER_LDFLAGS = (
 					"-Xlinker",
 					"-interposable",
@@ -560,7 +560,7 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 322;
+				CURRENT_PROJECT_VERSION = 350;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"Hex/Preview Content\"";
 				DEVELOPMENT_TEAM = "";
@@ -587,7 +587,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 3.2.2;
+				MARKETING_VERSION = 3.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pymolt.NativeTongue;
 				PRODUCT_MODULE_NAME = Hex;
 				PRODUCT_NAME = NativeTongue;
@@ -651,7 +651,7 @@
 			repositoryURL = "https://github.com/argmaxinc/WhisperKit";
 			requirement = {
 				kind = exactVersion;
-				version = 0.15.0;
+				version = 1.1.1;
 			};
 		};
 		4765045C2D45900200C7EA60 /* XCRemoteSwiftPackageReference "Pow" */ = {
@@ -699,7 +699,7 @@
 			repositoryURL = "https://github.com/FluidInference/FluidAudio";
 			requirement = {
 				kind = exactVersion;
-				version = 0.17.4;
+				version = 0.18.5;
 			};
 		};
 		A26E00022F3A000100000002 /* XCRemoteSwiftPackageReference "swift-issue-reporting" */ = {
@@ -747,7 +747,7 @@
 			repositoryURL = "https://github.com/huggingface/swift-transformers.git";
 			requirement = {
 				kind = exactVersion;
-				version = 1.1.6;
+				version = 1.4.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
@@ -845,10 +845,10 @@
 			package = B5045C952D78DED500D0A119 /* XCRemoteSwiftPackageReference "swift-markdown-ui" */;
 			productName = MarkdownUI;
 		};
-		C0DE00122F2B000000000012 /* CohereTranscribeASR */ = {
+		C0DE00122F2B000000000012 /* CohereTranscribe2ASR */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = A17B00232F25092500000023 /* XCLocalSwiftPackageReference "LocalASRSpeech" */;
-			productName = CohereTranscribeASR;
+			productName = CohereTranscribe2ASR;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

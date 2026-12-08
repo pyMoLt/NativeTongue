@@ -67,17 +67,27 @@ public enum SpeakerAssigner {
 	}
 }
 
-/// TXT / Markdown / SRT / VTT export (plan 5.11).
+/// TXT / Markdown / SRT / VTT export (plan 5.11, 3.5).
 public enum TranscriptExporter {
 	public enum Format: String, CaseIterable, Sendable {
-		case text, markdown, srt, vtt
+		case text, markdown, markdownTimestamps, srt, vtt
 
 		public var fileExtension: String {
 			switch self {
 			case .text: "txt"
-			case .markdown: "md"
+			case .markdown, .markdownTimestamps: "md"
 			case .srt: "srt"
 			case .vtt: "vtt"
+			}
+		}
+
+		public var title: String {
+			switch self {
+			case .text: "Plain text (.txt)"
+			case .markdown: "Markdown (.md)"
+			case .markdownTimestamps: "Markdown with timestamps (.md)"
+			case .srt: "Subtitles (.srt)"
+			case .vtt: "Web subtitles (.vtt)"
 			}
 		}
 	}
@@ -86,9 +96,17 @@ public enum TranscriptExporter {
 		switch format {
 		case .text: plainText(segments, speakerNames: speakerNames)
 		case .markdown: markdown(segments, speakerNames: speakerNames, title: title)
+		case .markdownTimestamps: markdown(segments, speakerNames: speakerNames, title: title, timestamps: true)
 		case .srt: subtitles(segments, speakerNames: speakerNames, vtt: false)
 		case .vtt: subtitles(segments, speakerNames: speakerNames, vtt: true)
 		}
+	}
+
+	/// An AI result as a file: Markdown keeps the text as is, with an optional title.
+	public static func aiResult(_ text: String, styleName: String, title: String?, markdown: Bool) -> String {
+		let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard markdown else { return body }
+		return ([title.map { "# \($0)" }, "_\(styleName)_", body].compactMap { $0 }).joined(separator: "\n\n")
 	}
 
 	public static func speakerName(_ index: Int?, names: [Int: String]) -> String? {
@@ -120,14 +138,20 @@ public enum TranscriptExporter {
 		.joined(separator: "\n\n")
 	}
 
-	public static func markdown(_ segments: [TranscriptSegment], speakerNames: [Int: String] = [:], title: String? = nil) -> String {
+	/// Speaker paragraphs; `timestamps` starts every segment on its own line with its time.
+	public static func markdown(_ segments: [TranscriptSegment], speakerNames: [Int: String] = [:], title: String? = nil, timestamps: Bool = false) -> String {
 		var out: [String] = []
 		if let title { out.append("# \(title)") }
 		for group in paragraphs(segments) {
 			if let name = speakerName(group[0].speaker, names: speakerNames) {
 				out.append("### \(name) · \(clock(group[0].start))")
 			}
-			out.append(join(group))
+			if timestamps {
+				out.append(group.map { "**[\(clock($0.start))]** \($0.text.trimmingCharacters(in: .whitespacesAndNewlines))" }
+					.joined(separator: "  \n"))
+			} else {
+				out.append(join(group))
+			}
 		}
 		return out.joined(separator: "\n\n")
 	}
@@ -206,6 +230,115 @@ public enum TranscriptExporter {
 		let total = Int(max(seconds, 0))
 		if total >= 3_600 { return String(format: "%d:%02d:%02d", total / 3_600, total / 60 % 60, total % 60) }
 		return String(format: "%d:%02d", total / 60, total % 60)
+	}
+}
+
+/// In-transcript search (Files editor, ⌘F): case- and diacritic-insensitive.
+public enum TranscriptSearch {
+	/// IDs of the segments containing `query` (speaker names count), in order.
+	public static func matches(_ segments: [TranscriptSegment], query: String, speakerNames: [Int: String] = [:]) -> [Int] {
+		let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !needle.isEmpty else { return [] }
+		let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+		return segments.filter { segment in
+			segment.text.range(of: needle, options: options) != nil
+				|| (TranscriptExporter.speakerName(segment.speaker, names: speakerNames)?.range(of: needle, options: options) != nil)
+		}.map(\.id)
+	}
+
+	/// Index of the next (`forward`) or previous match after `current`, wrapping around.
+	public static func step(from current: Int?, count: Int, forward: Bool) -> Int? {
+		guard count > 0 else { return nil }
+		guard let current else { return forward ? 0 : count - 1 }
+		return forward ? (current + 1) % count : (current - 1 + count) % count
+	}
+}
+
+/// Speaker turn at `time` (for highlighting the segment being played).
+public enum TranscriptTimeline {
+	public static func segment(at time: Double, in segments: [TranscriptSegment]) -> Int? {
+		segments.last { $0.start <= time + 0.05 && time < max($0.end, $0.start + 0.3) }?.id
+	}
+}
+
+/// A finished file transcript as stored on disk (Files tab, 3.5).
+public struct FileTranscriptRecord: Codable, Sendable, Equatable, Identifiable {
+	public var id: UUID
+	public var name: String
+	public var path: String
+	/// Bookmark of the source file (playback and later speaker separation after a restart).
+	public var bookmark: Data?
+	public var duration: Double?
+	public var mode: DictationMode
+	public var modelID: String
+	public var language: String?
+	public var profile: ASRProfile
+	public var segments: [TranscriptSegment]
+	public var speakerNames: [String: String]
+	public var ai: AI?
+	public var createdAt: Date
+
+	public struct AI: Codable, Sendable, Equatable {
+		public var styleName: String
+		public var styleSymbol: String
+		public var text: String
+
+		public init(styleName: String, styleSymbol: String, text: String) {
+			self.styleName = styleName
+			self.styleSymbol = styleSymbol
+			self.text = text
+		}
+	}
+
+	public init(
+		id: UUID, name: String, path: String, bookmark: Data?, duration: Double?, mode: DictationMode, modelID: String,
+		language: String?, profile: ASRProfile, segments: [TranscriptSegment], speakerNames: [Int: String], ai: AI?, createdAt: Date
+	) {
+		self.id = id
+		self.name = name
+		self.path = path
+		self.bookmark = bookmark
+		self.duration = duration
+		self.mode = mode
+		self.modelID = modelID
+		self.language = language
+		self.profile = profile
+		self.segments = segments
+		self.speakerNames = Dictionary(uniqueKeysWithValues: speakerNames.map { (String($0.key), $0.value) })
+		self.ai = ai
+		self.createdAt = createdAt
+	}
+
+	public var speakerNameMap: [Int: String] {
+		Dictionary(uniqueKeysWithValues: speakerNames.compactMap { key, value in Int(key).map { ($0, value) } })
+	}
+}
+
+/// Reads and writes the finished file transcripts (`file-transcripts.json`).
+public enum FileTranscriptStore {
+	static let version = 1
+
+	private struct Payload: Codable {
+		var version: Int
+		var records: [FileTranscriptRecord]
+	}
+
+	public static func load(from url: URL) -> [FileTranscriptRecord] {
+		guard let data = try? Data(contentsOf: url),
+		      let payload = try? JSONDecoder().decode(Payload.self, from: data),
+		      payload.version == version
+		else { return [] }
+		return payload.records
+	}
+
+	public static func save(_ records: [FileTranscriptRecord], to url: URL) throws {
+		if records.isEmpty {
+			if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+			return
+		}
+		try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+		let data = try JSONEncoder().encode(Payload(version: version, records: records))
+		try data.write(to: url, options: [.atomic])
 	}
 }
 

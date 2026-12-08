@@ -28,6 +28,8 @@ struct StreamingRequest: Sendable {
   var settings: HexSettings
   /// Lowercased alias → correct spelling (user vocabulary).
   var aliases: [String: String] = [:]
+  /// Optional vocabulary terms for decode-time hotword biasing (e.g. Nemotron 3.5).
+  var biasTerms: [String] = []
   /// Normalized trigger words → snippet text (plan B6).
   var snippets: [[String]: String] = [:]
   /// Where finished text goes. Default: typed at the cursor of the frontmost app.
@@ -291,6 +293,7 @@ actor StreamingSessionController {
         let (engine, reserved) = try await self.makeEngine(descriptor, settings: settings)
         holdsModelSlot = reserved
         if !session.isCancelled {
+          await engine.configureBiasTerms(request.biasTerms)
           try await engine.begin(language: language)
           while let samples = await queue.next() {
             if session.isCancelled { break }

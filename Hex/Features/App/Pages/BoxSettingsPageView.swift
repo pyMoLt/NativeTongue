@@ -2,82 +2,96 @@ import ComposableArchitecture
 import HexCore
 import SwiftUI
 
-/// „Diktierbox“ settings (plan 5.10): default per mode, font, size, format.
+/// Dictation Box settings: mode defaults, opening timing and output format up front;
+/// font styling, auto-close timer and window reset under Advanced.
 struct BoxSettingsPageView: View {
   @Bindable var store: StoreOf<SettingsFeature>
 
   private var settings: HexSettings { store.hexSettings }
 
   var body: some View {
-    FlowPage("Dictation Box", subtitle: "Collect and correct dictations, insert only with ✓", symbol: "text.below.photo") {
-      FlowGroup("Use the box", footer: "Further dictations are appended; selected text is replaced by the next dictation. Return and Esc never confirm or discard – only ✓ and ✕.") {
-        toggle("In Literal mode", \.dictationBoxEnabledLiteral, "Default: on – for long or demanding texts.")
-        toggle("In Normal mode", \.dictationBoxEnabledNormal, "Default: off – text is inserted directly.")
+    FlowPage("Dictation Box", subtitle: "Collect and review dictations before inserting with ✓", symbol: "text.below.photo") {
+      FlowGroup("Use the box", footer: "Further dictations are appended; selected text is replaced. Only ✓ and ✕ confirm or discard.") {
+        toggle("In Literal mode", \.dictationBoxEnabledLiteral, "On by default — review longer or exact texts.")
+        toggle("In Normal mode", \.dictationBoxEnabledNormal, "Off by default — text is inserted directly.")
       }
 
-      FlowGroup("When does the box open?") {
+      FlowGroup("Opening & format") {
         FlowSegmented(selection: Binding(
           get: { settings.boxOpenTiming },
           set: { value in store.$hexSettings.withLock { $0.boxOpenTiming = value } }
         ), options: [
-          FlowOption(DictationBoxOpenTiming.afterFirstDictation, "After the first dictation"),
-          FlowOption(.immediately, "When recording starts"),
+          FlowOption(DictationBoxOpenTiming.afterFirstDictation, "After dictation"),
+          FlowOption(.immediately, "On key press"),
         ])
         .flowRow("Opens", caption: settings.boxOpenTiming == .afterFirstDictation
-          ? "Like Dragon: the box appears with the text of your first dictation. A cancelled or empty dictation opens nothing."
-          : "The box appears as soon as you press the dictation key. If nothing is dictated, it closes again after the wait below.")
-        if settings.boxOpenTiming == .immediately {
-          Stepper("", value: Binding(
-            get: { settings.boxAutoCloseSeconds },
-            set: { value in store.$hexSettings.withLock { $0.boxAutoCloseSeconds = value } }
-          ), in: 1 ... 10, step: 1)
-          .flowRow("Close an empty box after \(Int(settings.boxAutoCloseSeconds)) s", caption: "Only if it never held text and no new dictation starts. A box you cleared by hand stays open.")
-        }
+          ? "Appears with the text of your first dictation."
+          : "Appears as soon as you press the dictation key.")
+
+        FlowPicker(
+          selection: Binding(
+            get: { settings.boxOutputFormat },
+            set: { value in store.$hexSettings.withLock { $0.boxOutputFormat = value } }
+          ),
+          options: [
+            FlowOption(OutputFormat.richText, "Rich Text (Word, Pages, Mail)"),
+            FlowOption(.markdown, "Markdown"),
+            FlowOption(.plainText, "Plain text"),
+          ]
+        )
+        .flowRow("Insert as")
       }
 
-      FlowGroup("Text") {
-        Picker("Font", selection: Binding(
-          get: { settings.boxFontName },
-          set: { value in store.$hexSettings.withLock { $0.boxFontName = value } }
-        )) {
-          ForEach(BoxTextStyle.fontChoices, id: \.name) { choice in
-            Text(choice.title).tag(choice.name)
-          }
-        }
-        .flowRow("Font")
-        FlowRow("Size") {
-          HStack(spacing: 10) {
-            Slider(
-              value: Binding(get: { settings.boxFontSize }, set: { value in store.$hexSettings.withLock { $0.boxFontSize = value.rounded() } }),
-              in: 11 ... 28,
-              step: 1
+      FlowAdvancedSection("Advanced", subtitle: "Typography, auto-close timing and window position") {
+        if settings.boxOpenTiming == .immediately {
+          FlowGroup("Timing") {
+            FlowStepperRow(
+              title: "Close empty box",
+              caption: "Closes if nothing was dictated and no recording starts.",
+              valueText: "\(Int(settings.boxAutoCloseSeconds)) s",
+              value: Binding(
+                get: { Int(settings.boxAutoCloseSeconds.rounded()) },
+                set: { value in store.$hexSettings.withLock { $0.boxAutoCloseSeconds = Double(value) } }
+              ),
+              range: 1 ... 10
             )
-            .frame(width: 200)
-            Text("\(Int(settings.boxFontSize)) pt").monospacedDigit().foregroundStyle(.secondary).frame(width: 40, alignment: .trailing)
           }
         }
-        Picker("Insert as", selection: Binding(
-          get: { settings.boxOutputFormat },
-          set: { value in store.$hexSettings.withLock { $0.boxOutputFormat = value } }
-        )) {
-          Text("Rich Text (Word, Pages, Mail)").tag(OutputFormat.richText)
-          Text("Markdown").tag(OutputFormat.markdown)
-          Text("Plain text").tag(OutputFormat.plainText)
-        }
-        .flowRow("Insert as")
-        FlowBlock {
+
+        FlowGroup("Typography") {
+          FlowPicker(
+            selection: Binding(
+              get: { settings.boxFontName },
+              set: { value in store.$hexSettings.withLock { $0.boxFontName = value } }
+            ),
+            options: BoxTextStyle.fontChoices.map { FlowOption($0.name, $0.title) }
+          )
+          .flowRow("Font")
+
+          FlowSliderRow(
+            title: "Font size",
+            valueText: "\(Int(settings.boxFontSize)) pt",
+            value: Binding(
+              get: { settings.boxFontSize },
+              set: { value in store.$hexSettings.withLock { $0.boxFontSize = value.rounded() } }
+            ),
+            range: 11 ... 28,
+            step: 1
+          )
+
           Text("The quick brown fox jumps over the lazy dog.")
             .font(Font(BoxTextStyle.baseFont(name: settings.boxFontName, size: settings.boxFontSize)))
             .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(FlowMetrics.rowInsets)
         }
-      }
 
-      FlowGroup("Window", footer: "Style, size, transparency and colours: Appearance → Dictation Box.") {
-        FlowRow("Position and size", caption: "The box opens where and as large as you left it. Reset moves it back to the bottom centre in the default size of its style.") {
-          Button("Reset") {
-            NotificationCenter.default.post(name: .resetDictationBoxPosition, object: nil)
+        FlowGroup("Window", footer: "Style, scale, opacity and colours live under Appearance → Dictation Box.") {
+          FlowRow("Position and size", caption: "Moves the box back to the default size and centre position.") {
+            Button("Reset") {
+              NotificationCenter.default.post(name: .resetDictationBoxPosition, object: nil)
+            }
+            .buttonStyle(.flow)
           }
-          .buttonStyle(.flow)
         }
       }
     }

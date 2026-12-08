@@ -196,6 +196,8 @@ final class HexSettingsMigrationTests: XCTestCase {
 		XCTAssertEqual(settings.selectedModel, "openai_whisper-large-v3-v20240930_turbo")
 		XCTAssertEqual(settings.literalModel, "openai_whisper-large-v3-v20240930_turbo")
 		XCTAssertEqual(settings.profileModelSelections[.general], "openai_whisper-large-v3-v20240930_turbo")
+		let cohere = try JSONDecoder().decode(HexSettings.self, from: Data(#"{"selectedModel":"cohere-transcribe-2b-8bit-mlx"}"#.utf8))
+		XCTAssertEqual(cohere.selectedModel, "cohere-transcribe-2-8bit-mlx")
 	}
 
 	func testSpokenCommandPauseIsClampedOnDecode() throws {

@@ -58,21 +58,21 @@ struct CommandsPageView: View {
 
   var body: some View {
     FlowPage("Commands", subtitle: "What you can say – and when it counts as a command", symbol: "command") {
-      switches
-      FlowGroup("Reference") {
+      coreSwitches
+      FlowGroup("Reference", grouped: false) {
         HStack(spacing: 8) {
           Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
           TextField("Search commands", text: $search)
             .textFieldStyle(.plain)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 14)
         .padding(.vertical, 9)
-        .flowPill()
+        .flowCard()
       }
       ForEach(groups) { group in
         let rows = filtered(group.rows)
         if !rows.isEmpty {
-          FlowGroup(group.title, footer: group.note) {
+          FlowGroup(group.title, footer: group.note, grouped: false) {
             FlowBlock {
               Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 8) {
                 GridRow {
@@ -94,40 +94,42 @@ struct CommandsPageView: View {
           }
         }
       }
+      FlowAdvancedSection("Advanced", subtitle: "Command pause timing, spoken punctuation in Normal mode and self-corrections") {
+        advancedSwitches
+      }
     }
   }
 
-  private var switches: some View {
-    FlowGroup("Behaviour") {
-      FlowRow("Command pause", caption: "How long you pause before and after “new paragraph”, “scratch that” etc. for it to count as a command. Inside a sentence it stays text.") {
-        HStack(spacing: 10) {
-          Slider(
-            value: Binding(
-              get: { store.hexSettings.spokenCommandPauseSeconds },
-              set: { store.send(.setSpokenCommandPause($0)) }
-            ),
-            in: 0.25 ... 1.2,
-            step: 0.05
-          )
-          .frame(width: 160)
-          Text("\(Int((store.hexSettings.spokenCommandPauseSeconds * 1_000).rounded())) ms")
-            .monospacedDigit()
-            .foregroundStyle(.secondary)
-            .frame(width: 56, alignment: .trailing)
-        }
-      }
-      toggle("Formatting for AI agents and code (Normal)", \.agentFormattingEnabled,
-             "File names (“ContentView dot swift”), camelCase/snake_case, backticks, /commands.")
+  private var coreSwitches: some View {
+    FlowGroup("Formatting & language") {
       toggle("Format numbers and units", \.numberFormattingEnabled,
              "“two point five milligrams” → 2.5 mg, dates, percentages.")
       toggle("Recognise English commands", \.englishCommandsEnabled,
              "Also “new paragraph”, “period”, “scratch that” …")
+      toggle("Code & AI agent formatting", \.agentFormattingEnabled,
+             "File names, camelCase, snake_case, backticks and /commands in Normal mode.")
+    }
+  }
+
+  private var advancedSwitches: some View {
+    FlowGroup("Command recognition") {
+      FlowSliderRow(
+        title: "Command pause",
+        caption: "Pause before and after “new paragraph”, “scratch that” etc. so it counts as a command.",
+        valueText: "\(Int((store.hexSettings.spokenCommandPauseSeconds * 1_000).rounded())) ms",
+        value: Binding(
+          get: { store.hexSettings.spokenCommandPauseSeconds },
+          set: { store.send(.setSpokenCommandPause($0)) }
+        ),
+        range: 0.25 ... 1.2,
+        step: 0.05
+      )
       toggle("Also understand spoken punctuation in Normal mode", \.textProcessing.spokenPunctuationInNormal,
-             "“Komma”, “Doppelpunkt”, “Fragezeichen” become marks in Normal mode too. If the model already set the same mark, you get only one. “a period”, “das Komma” stay words.")
+             "“Komma”, “Doppelpunkt”, “Fragezeichen” become marks in Normal mode too.")
       toggle("Resolve self-corrections", \.textProcessing.resolveSelfCorrections,
-             "“on Tuesday, no, on Wednesday” → “on Wednesday”. Only when both sides are the same kind (day, date, time, amount, vocabulary term).")
+             "“on Tuesday, no, on Wednesday” → “on Wednesday” when both sides match.")
       toggle("Correction commands while streaming", \.streaming.correctionCommands,
-             "“scratch that”, “delete the last three words” remove text NativeTongue typed in this session — never anything else.")
+             "“scratch that”, “delete the last three words” remove text typed in this session.")
     }
   }
 

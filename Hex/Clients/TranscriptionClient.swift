@@ -1,9 +1,11 @@
 import AVFoundation
+import Darwin
 import Dependencies
 import DependenciesMacros
 import Foundation
 import HexCore
 import Hub
+import Qwen3ASR
 import Sharing
 import Tokenizers
 import AudioCommon
@@ -72,6 +74,9 @@ struct TranscriptionClient {
 
   /// Current process footprint. Core ML/ANE allocations may not all be included.
   var processFootprintBytes: @Sendable () async -> UInt64? = { nil }
+
+  /// Resident model, load time and pending idle unload (Overview → Activity).
+  var statusSnapshot: @Sendable () async -> ModelHostSnapshot = { ModelHostSnapshot() }
 }
 
 extension TranscriptionClient: DependencyKey {
@@ -91,7 +96,8 @@ extension TranscriptionClient: DependencyKey {
       releaseForStreaming: {},
       loadedModel: { nil },
       configureIdleUnload: { _ in },
-      processFootprintBytes: { nil }
+      processFootprintBytes: { nil },
+      statusSnapshot: { ModelHostSnapshot() }
     )
   }
 
@@ -110,7 +116,8 @@ extension TranscriptionClient: DependencyKey {
       releaseForStreaming: { await live.releaseForStreaming() },
       loadedModel: { await live.loadedModelName() },
       configureIdleUnload: { await live.configureIdleUnload(minutes: $0) },
-      processFootprintBytes: { await live.processFootprintBytes() }
+      processFootprintBytes: { await live.processFootprintBytes() },
+      statusSnapshot: { await live.statusSnapshot() }
     )
   }
 }
@@ -127,13 +134,19 @@ actor TranscriptionClientLive {
 
   /// The current in-memory `WhisperKit` instance, if any.
   private var whisperKit: WhisperKit?
+  /// Compute placement the loaded WhisperKit model was built with.
+  private var whisperComputePlan: WhisperComputePlan?
 
   /// The name of the currently loaded model, if any.
-  private var currentModelName: String?
+  private var currentModelName: String? {
+    didSet { if currentModelName != oldValue { loadedAt = currentModelName == nil ? nil : Date() } }
+  }
+  private var loadedAt: Date?
   private var parakeet: ParakeetClient = ParakeetClient()
   private var qwen: QwenASRClient = QwenASRClient()
   private var additionalFluidAudio = AdditionalFluidAudioASRClient()
-  private var cohere = CohereMLXASRClient()
+  private var cohere = Cohere2MLXClient()
+  private var whisperMLX = WhisperMLXClient()
   private var appleSpeech = AppleSpeechASRClient()
   /// Punctuation-only token IDs per Whisper model (literal-mode decoder mask).
   private var whisperPunctuationTokens: [String: [Int]] = [:]
@@ -211,9 +224,24 @@ actor TranscriptionClientLive {
       currentModelName = variant
       return
     case .cohereMLX:
+      guard let cohereVariant = Cohere2MLXClient.variant(descriptor.internalName) else { throw Self.unknownCohere(descriptor) }
       if currentModelName != variant { await unloadCurrentModel() }
-      try await cohere.install(progress: progressCallback)
-      try await cohere.load()
+      try await cohere.install(cohereVariant, progress: progressCallback)
+      try await cohere.load(cohereVariant)
+      currentModelName = variant
+      return
+    case .whisperMLX:
+      guard let whisperVariant = WhisperMLXClient.variant(descriptor.internalName) else { throw Self.unknownWhisperMLX(descriptor) }
+      if currentModelName != variant { await unloadCurrentModel() }
+      try await whisperMLX.install(whisperVariant, progress: progressCallback)
+      try await whisperMLX.load(whisperVariant)
+      currentModelName = variant
+      return
+    case .cohereCoreAI:
+      guard #available(macOS 27.0, *) else { throw CoreAICohereStore.unsupported() }
+      if currentModelName != variant { await unloadCurrentModel() }
+      try await CoreAICohereStore.install(progress: progressCallback)
+      try await CoreAICohereEngine.shared.load()
       currentModelName = variant
       return
     case .appleSpeechAnalyzer:
@@ -315,8 +343,19 @@ actor TranscriptionClientLive {
       if currentModelName == variant { currentModelName = nil }
       return
     }
-    if descriptor.backend == .cohereMLX {
-      try await cohere.delete()
+    if descriptor.backend == .cohereMLX, let cohereVariant = Cohere2MLXClient.variant(descriptor.internalName) {
+      try await cohere.delete(cohereVariant)
+      if currentModelName == variant { currentModelName = nil }
+      return
+    }
+    if descriptor.backend == .whisperMLX, let whisperVariant = WhisperMLXClient.variant(descriptor.internalName) {
+      try await whisperMLX.delete(whisperVariant)
+      if currentModelName == variant { currentModelName = nil }
+      return
+    }
+    if descriptor.backend == .cohereCoreAI {
+      if #available(macOS 27.0, *) { await CoreAICohereEngine.shared.unload() }
+      try CoreAICohereStore.delete()
       if currentModelName == variant { currentModelName = nil }
       return
     }
@@ -385,7 +424,15 @@ actor TranscriptionClientLive {
       return await additionalFluidAudio.isModelAvailable(descriptor)
     }
     if descriptor.backend == .cohereMLX {
-      return await cohere.isInstalled()
+      guard let cohereVariant = Cohere2MLXClient.variant(descriptor.internalName) else { return false }
+      return await cohere.isInstalled(cohereVariant)
+    }
+    if descriptor.backend == .whisperMLX {
+      guard let whisperVariant = WhisperMLXClient.variant(descriptor.internalName) else { return false }
+      return await whisperMLX.isInstalled(whisperVariant)
+    }
+    if descriptor.backend == .cohereCoreAI {
+      return CoreAICohereStore.isInstalled()
     }
     if descriptor.backend == .appleSpeechAnalyzer {
       return await appleSpeech.isInstalled()
@@ -427,8 +474,8 @@ actor TranscriptionClientLive {
   ) async throws -> TranscriptionOutput {
     let model = await resolveVariant(model)
     let descriptor = try LocalASRModelCatalog.descriptor(named: model)
-    if descriptor.backend == .cohereMLX || descriptor.backend == .appleSpeechAnalyzer || descriptor.backend == .parakeetCoreAI
-      || descriptor.backend == .qwen3CoreAI {
+    if descriptor.backend == .cohereMLX || descriptor.backend == .whisperMLX || descriptor.backend == .appleSpeechAnalyzer || descriptor.backend == .parakeetCoreAI
+      || descriptor.backend == .qwen3CoreAI || descriptor.backend == .cohereCoreAI {
       let samples = try AudioFileLoader.load(url: url, targetSampleRate: 16_000)
       let result = try await transcribe(
         samples: samples,
@@ -618,6 +665,10 @@ actor TranscriptionClientLive {
 
   func loadedModelName() -> String? { currentModelName }
 
+  func statusSnapshot() -> ModelHostSnapshot {
+    ModelHostSnapshot(modelID: currentModelName, loadedAt: loadedAt, idleUnloadDeadline: idleUnloadTimer.deadline)
+  }
+
   func configureIdleUnload(minutes: Int) {
     idleUnloadMinutes = [0, 2, 5, 10, 30].contains(minutes) ? minutes : 10
     scheduleIdleUnload()
@@ -636,13 +687,20 @@ actor TranscriptionClientLive {
     let result: EngineResult
     switch descriptor.backend {
     case .parakeetFluidAudioCoreML:
-      result = try await parakeet.transcribe(samples: samples, language: options.language)
+      result = try await parakeet.transcribe(samples: samples, options: options)
     case .qwen3MLX:
       result = try await qwen.transcribe(samples: samples, options: options)
     case .canaryFluidAudioCoreML, .omiMedicalParakeetCoreML:
       result = try await additionalFluidAudio.transcribe(descriptor, samples: samples, options: options)
     case .cohereMLX:
-      result = try await cohere.transcribe(samples: samples, options: options)
+      guard let cohereVariant = Cohere2MLXClient.variant(descriptor.internalName) else { throw Self.unknownCohere(descriptor) }
+      result = try await cohere.transcribe(cohereVariant, samples: samples, options: options)
+    case .whisperMLX:
+      guard let whisperVariant = WhisperMLXClient.variant(descriptor.internalName) else { throw Self.unknownWhisperMLX(descriptor) }
+      result = try await whisperMLX.transcribe(whisperVariant, samples: samples, options: options)
+    case .cohereCoreAI:
+      guard #available(macOS 27.0, *) else { throw CoreAICohereStore.unsupported() }
+      result = try await CoreAICohereEngine.shared.transcribe(samples: samples, options: options)
     case .appleSpeechAnalyzer:
       result = try await appleSpeech.transcribe(samples: samples, options: options)
     case .parakeetCoreAI:
@@ -663,17 +721,32 @@ actor TranscriptionClientLive {
   }
 
   private func transcribeWhisper(samples: [Float], model: String, options: RequestOptions) async throws -> EngineResult {
-    guard let whisperKit else {
+    guard let loadedKit = whisperKit else {
       throw NSError(domain: "TranscriptionClient", code: -1, userInfo: [
         NSLocalizedDescriptionKey: "Failed to initialize WhisperKit for model: \(model)",
       ])
     }
     guard !samples.isEmpty else { return EngineResult(text: "") }
+    let performance = Self.performance(for: options)
+    let onACPower = PowerSourceMonitor.shared.isOnACPower
+    let plan = WhisperDecodingPolicy.computeOverride ?? WhisperComputePlan.resolved(performance, onACPower: onACPower)
+    if plan != whisperComputePlan {
+      // Compute units are fixed at load time; rebuild only the WhisperKit pipeline.
+      await loadedKit.unloadModels()
+      self.whisperKit = nil
+      try await loadWhisperKitModel(model, plan: plan) { _ in }
+    }
+    guard let whisperKit = self.whisperKit else {
+      throw NSError(domain: "TranscriptionClient", code: -1, userInfo: [
+        NSLocalizedDescriptionKey: "Failed to initialize WhisperKit for model: \(model)",
+      ])
+    }
     var decode = DecodingOptions(
       language: options.language,
       temperatureFallbackCount: WhisperDecodingPolicy.temperatureFallbackCount,
       detectLanguage: options.language == nil,
       wordTimestamps: true,
+      concurrentWorkerCount: performance.resolvedASRWorkers(onACPower: onACPower),
       chunkingStrategy: samples.count > 29 * 16_000 ? .vad : ChunkingStrategy.none
     )
     if options.punctuation == .suppressed, let tokenizer = whisperKit.tokenizer {
@@ -688,7 +761,7 @@ actor TranscriptionClientLive {
         }
         whisperPunctuationTokens[cacheKey] = ids
       }
-      decode.supressTokens += whisperPunctuationTokens[cacheKey] ?? []
+      decode.suppressTokens += whisperPunctuationTokens[cacheKey] ?? []
     }
     func run(_ options: DecodingOptions) async throws -> EngineResult {
       let results = try await whisperKit.transcribe(audioArray: samples, decodeOptions: options)
@@ -700,7 +773,7 @@ actor TranscriptionClientLive {
         text: text,
         words: words,
         detectedLanguage: results.first?.language,
-        punctuationWasSuppressed: options.supressTokens.isEmpty == false
+        punctuationWasSuppressed: options.suppressTokens.isEmpty == false
       )
     }
     let terms = Array(options.biasTerms.prefix(30))
@@ -713,6 +786,13 @@ actor TranscriptionClientLive {
       transcriptionLogger.notice("Whisper prompt leak detected; re-decoding without prompt")
     }
     return try await run(decode)
+  }
+
+  /// Speed settings of a request, else the current app settings.
+  static func performance(for options: RequestOptions?) -> PerformanceSettings {
+    if let performance = options?.performance { return performance }
+    @Shared(.hexSettings) var hexSettings: HexSettings
+    return hexSettings.performance
   }
 
   // MARK: - Private Helpers
@@ -773,8 +853,25 @@ actor TranscriptionClientLive {
     }
 
     if descriptor.backend == .cohereMLX {
+      guard let cohereVariant = Cohere2MLXClient.variant(descriptor.internalName) else { throw Self.unknownCohere(descriptor) }
       if currentModelName != variant { await unloadCurrentModel() }
-      try await cohere.load()
+      try await cohere.load(cohereVariant)
+      currentModelName = variant
+      return
+    }
+
+    if descriptor.backend == .whisperMLX {
+      guard let whisperVariant = WhisperMLXClient.variant(descriptor.internalName) else { throw Self.unknownWhisperMLX(descriptor) }
+      if currentModelName != variant { await unloadCurrentModel() }
+      try await whisperMLX.load(whisperVariant)
+      currentModelName = variant
+      return
+    }
+
+    if descriptor.backend == .cohereCoreAI {
+      guard #available(macOS 27.0, *) else { throw CoreAICohereStore.unsupported() }
+      if currentModelName != variant { await unloadCurrentModel() }
+      try await CoreAICohereEngine.shared.load()
       currentModelName = variant
       return
     }
@@ -933,6 +1030,18 @@ actor TranscriptionClientLive {
     return progress
   }
 
+  static func unknownWhisperMLX(_ descriptor: LocalASRModelDescriptor) -> NSError {
+    NSError(domain: "TranscriptionClient", code: -11, userInfo: [
+      NSLocalizedDescriptionKey: "\(descriptor.displayName) is not a known Whisper MLX variant.",
+    ])
+  }
+
+  static func unknownCohere(_ descriptor: LocalASRModelDescriptor) -> NSError {
+    NSError(domain: "TranscriptionClient", code: -8, userInfo: [
+      NSLocalizedDescriptionKey: "\(descriptor.displayName) is not a known Cohere Transcribe 2 variant.",
+    ])
+  }
+
   static func streamingOnlyError(_ descriptor: LocalASRModelDescriptor) -> NSError {
     NSError(domain: "TranscriptionClient", code: -7, userInfo: [
       NSLocalizedDescriptionKey: "\(descriptor.displayName) works in Streaming mode only. Choose another model for Normal or Literal.",
@@ -952,16 +1061,21 @@ actor TranscriptionClientLive {
       await whisperKit.unloadModels()
     }
     whisperKit = nil
+    whisperComputePlan = nil
     currentModelName = nil
+    whisperPunctuationTokens.removeAll()
     await parakeet.unload()
     await qwen.unload()
     await additionalFluidAudio.unload()
     await cohere.unload()
+    await whisperMLX.unload()
     if #available(macOS 27.0, *) {
       await CoreAIParakeetEngine.shared.unload()
       await CoreAIQwenEngine.shared.unload()
+      await CoreAICohereEngine.shared.unload()
     }
     await StreamingEngineHost.shared.unloadAll()
+    MLXMemoryControl.releaseUnusedMemory()
   }
 
   private func cancelIdleUnload() {
@@ -1071,8 +1185,11 @@ actor TranscriptionClientLive {
   /// Loads a local model folder via `WhisperKitConfig`, optionally reporting load progress.
   private func loadWhisperKitModel(
     _ modelName: String,
+    plan requestedPlan: WhisperComputePlan? = nil,
     progressCallback: @escaping (Progress) -> Void
   ) async throws {
+    let plan = requestedPlan ?? WhisperDecodingPolicy.computeOverride
+      ?? WhisperComputePlan.resolved(Self.performance(for: nil), onACPower: PowerSourceMonitor.shared.isOnACPower)
     let loadingProgress = Progress(totalUnitCount: 100)
     loadingProgress.completedUnitCount = 0
     progressCallback(loadingProgress)
@@ -1094,13 +1211,14 @@ actor TranscriptionClientLive {
       ])
     }
 
-    // Use WhisperKit's config to load the model
+    let computeOptions = plan.modelComputeOptions
     let config = WhisperKitConfig(
       model: modelName,
       modelFolder: modelFolder.path,
       tokenizerFolder: tokenizerFolder,
-      // verbose: true,
-      // logLevel: .debug,
+      computeOptions: computeOptions,
+      verbose: false,
+      logLevel: .none,
       prewarm: false,
       load: true,
       download: false
@@ -1108,7 +1226,9 @@ actor TranscriptionClientLive {
 
     // The initializer automatically calls `loadModels`.
     whisperKit = try await WhisperKit(config)
+    whisperComputePlan = plan
     currentModelName = modelName
+    malloc_zone_pressure_relief(nil, 0)
 
     // Finalize load progress
     loadingProgress.completedUnitCount = 100
@@ -1137,4 +1257,27 @@ actor TranscriptionClientLive {
 /// and WER. Greedy decoding is therefore the default.
 enum WhisperDecodingPolicy {
   nonisolated(unsafe) static var temperatureFallbackCount = 0
+  /// Benchmarks only: replaces the placement chosen from the speed settings.
+  nonisolated(unsafe) static var computeOverride: WhisperComputePlan?
+}
+
+/// Where WhisperKit runs the mel spectrogram, the audio encoder and the text decoder.
+/// Default: mel on the CPU (no Metal pipeline just for mel), encoder and decoder on
+/// the Neural Engine.
+struct WhisperComputePlan: Equatable, Sendable {
+  var melOnGPU = false
+  var encoderOnGPU = false
+  var decoderOnGPU = false
+
+  var modelComputeOptions: ModelComputeOptions {
+    ModelComputeOptions(
+      melCompute: melOnGPU ? .cpuAndGPU : .cpuOnly,
+      audioEncoderCompute: encoderOnGPU ? .cpuAndGPU : .cpuAndNeuralEngine,
+      textDecoderCompute: decoderOnGPU ? .cpuAndGPU : .cpuAndNeuralEngine
+    )
+  }
+
+  static func resolved(_ performance: PerformanceSettings, onACPower: Bool) -> WhisperComputePlan {
+    WhisperComputePlan(melOnGPU: performance.resolvedWhisperGPUMel(onACPower: onACPower))
+  }
 }

@@ -9,10 +9,12 @@ struct WordRemappingsView: View {
 	@FocusState private var isScratchpadFocused: Bool
 
 	var body: some View {
-		FlowPage("Word Rules", subtitle: "Remove words and shape the final text of every dictation", symbol: "text.badge.minus") {
+		FlowPage("Word Rules", subtitle: "Remove filler words and shape the final text of every dictation", symbol: "text.badge.minus") {
 			previewSection
 			removalsSection
-			outputFormattingSection
+			FlowAdvancedSection("Advanced", subtitle: "Global casing and punctuation overrides") {
+				outputFormattingSection
+			}
 		}
 		.onDisappear {
 			store.send(.setRemappingScratchpadFocused(false))
@@ -21,7 +23,7 @@ struct WordRemappingsView: View {
 	}
 
 	private var previewSection: some View {
-		FlowGroup("Preview", footer: "Replacements of words live in Vocabulary (spelling + variants).") {
+		FlowGroup("Preview", footer: "Replacements of words live in Vocabulary (spelling + variants).", grouped: false) {
 			HStack(alignment: .center, spacing: 10) {
 				TextField("Type or speak a sample…", text: $store.remappingScratchpadText)
 					.flowField()
@@ -33,25 +35,27 @@ struct WordRemappingsView: View {
 					.foregroundStyle(.tertiary)
 				Text(previewText.isEmpty ? "—" : previewText)
 					.frame(maxWidth: .infinity, alignment: .leading)
-					.padding(.horizontal, 14)
+					.padding(.horizontal, 12)
 					.padding(.vertical, 7)
-					.flowSurface(Capsule(), highlighted: true)
+					.flowSurface(RoundedRectangle(cornerRadius: 10, style: .continuous), highlighted: true)
 					.accessibilityLabel("Result")
 			}
 		}
 	}
 
 	private var removalsSection: some View {
-		FlowGroup("Remove words") {
-			Toggle(isOn: Binding(
-				get: { store.hexSettings.wordRemovalsEnabled },
-				set: { store.send(.setWordRemovalsEnabled($0)) }
-			)) {
-				FlowLabel("Remove matching words", caption: "Regular expressions, applied to every transcript.")
-			}
-			ForEach(store.hexSettings.wordRemovals) { removal in
-				RemovalRow(removal: removalBinding(for: removal)) {
-					store.send(.removeWordRemoval(removal.id))
+		VStack(alignment: .leading, spacing: 8) {
+			FlowGroup("Remove words") {
+				Toggle(isOn: Binding(
+					get: { store.hexSettings.wordRemovalsEnabled },
+					set: { store.send(.setWordRemovalsEnabled($0)) }
+				)) {
+					FlowLabel("Remove matching words", caption: "Regular expressions, applied to every transcript.")
+				}
+				ForEach(store.hexSettings.wordRemovals) { removal in
+					RemovalRow(removal: removalBinding(for: removal)) {
+						store.send(.removeWordRemoval(removal.id))
+					}
 				}
 			}
 			HStack {
@@ -128,6 +132,5 @@ private struct RemovalRow: View {
 		}
 		.padding(FlowMetrics.rowInsets)
 		.frame(minHeight: FlowMetrics.rowMinHeight)
-		.flowPill()
 	}
 }

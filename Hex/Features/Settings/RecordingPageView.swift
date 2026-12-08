@@ -2,40 +2,118 @@ import ComposableArchitecture
 import HexCore
 import SwiftUI
 
-/// "Shortcut & Recording" (2.6): everything about starting a dictation —
-/// dictation key, extra shortcuts, microphone, recording behaviour, sounds.
+/// Recording: everyday shortcut, microphone and chimes up front;
+/// key timing, instant start, audio behaviour and extra shortcuts under Advanced.
 struct RecordingPageView: View {
   @Bindable var store: StoreOf<SettingsFeature>
   let microphonePermission: PermissionStatus
+  @State private var showsDirectModeShortcuts = false
 
   private static let systemDefaultTag = "__system_default__"
   private var settings: HexSettings { store.hexSettings }
 
   var body: some View {
-    FlowPage("Recording", subtitle: "How a dictation starts: shortcuts, microphone and sounds", symbol: "keyboard") {
+    FlowPage("Recording", subtitle: "Dictation shortcut, microphone and chimes", symbol: "keyboard") {
       dictationKeyGroup
-      shortcutsGroup
       microphoneGroup
-      recordingGroup
       soundGroup
+
+      FlowAdvancedSection("Advanced", subtitle: "Key timing, instant start, audio behaviour and extra shortcuts") {
+        keyAdvancedGroup
+        recordingAdvancedGroup
+        shortcutsGroup
+      }
     }
     .task { await store.send(.task).finish() }
   }
 
-  // MARK: Dictation key
+  // MARK: Core groups
 
   private var dictationKeyGroup: some View {
     let hotKey = settings.hotkey
     let key = store.isSettingHotKey ? nil : hotKey.key
     let modifiers = store.isSettingHotKey ? store.currentModifiers : hotKey.modifiers
-    return FlowGroup("Dictation key", footer: "Esc cancels the current dictation: recording, transcription and AI post-processing stop and nothing is inserted. Pressing the dictation key while a dictation is still being processed is ignored.") {
-      FlowRow("Shortcut", caption: store.isSettingHotKey ? "Press the new key combination." : "Click the keys to change them.") {
+    return FlowGroup("Dictation key", footer: "Esc cancels a running dictation without inserting anything.") {
+      FlowRow("Shortcut", caption: store.isSettingHotKey ? "Press the new key combination." : "Click to change.") {
         HotKeyView(modifiers: modifiers, key: key, isActive: store.isSettingHotKey)
           .contentShape(Capsule())
           .onTapGesture { store.send(.startSettingHotKey) }
           .accessibilityAddTraits(.isButton)
           .accessibilityLabel("Change dictation shortcut")
       }
+      FlowSegmented(
+        selection: Binding(
+          get: { settings.hotkeyTapToggle },
+          set: { store.send(.setHotkeyTapToggle($0)) }
+        ),
+        options: [FlowOption(false, "Double-tap lock"), FlowOption(true, "Tap to toggle")]
+      )
+      .flowRow("Hands-free mode", caption: settings.hotkeyTapToggle
+        ? "Hold to speak, or tap once to start and again to stop."
+        : "Hold to speak, or double-tap to record hands-free.")
+    }
+  }
+
+  private var inputDeviceOptions: [FlowOption<String>] {
+    var options = [FlowOption(Self.systemDefaultTag, store.defaultInputDeviceName.map { "Default (\($0))" } ?? "System default")]
+    options += store.availableInputDevices.map { FlowOption($0.id, $0.name) }
+    if let missingSelectedDeviceID {
+      options.append(FlowOption(missingSelectedDeviceID, "Unavailable device"))
+    }
+    return options
+  }
+
+  private var microphoneGroup: some View {
+    FlowGroup("Microphone", footer: microphonePermission == .granted ? nil : "Allow microphone access under General to pick a specific device.") {
+      if microphonePermission == .granted {
+        FlowRow("Input device", caption: missingSelectedDeviceID != nil ? "Disconnected — using system default." : nil) {
+          HStack(spacing: 6) {
+            FlowPicker(
+              selection: selectedDeviceTag,
+              options: inputDeviceOptions,
+              fallbackTitle: "System default",
+              width: FlowMetrics.controlWidth - 34
+            )
+            Button {
+              store.send(.loadAvailableInputDevices)
+            } label: {
+              Image(systemName: "arrow.clockwise")
+                .flowFont(.caption, weight: .medium)
+                .foregroundStyle(.secondary)
+                .frame(width: FlowMetrics.controlHeight, height: FlowMetrics.controlHeight)
+                .background(Color.primary.opacity(0.06), in: Circle())
+                .overlay(Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+                .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .help("Refresh input devices")
+            .accessibilityLabel("Refresh input devices")
+          }
+        }
+      } else {
+        FlowRow("Input device", caption: "Using system default microphone.") {
+          Text("System default").flowFont(.callout).foregroundStyle(.secondary)
+        }
+      }
+    }
+  }
+
+  private var soundGroup: some View {
+    FlowGroup("Sounds") {
+      Toggle(isOn: Binding(
+        get: { settings.soundEffectsEnabled },
+        set: { store.send(.setSoundEffectsEnabled($0)) }
+      )) {
+        FlowLabel("Soft chimes", caption: "Play a subtle sound when dictation starts and finishes.")
+      }
+    }
+  }
+
+  // MARK: Advanced groups
+
+  private var keyAdvancedGroup: some View {
+    let hotKey = settings.hotkey
+    return FlowGroup("Key & timing") {
       if !store.isSettingHotKey, hotKey.key == nil, !hotKey.modifiers.isEmpty {
         ForEach(hotKey.modifiers.kinds.filter(\.supportsSideSelection), id: \.self) { kind in
           FlowSegmented(
@@ -45,25 +123,15 @@ struct RecordingPageView: View {
             ),
             options: Modifier.Side.allCases.map { FlowOption($0, $0.displayName) }
           )
-          .flowRow("\(kind.symbol) \(kind.displayName) key", caption: "Which side of the keyboard counts.")
+          .flowRow("\(kind.symbol) \(kind.displayName) side", caption: "Which side of the keyboard triggers dictation.")
         }
       }
-      FlowSegmented(
-        selection: Binding(
-          get: { settings.hotkeyTapToggle },
-          set: { store.send(.setHotkeyTapToggle($0)) }
-        ),
-        options: [FlowOption(false, "Hold · double-tap"), FlowOption(true, "Hold · tap to toggle")]
-      )
-      .flowRow("Key behaviour", caption: settings.hotkeyTapToggle
-        ? "Hold to talk and release to stop — or tap once to record hands-free and press again to stop."
-        : "Hold to talk and release to stop. Double-tap (if on) records hands-free.")
       if !settings.hotkeyTapToggle {
         Toggle(isOn: Binding(
           get: { settings.doubleTapLockEnabled },
           set: { store.send(.setDoubleTapLockEnabled($0)) }
         )) {
-          FlowLabel("Double-tap to lock recording", caption: "Double-tap the key to keep recording hands-free; tap again to stop.")
+          FlowLabel("Double-tap to lock", caption: "Tap again to stop hands-free recording.")
         }
       }
       if hotKey.key != nil, !settings.hotkeyTapToggle {
@@ -71,89 +139,164 @@ struct RecordingPageView: View {
           get: { settings.useDoubleTapOnly },
           set: { store.send(.setUseDoubleTapOnly($0)) }
         )) {
-          FlowLabel("Use double-tap only")
+          FlowLabel("Double-tap only")
         }
         .disabled(!settings.doubleTapLockEnabled)
       }
       if hotKey.key == nil {
-        FlowRow("Ignore presses shorter than \(settings.minimumKeyTime.formatted(.number.precision(.fractionLength(1)))) s", caption: "Avoids accidental dictations when you use the key for something else.") {
-          Slider(
-            value: Binding(get: { settings.minimumKeyTime }, set: { store.send(.setMinimumKeyTime($0)) }),
-            in: 0.0 ... 2.0,
-            step: 0.1
-          )
-          .frame(width: 180)
-        }
+        FlowSliderRow(
+          title: "Minimum press duration",
+          caption: "Ignores brief modifier taps.",
+          valueText: "\(settings.minimumKeyTime.formatted(.number.precision(.fractionLength(1)))) s",
+          value: Binding(get: { settings.minimumKeyTime }, set: { store.send(.setMinimumKeyTime($0)) }),
+          range: 0.0 ... 2.0,
+          step: 0.1
+        )
+      }
+      Toggle(isOn: Binding(
+        get: { settings.superFastModeEnabled },
+        set: { store.send(.toggleSuperFastMode($0)) }
+      )) {
+        FlowLabel("Instant start", caption: "Keeps a short audio buffer warm so the first syllable is never clipped.")
       }
     }
   }
 
-  // MARK: Other shortcuts
+  private var recordingAdvancedGroup: some View {
+    FlowGroup("Audio & power") {
+      FlowPicker(
+        selection: Binding(
+          get: { settings.recordingAudioBehavior },
+          set: { store.send(.setRecordingAudioBehavior($0)) }
+        ),
+        options: [
+          FlowOption(RecordingAudioBehavior.pauseMedia, "Pause media", systemImage: "pause"),
+          FlowOption(.mute, "Mute volume", systemImage: "speaker.slash"),
+          FlowOption(.doNothing, "Do nothing", systemImage: "hand.raised.slash"),
+        ]
+      )
+      .flowRow("Other audio", caption: "Behaviour for music and videos while dictating.")
+
+      Toggle(isOn: Binding(
+        get: { settings.preventSystemSleep },
+        set: { store.send(.togglePreventSystemSleep($0)) }
+      )) {
+        FlowLabel("Keep Mac awake while recording")
+      }
+
+      FlowSliderRow(
+        title: "Chime volume",
+        valueText: "\(Int((volumePercentage * 100).rounded())) %",
+        value: Binding(
+          get: { volumePercentage },
+          set: { store.send(.setSoundEffectsVolume(max(0, min(1, $0)) * HexSettings.baseSoundEffectsVolume)) }
+        ),
+        range: 0 ... 1
+      )
+      .disabled(!settings.soundEffectsEnabled)
+    }
+  }
 
   private var shortcutsGroup: some View {
-    let pasteHotkey = settings.pasteLastTranscriptHotkey
-    let key = store.isSettingPasteLastTranscriptHotkey ? nil : pasteHotkey?.key
-    let modifiers = store.isSettingPasteLastTranscriptHotkey ? store.currentPasteLastModifiers : (pasteHotkey?.modifiers ?? .init(modifiers: []))
-    return FlowGroup("More shortcuts") {
-      FlowRow("Paste last transcript", caption: store.isSettingPasteLastTranscriptHotkey
-        ? "Use at least one modifier (⌘, ⌥, ⇧, ⌃) plus a key."
-        : "Inserts your last dictation again. Click to set a shortcut.") {
-        HStack(spacing: 8) {
-          HotKeyView(modifiers: modifiers, key: key, isActive: store.isSettingPasteLastTranscriptHotkey)
-            .contentShape(Capsule())
-            .onTapGesture { store.send(.startSettingPasteLastTranscriptHotkey) }
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel("Change paste last transcript shortcut")
-          if pasteHotkey != nil, !store.isSettingPasteLastTranscriptHotkey {
-            Button {
-              store.send(.clearPasteLastTranscriptHotkey)
-            } label: {
-              Image(systemName: "xmark.circle.fill")
-            }
-            .buttonStyle(.flowQuiet)
-            .help("Clear shortcut")
-            .accessibilityLabel("Clear shortcut")
+    let conflicts = settings.shortcutConflicts()
+    return VStack(alignment: .leading, spacing: 8) {
+      FlowGroup("Global shortcuts", footer: "Optional system-wide shortcuts — all require at least one modifier key so normal typing is never affected.") {
+        shortcutRow(
+          slot: .pasteLastTranscript,
+          title: "Paste last transcript",
+          caption: "Inserts your last dictation into the active app."
+        )
+        shortcutRow(
+          slot: .copyLastTranscript,
+          title: "Copy last transcript",
+          caption: "Copies your last dictation to the clipboard without pasting."
+        )
+        shortcutRow(
+          slot: .cycleMode,
+          title: "Cycle dictation mode",
+          caption: "Switches between Normal, Literal and Streaming."
+        )
+        shortcutRow(
+          slot: .dictationBox,
+          title: "Dictation Box",
+          caption: "Opens or closes the floating Dictation Box."
+        )
+        shortcutRow(
+          slot: .menuPanel,
+          title: "Menu bar panel",
+          caption: "Opens or closes the menu bar panel for quick switching."
+        )
+        if settings.postProcessing.enabled, settings.postProcessing.commandModeEnabled {
+          shortcutRow(
+            slot: .commandMode,
+            title: "Command Mode",
+            caption: "Select text in any app and speak what to do with it."
+          )
+        }
+
+        Button {
+          withAnimation(.smooth(duration: 0.2)) { showsDirectModeShortcuts.toggle() }
+        } label: {
+          HStack {
+            FlowLabel("Direct mode shortcuts", caption: "Optional dedicated keys for Normal, Literal or Streaming.")
+            Spacer()
+            Image(systemName: "chevron.right")
+              .flowFont(.caption, weight: .semibold)
+              .rotationEffect(.degrees(showsDirectModeShortcuts ? 90 : 0))
+              .foregroundStyle(.secondary)
           }
+          .padding(FlowMetrics.rowInsets)
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+
+        if showsDirectModeShortcuts {
+          shortcutRow(slot: .normalMode, title: "Normal mode", caption: nil)
+          shortcutRow(slot: .literalMode, title: "Literal mode", caption: nil)
+          shortcutRow(slot: .streamingMode, title: "Streaming mode", caption: nil)
         }
       }
-      if settings.postProcessing.commandModeEnabled {
-        commandModeRow
+
+      if !conflicts.isEmpty {
+        let summary = conflicts
+          .sorted { $0.key.rawValue < $1.key.rawValue }
+          .map { "\($0.key.shortLabel) conflicts with \($0.value.joined(separator: ", "))" }
+          .joined(separator: " · ")
+        FlowNote("Duplicate shortcut: \(summary).", systemImage: "exclamationmark.triangle.fill", tone: .warning)
       }
     }
   }
 
-  /// Command Mode shortcut (C3); shown when Command Mode is on (AI → Advanced).
-  private var commandModeRow: some View {
-    let hotkey = settings.commandModeHotkey
-    let capturing = store.isSettingCommandModeHotkey
-    return FlowRow("Command Mode", caption: capturing
-      ? "Use at least one modifier (⌘, ⌥, ⇧, ⌃) plus a key."
-      : "Select text in any app, press this shortcut and say what to do with it.") {
+  private func shortcutRow(slot: GlobalShortcutSlot, title: String, caption: String?) -> some View {
+    let hotKey = settings.shortcut(for: slot)
+    let capturing = store.capturingShortcutSlot == slot
+    let key = capturing ? nil : hotKey?.key
+    let modifiers = capturing ? store.currentShortcutModifiers : (hotKey?.modifiers ?? .init(modifiers: []))
+    return FlowRow(
+      title,
+      caption: capturing ? "Press a modifier plus a key (Esc to cancel)." : caption
+    ) {
       HStack(spacing: 8) {
-        HotKeyView(
-          modifiers: capturing ? store.currentCommandModifiers : (hotkey?.modifiers ?? .init(modifiers: [])),
-          key: capturing ? nil : hotkey?.key,
-          isActive: capturing
-        )
-        .contentShape(Capsule())
-        .onTapGesture { store.send(.startSettingCommandModeHotkey) }
-        .accessibilityAddTraits(.isButton)
-        .accessibilityLabel("Change Command Mode shortcut")
-        if hotkey != nil, !capturing {
+        HotKeyView(modifiers: modifiers, key: key, isActive: capturing)
+          .contentShape(Capsule())
+          .onTapGesture { store.send(.startSettingGlobalShortcut(slot)) }
+          .accessibilityAddTraits(.isButton)
+          .accessibilityLabel("Change \(title) shortcut")
+        if hotKey != nil, !capturing {
           Button {
-            store.send(.clearCommandModeHotkey)
+            store.send(.clearGlobalShortcut(slot))
           } label: {
             Image(systemName: "xmark.circle.fill")
           }
           .buttonStyle(.flowQuiet)
           .help("Clear shortcut")
-          .accessibilityLabel("Clear Command Mode shortcut")
+          .accessibilityLabel("Clear \(title) shortcut")
         }
       }
     }
   }
 
-  // MARK: Microphone
+  // MARK: Helpers
 
   private var selectedDeviceTag: Binding<String> {
     Binding(
@@ -167,87 +310,6 @@ struct RecordingPageView: View {
           !store.availableInputDevices.contains(where: { $0.id == selectedID })
     else { return nil }
     return selectedID
-  }
-
-  private var microphoneGroup: some View {
-    FlowGroup("Microphone", footer: microphonePermission == .granted ? nil : "Allow microphone access under General to choose a device.") {
-      if microphonePermission == .granted {
-        FlowRow("Input device", caption: missingSelectedDeviceID != nil ? "The selected device is not connected; the system default is used." : nil) {
-          HStack(spacing: 6) {
-            Picker("Input device", selection: selectedDeviceTag) {
-              Text(store.defaultInputDeviceName.map { "System default (\($0))" } ?? "System default").tag(Self.systemDefaultTag)
-              ForEach(store.availableInputDevices) { device in
-                Text(device.name).tag(device.id)
-              }
-              if let missingSelectedDeviceID {
-                Text("Unavailable device").tag(missingSelectedDeviceID)
-              }
-            }
-            .id(store.availableInputDevices.map(\.id).joined(separator: "|") + (store.defaultInputDeviceName ?? ""))
-            Button {
-              store.send(.loadAvailableInputDevices)
-            } label: {
-              Image(systemName: "arrow.clockwise")
-            }
-            .buttonStyle(.flowQuiet)
-            .help("Refresh input devices")
-            .accessibilityLabel("Refresh input devices")
-          }
-        }
-      }
-      Toggle(isOn: Binding(
-        get: { settings.superFastModeEnabled },
-        set: { store.send(.toggleSuperFastMode($0)) }
-      )) {
-        FlowLabel("Instant start", caption: "Keeps the microphone warm with a short in-memory buffer so the first word is never cut off. macOS shows the microphone indicator while this is on.")
-      }
-    }
-  }
-
-  // MARK: While recording
-
-  private var recordingGroup: some View {
-    FlowGroup("While recording") {
-      Picker("Other audio", selection: Binding(
-        get: { settings.recordingAudioBehavior },
-        set: { store.send(.setRecordingAudioBehavior($0)) }
-      )) {
-        Label("Pause media", systemImage: "pause").tag(RecordingAudioBehavior.pauseMedia)
-        Label("Mute volume", systemImage: "speaker.slash").tag(RecordingAudioBehavior.mute)
-        Label("Do nothing", systemImage: "hand.raised.slash").tag(RecordingAudioBehavior.doNothing)
-      }
-      .flowRow("Other audio", caption: "What happens to music and videos while you dictate.")
-      Toggle(isOn: Binding(
-        get: { settings.preventSystemSleep },
-        set: { store.send(.togglePreventSystemSleep($0)) }
-      )) {
-        FlowLabel("Keep the Mac awake while recording")
-      }
-    }
-  }
-
-  // MARK: Sounds
-
-  private var soundGroup: some View {
-    FlowGroup("Sounds") {
-      Toggle(isOn: Binding(
-        get: { settings.soundEffectsEnabled },
-        set: { store.send(.setSoundEffectsEnabled($0)) }
-      )) {
-        FlowLabel("Soft chimes", caption: "When a dictation starts and ends.")
-      }
-      FlowRow("Volume \(Int((volumePercentage * 100).rounded())) %") {
-        Slider(
-          value: Binding(
-            get: { volumePercentage },
-            set: { store.send(.setSoundEffectsVolume(max(0, min(1, $0)) * HexSettings.baseSoundEffectsVolume)) }
-          ),
-          in: 0 ... 1
-        )
-        .frame(width: 180)
-        .disabled(!settings.soundEffectsEnabled)
-      }
-    }
   }
 
   private var volumePercentage: Double {

@@ -3,6 +3,7 @@ import DependenciesMacros
 import Foundation
 import HexCore
 import LocalLLM
+import Sharing
 
 private let llmLogger = HexLog.llm
 
@@ -22,6 +23,21 @@ struct PolishRequest: Sendable {
   var chunked: Bool?
   /// Overrides `settings.timeoutSeconds` (long files).
   var timeoutSeconds: Int?
+  /// Acceleration settings; nil = the app's current Performance settings.
+  var performance: PerformanceSettings?
+}
+
+extension PerformanceSettings {
+  /// Engine options for one job: prompt cache, prefill step, 8-bit cache, and Max speed editing decode.
+  func llmOptions(onACPower: Bool, inputCharacters: Int) -> LocalLLMGenerationOptions {
+    LocalLLMGenerationOptions(
+      reusePromptPrefix: llmPromptKVCache,
+      prefillStepSize: resolvedPrefillStepSize(onACPower: onACPower),
+      kvBits: resolvedQuantizedKVCache(inputCharacters: inputCharacters) ? 8 : nil,
+      promptLookupDraftTokens: resolvedLLMFastDecodeDraftTokens(onACPower: onACPower),
+      lowMemoryMode: resolvedLLMLowMemoryMode(onACPower: onACPower)
+    )
+  }
 }
 
 /// Result of a job. `text` is what should be used: the AI text, or the
@@ -58,6 +74,8 @@ struct LLMClient {
   }
   var preload: @Sendable (_ modelID: String, _ settings: PostProcessingSettings) async -> Void = { _, _ in }
   var unload: @Sendable () async -> Void = {}
+  /// Loaded language model, load time and pending idle unload (Overview → Activity).
+  var status: @Sendable () async -> ModelHostSnapshot = { ModelHostSnapshot() }
   var isInstalled: @Sendable (_ descriptor: LLMModelDescriptor) -> Bool = { _ in false }
   var install: @Sendable (_ descriptor: LLMModelDescriptor, _ progress: @escaping @Sendable (Double) -> Void) async throws -> Void
   var remove: @Sendable (_ descriptor: LLMModelDescriptor) async throws -> Void
@@ -71,6 +89,7 @@ extension LLMClient: DependencyKey {
       polish: { await host.polish($0, keepAIResultOnIssues: $1, onText: $2) },
       preload: { await host.preload(modelID: $0, settings: $1) },
       unload: { await host.unload() },
+      status: { await host.statusSnapshot() },
       isInstalled: { LLMModelInstaller.isInstalled(repository: $0.repository, baseDirectory: LLMHost.baseDirectory) },
       install: { descriptor, progress in
         _ = try await LLMModelInstaller.download(
@@ -101,6 +120,7 @@ extension LLMClient: DependencyKey {
       polish: { request, _, _ in PolishOutcome(text: request.text, original: request.text, aiText: nil, issues: [], failed: true) },
       preload: { _, _ in },
       unload: {},
+      status: { ModelHostSnapshot() },
       isInstalled: { _ in false },
       install: { _, _ in },
       remove: { _ in },
@@ -127,7 +147,10 @@ actor LLMHost {
 
   private let engine: LocalLLMEngine
   /// Derived from the engine after each load, never assumed (audit M4).
-  private(set) var loadedModelID: String?
+  private(set) var loadedModelID: String? {
+    didSet { if loadedModelID != oldValue { loadedAt = loadedModelID == nil ? nil : Date() } }
+  }
+  private var loadedAt: Date?
   private var idleTimer = IdleUnloadTimer()
   /// Preloads and polish jobs in flight; the idle unload waits for them.
   private var activeJobs = 0
@@ -173,10 +196,15 @@ actor LLMHost {
     defer { endJob(request.settings, afterPreload: false) }
     do {
       try await load(descriptor)
+      let started = Date()
       let ai = try await withTimeout(seconds: request.timeoutSeconds ?? request.settings.timeoutSeconds) { [engine] in
         try await Self.generate(request, engine: engine, onText: onText)
       }
       guard !Task.isCancelled else { return fallback }
+      let elapsed = Date().timeIntervalSince(started)
+      @Dependency(\.usageStats) var usageStats
+      await usageStats.recordPolish()
+      await usageStats.recordRun(LastRunMetric(timestamp: Date(), kind: .llm, modelName: descriptor.id, elapsedSeconds: elapsed))
       let issues = request.settings.guardEnabled
         ? PolishGuard.check(
           original: original,
@@ -202,6 +230,16 @@ actor LLMHost {
       ? PolishChunker.split(request.text)
       : PolishChunker.Split(chunks: [request.text], separators: [""])
     let separators = split.separators
+    let performance = request.performance ?? {
+      @Shared(.hexSettings) var hexSettings: HexSettings
+      return hexSettings.performance
+    }()
+    var options = performance.llmOptions(onACPower: PowerSourceMonitor.shared.isOnACPower, inputCharacters: request.text.count)
+    // Only the fixed style prompt is cached. Text-field context changes with
+    // every dictation, so caching it would only hold memory.
+    if !(request.context ?? "").isEmpty { options.reusePromptPrefix = false }
+    // Translation changes language, so input-token lookup cannot match.
+    if request.style.id == AIStyleCatalog.translateID { options.promptLookupDraftTokens = 0 }
     var done: [String] = []
     for part in split.chunks {
       let prefix = PolishChunker.join(done, separators: separators)
@@ -209,7 +247,8 @@ actor LLMHost {
         system: system,
         user: PolishPrompt.user(part),
         maxTokens: PolishPrompt.maxTokens(for: part, factor: factor),
-        stopSequences: PolishOutputSanitizer.generationStopSequences
+        stopSequences: PolishOutputSanitizer.generationStopSequences,
+        options: options
       ) { partial in
         let current = PolishOutputSanitizer.clean(partial, input: part)
         onText?(prefix.isEmpty ? current : PolishChunker.join(done + [current], separators: separators))
@@ -262,6 +301,10 @@ actor LLMHost {
     idleTimer.detach()
     await engine.unload()
     loadedModelID = nil
+  }
+
+  func statusSnapshot() -> ModelHostSnapshot {
+    ModelHostSnapshot(modelID: loadedModelID, loadedAt: loadedAt, idleUnloadDeadline: idleTimer.deadline)
   }
 
   /// Test hook: the model the host believes is loaded.

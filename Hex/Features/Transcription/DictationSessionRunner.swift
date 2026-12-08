@@ -59,6 +59,8 @@ struct DictationSessionRunner {
     var literalTuningProfile: LiteralTuning?
     /// Whisper: decode skipped speech again (`WhisperGapFiller`), Normal and Literal.
     var whisperGapFill = true
+    /// Speed settings of this session (`nil`: current app settings).
+    var performance: PerformanceSettings?
   }
 
   /// Rendered session plus bookkeeping for the hotkey flow.
@@ -77,6 +79,7 @@ struct DictationSessionRunner {
       punctuation: request.mode == .literal && !request.bypassFormatting ? .suppressed : .natural,
       biasTerms: request.biasTerms
     )
+    options.performance = request.performance
     if request.bypassFormatting {
       let result = try await transcribeSamples(samples, request.model, options)
       return DictationSessionOutput(document: DictationDocument(), language: result.detectedLanguage ?? fallbackLanguage, text: result.text, markdown: result.text, rawText: result.text)
@@ -87,7 +90,7 @@ struct DictationSessionRunner {
     let tuning = request.mode == .literal && request.literalTuning ? (request.literalTuningProfile ?? descriptor.flatMap { Self.literalTuning(for: $0.backend) }) : nil
     options.literalTuning = tuning != nil
     // Gap fill: Whisper only, in Normal and (tuned) Literal mode, switchable in the settings.
-    let gapFill = descriptor?.backend == .whisperKitCoreML && request.whisperGapFill
+    let gapFill = (descriptor?.backend == .whisperKitCoreML || descriptor?.backend == .whisperMLX) && request.whisperGapFill
       && (request.mode == .normal || tuning?.gapFill == true)
     let utterances = UtteranceSegmenter.segment(samples, config: SegmenterConfig(minPauseMs: tuning?.decodeSegmentPauseMs ?? request.commandPauseMs))
     let collector = UncertainWordCollector()
@@ -141,9 +144,9 @@ struct DictationSessionRunner {
   /// have their own profile, every other batch engine the general rules.
   static func literalTuning(for backend: LocalASRBackend) -> LiteralTuning? {
     switch backend {
-    case .whisperKitCoreML: .whisper
+    case .whisperKitCoreML, .whisperMLX: .whisper
     case .qwen3MLX, .qwen3CoreAI: .qwen
-    case .parakeetFluidAudioCoreML, .canaryFluidAudioCoreML, .omiMedicalParakeetCoreML, .cohereMLX, .appleSpeechAnalyzer, .parakeetCoreAI: .general
+    case .parakeetFluidAudioCoreML, .canaryFluidAudioCoreML, .omiMedicalParakeetCoreML, .cohereMLX, .cohereCoreAI, .appleSpeechAnalyzer, .parakeetCoreAI: .general
     case .nemotronStreamingCoreML, .voxtralRealtimeMLX: nil
     }
   }

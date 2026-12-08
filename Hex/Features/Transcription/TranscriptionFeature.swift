@@ -36,6 +36,7 @@ extension DictationSessionRunner.Request {
       spokenPunctuationInNormal: settings.textProcessing.spokenPunctuationInNormal
     )
     whisperGapFill = settings.whisperGapFill
+    performance = settings.performance
   }
 }
 
@@ -197,6 +198,7 @@ struct TranscriptionFeature {
   @Dependency(\.transcriptPersistence) var transcriptPersistence
   @Dependency(\.insertionEditor) var insertionEditor
   @Dependency(\.transcriptionTiming) var timing
+  @Dependency(\.usageStats) var usageStats
 
   var body: some ReducerOf<Self> {
     core
@@ -393,12 +395,13 @@ private extension TranscriptionFeature {
     .run { send in
       var hotKeyProcessor: HotKeyProcessor = .init(hotkey: HotKey(key: nil, modifiers: [.option]))
       @Shared(.isSettingHotKey) var isSettingHotKey: Bool
+      @Shared(.capturingShortcutSlot) var capturingShortcutSlot: GlobalShortcutSlot?
       @Shared(.hexSettings) var hexSettings: HexSettings
 
       // Handle incoming input events (keyboard and mouse)
       let token = keyEventMonitor.handleInputEvent { inputEvent in
         // Skip if the user is currently setting a hotkey
-        if isSettingHotKey {
+        if isSettingHotKey || capturingShortcutSlot != nil {
           return false
         }
 
@@ -482,11 +485,12 @@ private extension TranscriptionFeature {
 
       defer { token.cancel() }
 
+      let (stream, continuation) = AsyncStream<Never>.makeStream()
       await withTaskCancellationHandler {
-        while !Task.isCancelled {
-          try? await Task.sleep(for: .seconds(60))
-        }
+        // Suspend with zero kernel timers/wakeups until cancelled.
+        for await _ in stream {}
       } onCancel: {
+        continuation.finish()
         token.cancel()
       }
     }
@@ -725,7 +729,7 @@ private extension TranscriptionFeature {
   }
 
   func runSession(_ request: CapturedDictationRequest, isRecovery: Bool, biasingEnabled: Bool, diagnosticsEnabled: Bool = false) -> Effect<Action> {
-    .run { [transcription, lexicon] send in
+    .run { [transcription, lexicon, usageStats] send in
       do {
         let audioFile = try AVAudioFile(forReading: request.audioURL)
         let sampleRate = audioFile.processingFormat.sampleRate
@@ -761,6 +765,14 @@ private extension TranscriptionFeature {
           editCommands: output.document.unappliedEdits.count,
           lexiconCorrections: output.document.corrections.count
         ), enabled: diagnosticsEnabled)
+        if !isRecovery {
+          // Counts and timings only, never the text (Overview → Activity).
+          await usageStats.recordDictation(session.mode, UsageStats.wordCount(of: output.text), duration)
+          await usageStats.recordRun(LastRunMetric(
+            timestamp: Date(), kind: .asr, modelName: session.model,
+            audioSeconds: duration, elapsedSeconds: Date().timeIntervalSince(started)
+          ))
+        }
         transcriptionFeatureLogger.notice("Transcribed dictation; output length \(output.text.count) characters")
         await send(.sessionTranscriptionResult(output, request.audioURL, duration, isRecovery: isRecovery))
       } catch {
@@ -1098,6 +1110,9 @@ extension TranscriptionFeature {
       soundEffect.play(.startRecording)
       let aliases = await lexicon.streamingAliases(settings.activeLexiconPacks, settings.asrProfile)
       var request = StreamingRequest(id: id, settings: settings, aliases: aliases)
+      if settings.isBiasingEnabled(for: settings.model(for: .streaming)) {
+        request.biasTerms = await lexicon.biasTerms(settings.asrProfile)
+      }
       request.snippets = TextSnippet.table(await lexicon.userLexicon().snippets, language: settings.outputLanguage ?? "de")
       if intoBox {
         request.sink = { text in send(.boxStreamedText(text)) }
@@ -1183,13 +1198,17 @@ extension TranscriptionFeature {
       return showWarning(&state)
     case .finished:
       guard isCurrent else { return .none }
+      let streamedSeconds = state.recordingStartTime.map { max(0, wallClock.now().timeIntervalSince($0)) } ?? 0
       // Also when the stream ended on its own (device gone): the pill must not stay (audit L1).
       state.streamingSessionID = nil
       state.isStreaming = false
       state.streamingPending = ""
       state.streamingStartedByPress = false
       state.streamingStopPending = false
-      return .cancel(id: CancelID.streamingStop)
+      return .merge(
+        .cancel(id: CancelID.streamingStop),
+        .run { [usageStats] _ in await usageStats.recordDictation(.streaming, 0, streamedSeconds) }
+      )
     case let .failed(message):
       guard isCurrent else { return .none }
       let effect = cancelStreaming(&state, playSound: true)

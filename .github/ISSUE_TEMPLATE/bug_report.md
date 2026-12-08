@@ -11,7 +11,8 @@ assignees: ""
 - macOS version:
 - Mac chip:
 - Selected model and backend:
-- Dictation mode (Normal or Literal):
+- Dictation mode (Normal, Literal, Streaming, or Files):
+- Performance profile (Balanced, Auto, or Max):
 
 ## Describe the problem
 

@@ -25,7 +25,8 @@ final class EngineSmokeTests: XCTestCase {
 		"parakeet-tdt-0.6b-v3-coreml",
 		"qwen3-asr-1.7b-8bit-mlx",
 		"canary-1b-v2-int4-coreml",
-		"cohere-transcribe-2b-8bit-mlx",
+		"cohere-transcribe-2-nano-8bit-mlx",
+		"cohere-transcribe-2-8bit-mlx",
 		"apple-speechanalyzer-dictation",
 	]
 
@@ -482,13 +483,22 @@ final class EngineSmokeTests: XCTestCase {
 		let start = Date()
 		var segments = try await runner.run(samples: samples, request: .init(model: turbo, mode: .normal, language: "de"))
 		await client.unloadModel()
+		// Speaker separation models: installed ones, or the bench folder (explicit
+		// benchmark download, never into the app's models folder).
+		if let root = ProcessInfo.processInfo.environment["LOCAL_ASR_DIARIZER_ROOT"] {
+			DiarizationLive.rootOverride = URL(fileURLWithPath: root, isDirectory: true)
+		}
+		defer { DiarizationLive.rootOverride = nil }
 		let diarization = DiarizationClient.liveValue
-		if !(await diarization.isInstalled()) { try await diarization.install { _ in } }
-		let turns = try await diarization.diarize(samples)
+		if !(await diarization.isInstalled()) {
+			guard DiarizationLive.rootOverride != nil else { throw XCTSkip("Speaker separation not installed") }
+			try await diarization.install { _ in }
+		}
+		let turns = try await diarization.diarize(samples, DiarizationOptions())
 		segments = SpeakerAssigner.normalizeOrder(SpeakerAssigner.assign(segments, turns: turns))
 		let speakers = Set(segments.compactMap(\.speaker))
 		let srt = TranscriptExporter.subtitles(segments, vtt: false)
-		print("FILE_F1 segments=\(segments.count) speakers=\(speakers.count) turns=\(turns.count) seconds=\(Int(Date().timeIntervalSince(start)))")
+		Self.metric("FILE_F1 segments=\(segments.count) speakers=\(speakers.count) turns=\(turns.count) seconds=\(Int(Date().timeIntervalSince(start)))")
 		XCTAssertGreaterThan(segments.count, 5)
 		XCTAssertEqual(speakers.count, 1)
 		XCTAssertTrue(srt.hasPrefix("1\n00:00:"))
@@ -600,10 +610,65 @@ final class EngineSmokeTests: XCTestCase {
 		Self.metric("MEMORY model=\(model) clip=\(clip) seconds=\(String(format: "%.1f", seconds)) loadedMB=\(loaded.current) peakMB=\(loaded.peak) afterUnloadMB=\(after.current)")
 	}
 
+	/// Memory, speed and energy per model (LOCAL_ASR_RESOURCE_MODELS=id,id; clips from
+	/// LOCAL_ASR_TEST_AUDIO_DIR; markers to LOCAL_ASR_RESOURCE_OUT). Per model: idle baseline,
+	/// warm-up pass over all clips, timed pass, 6 s hold with the model loaded, unload. An external
+	/// power and vm_stat log is matched to the epoch markers (dev-docs werkzeuge/resource_probe.sh).
+	func testModelResourceProbe() async throws {
+		let env = ProcessInfo.processInfo.environment
+		guard let list = env["LOCAL_ASR_RESOURCE_MODELS"], let audioDir = env["LOCAL_ASR_TEST_AUDIO_DIR"] else { throw XCTSkip("probe only on request") }
+		let out = URL(fileURLWithPath: env["LOCAL_ASR_RESOURCE_OUT"] ?? "/private/tmp/NativeTongue-Resources", isDirectory: true)
+		try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+		if let benchRoot = env["LOCAL_ASR_WHISPER_MLX_ROOT"], !benchRoot.isEmpty {
+			WhisperMLXClient.rootOverride = URL(fileURLWithPath: benchRoot, isDirectory: true)
+		}
+		defer { WhisperMLXClient.rootOverride = nil }
+		let clips = try FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: audioDir), includingPropertiesForKeys: nil)
+			.filter { ["m4a", "wav"].contains($0.pathExtension.lowercased()) }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+		let audio = try clips.map { try loadFixture($0.lastPathComponent) }
+		let seconds = audio.reduce(0.0) { $0 + Double($1.count) / 16_000 }
+		let client = TranscriptionClient.liveValue
+		var lines: [String] = []
+		func mark(_ text: String) { lines.append(String(format: "%.3f ", Date().timeIntervalSince1970) + text) }
+		for model in list.split(separator: ",").map(String.init) where await client.isModelDownloaded(model) {
+			await client.unloadModel()
+			MLXMemoryInfo.resetPeak()
+			try await Task.sleep(for: .seconds(5))
+			mark("\(model) baseline-end")
+			var options = RequestOptions(language: "de", punctuation: .natural)
+			if let perfMode = env["LOCAL_ASR_RESOURCE_PERFORMANCE"].flatMap(PerformanceMode.init(rawValue:)) {
+				var performance = PerformanceSettings()
+				performance.mode = perfMode
+				options.performance = performance
+			}
+			let warmStart = Date()
+			for clip in audio { _ = try await client.transcribeSamples(clip, model, options) }
+			mark("\(model) warm-done \(String(format: "%.2f", Date().timeIntervalSince(warmStart)))")
+			mark("\(model) timed-begin")
+			let timedStart = Date()
+			for clip in audio { _ = try await client.transcribeSamples(clip, model, options) }
+			let timed = Date().timeIntervalSince(timedStart)
+			mark("\(model) timed-end \(String(format: "%.2f %.1f", timed, seconds))")
+			try await Task.sleep(for: .seconds(6))
+			let footprint = Double(await client.processFootprintBytes() ?? 0) / 1_048_576
+			mark("\(model) hold-end footprintMB=\(Int(footprint)) mlxPeakMB=\(Int(MLXMemoryInfo.peakMegabytes)) \(MLXMemoryInfo.summary().replacingOccurrences(of: " ", with: "_"))")
+			await client.unloadModel()
+			try await Task.sleep(for: .seconds(4))
+			let after = Double(await client.processFootprintBytes() ?? 0) / 1_048_576
+			mark("\(model) unloaded footprintMB=\(Int(after))")
+			try lines.joined(separator: "\n").write(to: out.appendingPathComponent("markers.txt"), atomically: true, encoding: .utf8)
+		}
+	}
+
 	/// Installs catalog models through the app's own download path
 	/// (LOCAL_ASR_INSTALL_MODELS=id,id); explicit maintenance action only.
 	func testInstallRequestedModels() async throws {
 		guard let list = ProcessInfo.processInfo.environment["LOCAL_ASR_INSTALL_MODELS"] else { throw XCTSkip("install only on request") }
+		// Benchmark checkpoints: Whisper MLX into the bench folder when given.
+		if let benchRoot = ProcessInfo.processInfo.environment["LOCAL_ASR_WHISPER_MLX_ROOT"] {
+			WhisperMLXClient.rootOverride = URL(fileURLWithPath: benchRoot, isDirectory: true)
+		}
+		defer { WhisperMLXClient.rootOverride = nil }
 		let client = TranscriptionClient.liveValue
 		for model in list.split(separator: ",").map(String.init) {
 			if await client.isModelDownloaded(model) { print("INSTALL \(model) already installed"); continue }
@@ -667,6 +732,13 @@ final class EngineSmokeTests: XCTestCase {
 		_ = await lexicon.corrector(LexiconContext(mode: .literal, language: "de", profile: userSettings.asrProfile,
 		                                           activePacks: userSettings.activeLexiconPacks, autoReplacePackTermsInLiteral: userSettings.autoReplaceTermsLiteral))
 		let wanted = (env["LOCAL_ASR_AUDIT_MODELS"] ?? "\(turbo),parakeet-ultra-coreml,qwen3-asr-1.7b-8bit-mlx").split(separator: ",").map(String.init)
+		// Whisper MLX benchmark checkpoints live in the bench folder, not in the app's models folder.
+		if let benchRoot = env["LOCAL_ASR_WHISPER_MLX_ROOT"] { WhisperMLXClient.rootOverride = URL(fileURLWithPath: benchRoot, isDirectory: true) }
+		if env["LOCAL_ASR_AUDIT_PARAKEET_ENCODER"] == "gpu" { ParakeetClient.encoderComputeOverride = .cpuAndGPU }
+		defer {
+			WhisperMLXClient.rootOverride = nil
+			ParakeetClient.encoderComputeOverride = nil
+		}
 		func write(_ text: String, _ name: String) throws {
 			try text.write(to: output.appendingPathComponent(name), atomically: true, encoding: .utf8)
 		}
@@ -712,6 +784,7 @@ final class EngineSmokeTests: XCTestCase {
 				                                          ("G-nolex", -1, false, true), ("H-minimal", -1, false, false)] where stages.contains(stage) {
 					var settings = userSettings
 					settings.dictationMode = literal ? .literal : .normal
+					if let mode = env["LOCAL_ASR_AUDIT_PERFORMANCE"].flatMap(PerformanceMode.init(rawValue:)) { settings.performance.mode = mode }
 					var request = DictationSessionRunner.Request(settings: settings, bypassFormatting: false)
 					request.model = model
 					if pause > 0 { request.commandPauseMs = pause }
@@ -769,7 +842,11 @@ final class EngineSmokeTests: XCTestCase {
 		case "parakeet-ultra-coreml": "parakeet"
 		case "qwen3-asr-1.7b-8bit-mlx": "qwen"
 		case "qwen3-asr-0.6b-8bit-mlx": "qwen06"
-		case "cohere-transcribe-2b-8bit-mlx": "coheremlx"
+		case "cohere-transcribe-2-nano-8bit-mlx": "cohere2nano"
+		case "cohere-transcribe-2-8bit-mlx": "cohere2"
+		case "cohere-transcribe-2-nano-coreai": "cohere2nanoane"
+		case "whisper-large-v3-turbo-8bit-mlx": "turbomlx8"
+		case "whisper-large-v3-turbo-fp16-mlx": "turbomlx16"
 		default: model
 		}
 	}
@@ -818,5 +895,151 @@ final class EngineSmokeTests: XCTestCase {
 		}
 		if let error { throw error }
 		return Array(UnsafeBufferPointer(start: output.floatChannelData![0], count: Int(output.frameLength)))
+	}
+
+	func testCohere2WordTimestamps() async throws {
+		let samples = try loadFixture("Literal-controls.m4a")
+		let duration = Double(samples.count) / 16_000.0
+		let client = TranscriptionClient.liveValue
+		var tested = 0
+		for model in ["cohere-transcribe-2-nano-8bit-mlx", "cohere-transcribe-2-8bit-mlx"] {
+			guard await client.isModelDownloaded(model) else { continue }
+			tested += 1
+			let result = try await client.transcribeSamples(
+				samples,
+				model,
+				RequestOptions(language: "de", punctuation: .suppressed)
+			)
+			await client.unloadModel()
+			XCTAssertFalse(result.text.isEmpty, "\(model) produced empty text")
+			XCTAssertGreaterThan(result.words.count, 10, "\(model) returned too few word timestamps: \(result.words.count)")
+			var lastEnd = 0.0
+			for word in result.words {
+				XCTAssertFalse(word.text.isEmpty)
+				XCTAssertGreaterThan(word.end, word.start, "\(model) invalid span for word: \(word.start)..\(word.end)")
+				XCTAssertGreaterThanOrEqual(word.start + 0.001, lastEnd, "\(model) non-monotonic timestamps: \(word.start) < \(lastEnd)")
+				XCTAssertLessThanOrEqual(word.end, duration + 0.25, "\(model) word end exceeds clip duration")
+				lastEnd = word.end
+			}
+			let sampleSummary = result.words.prefix(6).map { "\($0.text)[\(String(format: "%.2f-%.2f", $0.start, $0.end))]" }.joined(separator: " ")
+			print("COHERE2_TIMESTAMPS model=\(model) words=\(result.words.count) span=\(String(format: "%.2f..%.2f", result.words.first?.start ?? 0, result.words.last?.end ?? 0))s sample=\(sampleSummary)")
+		}
+		if tested == 0 { throw XCTSkip("No Cohere 2 MLX model installed") }
+	}
+
+	func testWhisperPromptTokensBiasing() async throws {
+		let samples = try loadFixture("Terminology-de-en.m4a")
+		let client = TranscriptionClient.liveValue
+		guard await client.isModelDownloaded(turbo) else { throw XCTSkip("Whisper Turbo not installed") }
+		let terms = [
+			"Mycophenolatmofetil", "Pembrolizumab", "Apixaban", "Rivaroxaban",
+			"Glomerulonephritis", "Urothelkarzinom", "Thrombozytopenie", "Jejunum",
+			"SwiftUI", "AVFoundation", "WhisperKit", "CoreML", "SQLite", "PostgreSQL",
+			"FluidAudio", "Parakeet", "Qwen", "NumPy", "FastAPI", "Xcode",
+		]
+		let t0 = Date()
+		let baseline = try await client.transcribeSamples(samples, turbo, RequestOptions(language: "de", punctuation: .natural))
+		let baseSec = Date().timeIntervalSince(t0)
+		let t1 = Date()
+		let prompted = try await client.transcribeSamples(samples, turbo, RequestOptions(language: "de", punctuation: .natural, biasTerms: terms))
+		let promptSec = Date().timeIntervalSince(t1)
+		await client.unloadModel()
+
+		let baseWords = baseline.text.split(whereSeparator: \.isWhitespace).count
+		let promptWords = prompted.text.split(whereSeparator: \.isWhitespace).count
+		let baseHits = terms.filter { baseline.text.localizedCaseInsensitiveContains($0) }
+		let promptHits = terms.filter { prompted.text.localizedCaseInsensitiveContains($0) }
+		let summary = """
+		WhisperKit 1.1.1 Turbo promptTokens on Terminology-de-en.m4a:
+		Baseline: \(baseHits.count)/\(terms.count) terms, \(baseWords) words (\(String(format: "%.2f", baseSec)) s) — \(baseHits.joined(separator: ", "))
+		Prompted: \(promptHits.count)/\(terms.count) terms, \(promptWords) words (\(String(format: "%.2f", promptSec)) s) — \(promptHits.joined(separator: ", "))
+		Gained:   \(promptHits.filter { !baseHits.contains($0) }.joined(separator: ", "))
+		Lost:     \(baseHits.filter { !promptHits.contains($0) }.joined(separator: ", "))
+		"""
+		try? (summary + "\n\n--- BASELINE ---\n\(baseline.text)\n\n--- PROMPTED ---\n\(prompted.text)\n")
+			.write(toFile: "/private/tmp/whisperkit-111-prompt-eval.txt", atomically: true, encoding: .utf8)
+		print(summary)
+		XCTAssertGreaterThan(baseWords, 100)
+	}
+
+	/// Env-gated live benchmark for FluidAudio's offline VBx diarization (WP6).
+	/// Requires LOCAL_ASR_DIARIZER_ROOT (bench folder, never the app's models folder)
+	/// and LOCAL_ASR_DIARIZER_AUDIO (path to a multi-speaker audio file).
+	/// Optional: LOCAL_ASR_DIARIZER_BATCH ("8", "32", or "both" [default]),
+	/// LOCAL_ASR_DIARIZER_MP4 (optional .mp4 file to verify video extraction + FilePlayback).
+	func testDiarizationVBxBenchmark() async throws {
+		let env = ProcessInfo.processInfo.environment
+		guard let root = env["LOCAL_ASR_DIARIZER_ROOT"], let audioPath = env["LOCAL_ASR_DIARIZER_AUDIO"] else {
+			throw XCTSkip("VBx benchmark only on request")
+		}
+		func footprint() -> (current: Int, peak: Int) {
+			var info = task_vm_info_data_t()
+			var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+			let result = withUnsafeMutablePointer(to: &info) {
+				$0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+			}
+			guard result == KERN_SUCCESS else { return (0, 0) }
+			return (Int(info.phys_footprint / 1_048_576), Int(info.ledger_phys_footprint_peak / 1_048_576))
+		}
+		DiarizationLive.rootOverride = URL(fileURLWithPath: root, isDirectory: true)
+		defer { DiarizationLive.rootOverride = nil }
+		let diarization = DiarizationClient.liveValue
+		if !(await diarization.isInstalled()) {
+			let dlStart = Date()
+			try await diarization.install { _ in }
+			Self.metric(String(format: "VBX_INSTALL seconds=%.2f", Date().timeIntervalSince(dlStart)))
+		}
+		let audioURL = URL(fileURLWithPath: audioPath)
+		let samples = try await MediaAudioLoader.loadSamples(from: audioURL)
+		let audioSec = Double(samples.count) / 16_000.0
+		XCTAssertGreaterThan(audioSec, 10)
+
+		if let mp4Path = env["LOCAL_ASR_DIARIZER_MP4"] {
+			let mp4URL = URL(fileURLWithPath: mp4Path)
+			let mp4Samples = try await MediaAudioLoader.loadSamples(from: mp4URL)
+			let mp4Sec = Double(mp4Samples.count) / 16_000.0
+			await MainActor.run { FilePlayback.shared.unload() }
+			await FilePlayback.shared.load(mp4URL)
+			let (hasVideo, duration) = await MainActor.run { (FilePlayback.shared.hasVideo, FilePlayback.shared.duration) }
+			await MainActor.run { FilePlayback.shared.unload() }
+			Self.metric(String(format: "VBX_MP4 audioSec=%.2f mp4Sec=%.2f playbackDuration=%.2f hasVideo=%@", audioSec, mp4Sec, duration, hasVideo ? "true" : "false"))
+			XCTAssertEqual(mp4Sec, audioSec, accuracy: 0.5)
+			XCTAssertTrue(hasVideo)
+			XCTAssertEqual(duration, audioSec, accuracy: 0.5)
+		}
+
+		let mode = env["LOCAL_ASR_DIARIZER_BATCH"] ?? "both"
+		func runPass(label: String, options: DiarizationOptions) async throws -> [SpeakerTurn] {
+			let before = footprint()
+			let start = Date()
+			let turns = try await diarization.diarize(samples, options)
+			let elapsed = Date().timeIntervalSince(start)
+			let after = footprint()
+			let speakers = Set(turns.map(\.speaker)).count
+			let summary = turns.map { "S\($0.speaker)[\(String(format: "%.2f-%.2f", $0.start, $0.end))]" }.joined(separator: " ")
+			Self.metric(String(format: "VBX_BENCH mode=%@ audioSec=%.2f elapsed=%.2f rtf=%.1fx turns=%d speakers=%d beforeMB=%d afterMB=%d peakMB=%d timeline=%@",
+				label, audioSec, elapsed, audioSec / max(elapsed, 0.001), turns.count, speakers, before.current, after.current, after.peak, summary))
+			return turns
+		}
+
+		var turns8: [SpeakerTurn]?
+		var turns32: [SpeakerTurn]?
+		if mode == "8" || mode == "both" {
+			turns8 = try await runPass(label: "batch8-auto", options: DiarizationOptions(speakers: .automatic, maxSpeed: false))
+			let turns8Two = try await runPass(label: "batch8-two", options: DiarizationOptions(speakers: .two, maxSpeed: false))
+			XCTAssertEqual(Set(turns8Two.map(\.speaker)).count, 2)
+		}
+		if mode == "32" || mode == "both" {
+			turns32 = try await runPass(label: "batch32-auto", options: DiarizationOptions(speakers: .automatic, maxSpeed: true))
+		}
+		if let t8 = turns8, let t32 = turns32 {
+			let exactEqual = t8 == t32
+			let maxDelta = zip(t8, t32).map { max(abs($0.start - $1.start), abs($0.end - $1.end)) }.max() ?? 0
+			let sameSpeakers = t8.map(\.speaker) == t32.map(\.speaker)
+			Self.metric(String(format: "VBX_COMPARE exactEqual=%@ sameSpeakers=%@ count8=%d count32=%d maxTimeDelta=%.4fs",
+				exactEqual ? "true" : "false", sameSpeakers ? "true" : "false", t8.count, t32.count, maxDelta))
+			XCTAssertEqual(Set(t8.map(\.speaker)).count, 2)
+			XCTAssertEqual(Set(t32.map(\.speaker)).count, 2)
+		}
 	}
 }

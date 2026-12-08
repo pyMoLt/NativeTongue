@@ -48,6 +48,27 @@ public enum PolishGuard {
 		guard strictness != .off else { return [] }
 		var issues: [PolishGuardIssue] = []
 
+		// Translation: numbers, units, protected terms and code must survive;
+		// "3,5 mg" may become "3.5 mg", "nicht" may become "not".
+		if strictness == .numbersOnly {
+			let resultNumbers = Set(numbers(in: trimmed).keys.map(normalizedNumber))
+			for value in numbers(in: original).keys where !resultNumbers.contains(normalizedNumber(value)) {
+				issues.append(PolishGuardIssue(kind: .numberChanged, detail: value))
+			}
+			let lowerResult = trimmed.lowercased()
+			let lowerOriginal = original.lowercased()
+			for term in protectedTerms {
+				let key = term.lowercased()
+				if !key.isEmpty, lowerOriginal.contains(key), !lowerResult.contains(key) {
+					issues.append(PolishGuardIssue(kind: .termChanged, detail: term))
+				}
+			}
+			for token in codeTokens(in: original) where !trimmed.contains(token) {
+				issues.append(PolishGuardIssue(kind: .codeChanged, detail: token))
+			}
+			return issues
+		}
+
 		if strictness != .keyFacts {
 			// Compare content characters, ignoring fillers and spelling
 			// instructions that a correct clean-up removes ("schreibe groß a b c" → "ABC").
@@ -170,6 +191,11 @@ public enum PolishGuard {
 
 	/// Numbers with an optional directly following unit, normalised
 	/// ("2,5 mg" and "2,5mg" → "2,5 mg"; "20" → "20").
+	/// "3,5 mg" and "3.5 mg" (or "1.000" and "1,000") compare equal; "35" stays different.
+	static func normalizedNumber(_ value: String) -> String {
+		String(value.map { $0 == "." || $0 == "," ? "·" : $0 })
+	}
+
 	static func numbers(in text: String) -> [String: Int] {
 		let pattern = #"(\d+(?:[.,]\d+)*)\s?(%|°C|°|mg|µg|mcg|g|kg|ml|mL|l|IE|I\.E\.|mmol|mol|mmHg|cm|mm|m|h|min|s)?(?![\p{L}\d])"#
 		guard let regex = try? NSRegularExpression(pattern: pattern) else { return [:] }

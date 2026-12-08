@@ -8,8 +8,9 @@ private let cacheLogger = HexLog.caches
 class HexAppDelegate: NSObject, NSApplicationDelegate {
 	var invisibleWindow: InvisibleWindow?
 	var dictationBoxController: DictationBoxPanelController?
+	var modeHUDController: ModeHUDPanelController?
+	var statusItemController: StatusItemController?
 	var settingsWindow: NSWindow?
-	var statusItem: NSStatusItem!
 	private var launchedAtLogin = false
 
 	@Dependency(\.soundEffects) var soundEffect
@@ -59,6 +60,12 @@ class HexAppDelegate: NSObject, NSApplicationDelegate {
 		// Then present main views
 		presentMainView()
 		dictationBoxController = DictationBoxPanelController(store: HexApp.appStore)
+		modeHUDController = ModeHUDPanelController {
+			HexApp.appStore.withState { $0.hexSettings.appearance }
+		}
+		statusItemController = StatusItemController(store: HexApp.appStore) { [weak self] in
+			self?.presentSettingsView()
+		}
 
 		guard shouldOpenForegroundUIOnLaunch else {
 			appLogger.notice("Suppressing foreground windows for login launch")
@@ -140,7 +147,15 @@ class HexAppDelegate: NSObject, NSApplicationDelegate {
 		invisibleWindow?.orderFrontRegardless()
 	}
 
+	func dismissMenuPanel() {
+		MainActor.assumeIsolated {
+			statusItemController?.closePanel()
+		}
+		NotificationCenter.default.post(name: .dismissMenuPanel, object: nil)
+	}
+
 	func presentSettingsView() {
+		dismissMenuPanel()
 		if let settingsWindow = settingsWindow {
 			settingsWindow.makeKeyAndOrderFront(nil)
 			NSApp.activate(ignoringOtherApps: true)
@@ -198,6 +213,9 @@ class HexAppDelegate: NSObject, NSApplicationDelegate {
 	}
 
 	func applicationWillTerminate(_: Notification) {
+		MainActor.assumeIsolated {
+			statusItemController?.stop()
+		}
 		// Wait for audio teardown before the process exits: a fire-and-forget Task here
 		// raced process exit, crashing inside AVAudioEngine teardown while tap callbacks
 		// were still in flight (#245). Pump the main run loop while waiting instead of

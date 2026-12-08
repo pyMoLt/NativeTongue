@@ -1,3 +1,22 @@
+# NativeTongue 3.5.0
+
+## New in 3.5
+
+- **Refined Flow interface** — uniform control alignment across all pages, a compact accent colour dot with 11 calm colours, collapsible Advanced sections, and filterable model browsers that highlight curated recommendations first.
+- **Performance & Activity on Overview** — pick *Balanced*, *Auto* (power adapter vs. battery) or *Max speed*, tune advanced *Acceleration* options, and check 14-day local usage stats, loaded models with auto-unload countdown, and live memory/CPU without any background wakeups.
+- **Faster speech recognition** — new native **Whisper Large v3 Turbo (MLX)** option alongside Core ML, **Cohere Transcribe 2** word timestamps and Literal punctuation suppression, **Parakeet CTC** and **Nemotron 3.5** vocabulary boosting, plus WhisperKit 1.1.1, FluidAudio 0.18.5 and MLX 0.33.
+- **Revamped Files tab & VBx speaker separation** — choose model, language, vocabulary profile and Auto-AI per batch, separate speakers offline (during import or afterwards without re-transcribing) with inline speaker renaming, play audio and video at 1×–2×, search with `⌘F`, export Markdown/SRT/VTT or AI results, and keep finished transcripts across restarts.
+- **Smarter local AI post-processing** — 11 styles tuned for compact local models (new: *Meeting minutes*, *Formal text*, *Translate DE ↔ EN*), system-prompt KV-cache reuse, fast speculative editing decode in *Max speed* (with battery- and memory-friendly decoding in *Balanced*), plus **LFM3 1.7B**, **MedGemma 2 E4B** and **Qwen3.5 4B NVFP4**.
+- **Menu bar & shortcuts** — right-click context menu, drag-and-drop audio/video directly onto the menu bar icon, in-panel shortcuts (`⌘1`–`⌘3`, `⌘C`, `⌘D`, `⌘O`, `⌘Y`, `⌘E`), optional global shortcuts with a minimal glass HUD, and Quick-Learn vocabulary corrections in History and the menu bar panel.
+
+# NativeTongue 3.3.0
+
+## New in 3.3
+
+- **Cohere Transcribe 2 and Nano** — the newest open speech models from Cohere, 14 languages. Cohere Transcribe 2 is the most accurate model in NativeTongue, especially with technical and medical terms; Nano is small and very fast. Normal mode leaves out fillers like "äh".
+- **Nano on the Neural Engine** (experimental, macOS 27) — same accuracy at about a third of the power, so your Mac stays cool.
+- The old Cohere Transcribe model was removed.
+
 # NativeTongue 3.2.2
 
 ## New in 3.2.2

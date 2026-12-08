@@ -7,8 +7,9 @@ import UniformTypeIdentifiers
 
 private let fileLogger = HexLog.transcription
 
-/// File transcription (plan 5.11): queue, progress, speaker separation,
-/// editor with playback, TXT/MD/SRT/VTT export. Replaces the V1 audio import.
+/// File transcription (plan 5.11, 3.5): queue, model/language/profile per file,
+/// speaker separation (also afterwards), editor with playback and search,
+/// export templates, AI results, finished transcripts kept on this Mac.
 @Reducer
 struct FileTranscriptionFeature {
   enum JobStatus: Equatable {
@@ -28,20 +29,55 @@ struct FileTranscriptionFeature {
     }
   }
 
+  /// Language of the files added next.
+  enum FileLanguage: String, CaseIterable, Equatable, Sendable {
+    case app, automatic, german, english
+
+    var title: String {
+      switch self {
+      case .app: "App setting"
+      case .automatic: "Auto-detect"
+      case .german: "German"
+      case .english: "English"
+      }
+    }
+
+    func resolved(_ settings: HexSettings) -> String? {
+      switch self {
+      case .app: settings.outputLanguage
+      case .automatic: nil
+      case .german: "de"
+      case .english: "en"
+      }
+    }
+  }
+
   struct Job: Equatable, Identifiable {
     let id: UUID
     var url: URL
     var name: String
+    /// Source file bookmark (playback and speaker separation after a restart).
+    var bookmark: Data?
     var duration: Double?
     var status: JobStatus = .queued
     var segments: [TranscriptSegment] = []
     var speakerNames: [Int: String] = [:]
     var diarize: Bool
+    var expectedSpeakers: ExpectedSpeakers = .automatic
     var mode: DictationMode
+    var modelID: String
+    var language: String?
+    var profile: ASRProfile = .general
+    /// AI style run automatically when the transcript is ready (`nil` = off).
+    var autoAIStyleID: String?
     /// AI post-processing of the whole transcript (shown next to it).
     var ai: AIResult?
+    var isSeparatingSpeakers = false
+    var createdAt = Date()
 
     var speakers: [Int] { Array(Set(segments.compactMap(\.speaker))).sorted() }
+    /// Finished without speakers: separation can still run on the source file.
+    var canSeparateSpeakers: Bool { status == .done && !segments.isEmpty && speakers.isEmpty && !isSeparatingSpeakers }
   }
 
   /// Result of an AI run on a transcript; the timed segments stay unchanged.
@@ -59,26 +95,42 @@ struct FileTranscriptionFeature {
     var jobs: IdentifiedArrayOf<Job> = []
     var selectedJobID: Job.ID?
     var diarizeByDefault = false
+    var expectedSpeakers: ExpectedSpeakers = .automatic
     var modeForFiles: DictationMode = .normal
+    /// "" = the active model of the chosen mode (Literal uses the Literal model).
+    var modelForFiles = ""
+    var languageForFiles: FileLanguage = .app
+    /// `nil` = the app's profile.
+    var profileForFiles: ASRProfile?
+    /// AI style after transcription (`nil` = off).
+    var autoAIStyleID: String?
+    /// Installed speech models for the model picker (batch engines only).
+    var installedModels: [String] = []
     var isDiarizationInstalled = false
     var isInstallingDiarization = false
     var diarizationProgress = 0.0
-    var playingSegmentID: Int?
     var isImporterPresented = false
     var errorMessage: String?
+    var hasRestored = false
     @Shared(.hexSettings) var hexSettings: HexSettings
 
     var selectedJob: Job? { selectedJobID.flatMap { jobs[id: $0] } }
     var isProcessing: Bool { jobs.contains { $0.status.isActive } }
+    /// Model the next file uses.
+    var resolvedModel: String { modelForFiles.isEmpty ? hexSettings.model(for: modeForFiles) : modelForFiles }
+    var hasCompletedJobs: Bool { jobs.contains { !$0.status.isActive && $0.status != .queued } }
   }
 
   enum Action: BindableAction {
     case binding(BindingAction<State>)
     case task
     case diarizationStatusLoaded(Bool)
+    case installedModelsLoaded([String])
+    case restored([FileTranscriptRecord])
     case addFiles([URL])
     case durationLoaded(Job.ID, Double?)
     case removeJob(Job.ID)
+    case clearCompleted
     case selectJob(Job.ID?)
     case processNext
     case jobStatus(Job.ID, JobStatus)
@@ -87,9 +139,12 @@ struct FileTranscriptionFeature {
     case retryJob(Job.ID)
     case editSegment(Job.ID, segment: Int, text: String)
     case renameSpeaker(Job.ID, speaker: Int, name: String)
+    /// Speaker separation for a finished transcript, without transcribing again.
+    case separateSpeakers(Job.ID)
+    case speakersSeparated(Job.ID, Result<[SpeakerTurn], any Error>)
     case export(Job.ID, TranscriptExporter.Format)
-    case copyAll(Job.ID)
-    case play(Job.ID, segment: Int)
+    case copy(Job.ID, TranscriptExporter.Format)
+    case exportAI(Job.ID, markdown: Bool)
     /// Runs an AI style on the transcript; `instruction` non-empty = one-off own instruction.
     case aiRun(Job.ID, styleID: String, instruction: String)
     case aiPartial(Job.ID, String)
@@ -97,8 +152,7 @@ struct FileTranscriptionFeature {
     case aiCancel(Job.ID)
     case aiDismiss(Job.ID)
     case aiCopy(Job.ID)
-    case stopPlayback
-    case playbackFinished
+    case persist
     case installDiarization
     case diarizationInstallProgress(Double)
     case diarizationInstallFinished(String?)
@@ -109,19 +163,35 @@ struct FileTranscriptionFeature {
   @Dependency(\.diarization) var diarization
   @Dependency(\.pasteboard) var pasteboard
   @Dependency(\.llm) var llm
+  @Dependency(\.fileTranscriptStorage) var storage
+  /// App-local waits (the generic clock key cannot be overridden from the hosted tests).
+  @Dependency(\.transcriptionTiming) var timing
 
-  private enum CancelID: Hashable { case processing, playback, ai(UUID) }
+  private enum CancelID: Hashable { case processing, ai(UUID), separation(UUID), persist }
 
   var body: some ReducerOf<Self> {
     BindingReducer()
     Reduce { state, action in
       switch action {
+      case .binding(\.modeForFiles):
+        // A model chosen for the other mode may not fit; fall back to the active one.
+        if !state.modelForFiles.isEmpty, !state.installedModels.contains(state.modelForFiles) { state.modelForFiles = "" }
+        return .none
+
       case .binding:
         return .none
 
       case .task:
-        return .run { [diarization] send in
+        let restore = !state.hasRestored
+        state.hasRestored = true
+        return .run { [diarization, transcription, storage] send in
+          if restore { await send(.restored(await storage.load())) }
           await send(.diarizationStatusLoaded(await diarization.isInstalled()))
+          var installed: [String] = []
+          for descriptor in (try? LocalASRModelCatalog.load()) ?? [] where !descriptor.streamingOnly {
+            if await transcription.isModelDownloaded(descriptor.internalName) { installed.append(descriptor.internalName) }
+          }
+          await send(.installedModelsLoaded(installed))
         }
 
       case let .diarizationStatusLoaded(installed):
@@ -129,16 +199,35 @@ struct FileTranscriptionFeature {
         if !installed { state.diarizeByDefault = false }
         return .none
 
+      case let .installedModelsLoaded(models):
+        state.installedModels = models
+        if !state.modelForFiles.isEmpty, !models.contains(state.modelForFiles) { state.modelForFiles = "" }
+        return .none
+
+      case let .restored(records):
+        for record in records where state.jobs[id: record.id] == nil {
+          state.jobs.append(Self.job(from: record))
+        }
+        if state.selectedJobID == nil { state.selectedJobID = state.jobs.first?.id }
+        return .none
+
       case let .addFiles(urls):
         var effects: [Effect<Action>] = []
+        let settings = state.hexSettings
         for url in urls where AudioImportFileValidator.isSupportedAudioFile(url) {
           guard !state.jobs.contains(where: { $0.url == url && !$0.status.isActive && $0.status != .done }) else { continue }
           let job = Job(
             id: UUID(),
             url: url,
             name: url.lastPathComponent,
+            bookmark: Self.bookmark(for: url),
             diarize: state.diarizeByDefault && state.isDiarizationInstalled,
-            mode: state.modeForFiles
+            expectedSpeakers: state.expectedSpeakers,
+            mode: state.modeForFiles,
+            modelID: state.resolvedModel,
+            language: state.languageForFiles.resolved(settings),
+            profile: state.profileForFiles ?? settings.asrProfile,
+            autoAIStyleID: state.autoAIStyleID
           )
           state.jobs.append(job)
           if state.selectedJobID == nil { state.selectedJobID = job.id }
@@ -158,7 +247,13 @@ struct FileTranscriptionFeature {
         guard let job = state.jobs[id: id], !job.status.isActive else { return .none }
         state.jobs.remove(id: id)
         if state.selectedJobID == id { state.selectedJobID = state.jobs.first?.id }
-        return .none
+        return .merge(.cancel(id: CancelID.ai(id)), .cancel(id: CancelID.separation(id)), .send(.persist))
+
+      case .clearCompleted:
+        let finished = state.jobs.filter { !$0.status.isActive && $0.status != .queued }.map(\.id)
+        state.jobs.removeAll { finished.contains($0.id) }
+        if let selected = state.selectedJobID, state.jobs[id: selected] == nil { state.selectedJobID = state.jobs.first?.id }
+        return .merge(finished.map { .cancel(id: CancelID.ai($0)) } + [.send(.persist)])
 
       case let .selectJob(id):
         state.selectedJobID = id
@@ -168,24 +263,25 @@ struct FileTranscriptionFeature {
         guard !state.isProcessing, let job = state.jobs.first(where: { $0.status == .queued }) else { return .none }
         state.jobs[id: job.id]?.status = .loading
         let settings = state.hexSettings
-        let model = settings.selectedModel
+        let model = job.modelID
         guard !model.isEmpty else {
           state.jobs[id: job.id]?.status = .failed("Choose and install a model first.")
-          return .none
+          return .send(.processNext)
         }
         let biasingEnabled = settings.isBiasingEnabled(for: model)
         var request = FileTranscriptionRunner.Request(
           model: model,
           mode: job.mode,
-          language: settings.outputLanguage,
-          profile: settings.asrProfile,
+          language: job.language,
+          profile: job.profile,
           activePacks: settings.activeLexiconPacks,
           autoReplacePackTerms: settings.autoReplaceTermsLiteral,
           formatNumbers: settings.numberFormattingEnabled,
           englishCommands: settings.englishCommandsEnabled
         )
-        let url = job.url
+        let url = Self.resolvedURL(job)
         let diarize = job.diarize
+        let diarizationOptions = Self.diarizationOptions(job.expectedSpeakers, settings: settings)
         return .run { [transcription, lexicon, diarization] send in
           let accessing = url.startAccessingSecurityScopedResource()
           defer { if accessing { url.stopAccessingSecurityScopedResource() } }
@@ -199,7 +295,7 @@ struct FileTranscriptionFeature {
             }
             if diarize {
               await send(.jobStatus(job.id, .diarizing))
-              let turns = try await diarization.diarize(samples)
+              let turns = try await diarization.diarize(samples, diarizationOptions)
               segments = SpeakerAssigner.normalizeOrder(SpeakerAssigner.assign(segments, turns: turns))
             }
             await send(.jobFinished(job.id, segments))
@@ -220,9 +316,14 @@ struct FileTranscriptionFeature {
         return .none
 
       case let .jobFinished(id, segments):
+        guard let job = state.jobs[id: id] else { return .none }
         state.jobs[id: id]?.segments = segments
         state.jobs[id: id]?.status = .done
-        return .none
+        var effects: [Effect<Action>] = [.send(.persist)]
+        if let style = job.autoAIStyleID, !segments.isEmpty, state.hexSettings.postProcessing.enabled {
+          effects.append(.send(.aiRun(id, styleID: style, instruction: "")))
+        }
+        return .merge(effects)
 
       case let .cancelJob(id):
         guard let job = state.jobs[id: id] else { return .none }
@@ -237,38 +338,80 @@ struct FileTranscriptionFeature {
         guard let job = state.jobs[id: id], !job.status.isActive else { return .none }
         state.jobs[id: id]?.status = .queued
         state.jobs[id: id]?.segments = []
-        let canDiarize = state.isDiarizationInstalled
-        state.jobs[id: id]?.diarize = job.diarize && canDiarize
-        return .send(.processNext)
+        state.jobs[id: id]?.ai = nil
+        let diarize = job.diarize && state.isDiarizationInstalled
+        state.jobs[id: id]?.diarize = diarize
+        return .merge(.send(.persist), .send(.processNext))
 
       case let .editSegment(id, segment, text):
         guard let index = state.jobs[id: id]?.segments.firstIndex(where: { $0.id == segment }) else { return .none }
         state.jobs[id: id]?.segments[index].text = text
-        return .none
+        return .send(.persist)
 
       case let .renameSpeaker(id, speaker, name):
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         state.jobs[id: id]?.speakerNames[speaker] = trimmed.isEmpty ? nil : trimmed
-        return .none
+        return .send(.persist)
+
+      case let .separateSpeakers(id):
+        guard let job = state.jobs[id: id], job.canSeparateSpeakers else { return .none }
+        guard state.isDiarizationInstalled else {
+          state.errorMessage = "Install speaker separation first (Files options → Separate speakers)."
+          return .none
+        }
+        state.jobs[id: id]?.isSeparatingSpeakers = true
+        let url = Self.resolvedURL(job)
+        let options = Self.diarizationOptions(state.expectedSpeakers, settings: state.hexSettings)
+        return .run { [diarization] send in
+          let accessing = url.startAccessingSecurityScopedResource()
+          defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+          do {
+            let samples = try await MediaAudioLoader.loadSamples(from: url)
+            await send(.speakersSeparated(id, .success(try await diarization.diarize(samples, options))))
+          } catch {
+            await send(.speakersSeparated(id, .failure(error)))
+          }
+        }
+        .cancellable(id: CancelID.separation(id), cancelInFlight: true)
+
+      case let .speakersSeparated(id, result):
+        guard let job = state.jobs[id: id] else { return .none }
+        state.jobs[id: id]?.isSeparatingSpeakers = false
+        switch result {
+        case let .success(turns):
+          guard !turns.isEmpty else {
+            state.errorMessage = "No separate speakers were found in this file."
+            return .none
+          }
+          state.jobs[id: id]?.segments = SpeakerAssigner.normalizeOrder(SpeakerAssigner.assign(job.segments, turns: turns))
+          state.jobs[id: id]?.speakerNames = [:]
+          state.jobs[id: id]?.diarize = true
+          return .send(.persist)
+        case let .failure(error):
+          if error is CancellationError { return .none }
+          fileLogger.error("Speaker separation failed: \(error.localizedDescription, privacy: .private)")
+          state.errorMessage = "Speaker separation failed: \(error.localizedDescription)"
+          return .none
+        }
 
       case let .export(id, format):
         guard let job = state.jobs[id: id], !job.segments.isEmpty else { return .none }
         let title = job.url.deletingPathExtension().lastPathComponent
         let content = TranscriptExporter.export(job.segments, format: format, speakerNames: job.speakerNames, title: title)
-        return .run { _ in
-          await MainActor.run {
-            let panel = NSSavePanel()
-            panel.nameFieldStringValue = "\(title).\(format.fileExtension)"
-            panel.allowedContentTypes = [UTType(filenameExtension: format.fileExtension) ?? .plainText]
-            panel.canCreateDirectories = true
-            guard panel.runModal() == .OK, let url = panel.url else { return }
-            do {
-              try content.write(to: url, atomically: true, encoding: .utf8)
-            } catch {
-              fileLogger.error("Export failed: \(error.localizedDescription, privacy: .private)")
-            }
-          }
-        }
+        return Self.save(content, suggestedName: "\(title).\(format.fileExtension)", fileExtension: format.fileExtension)
+
+      case let .copy(id, format):
+        guard let job = state.jobs[id: id], !job.segments.isEmpty else { return .none }
+        let title = job.url.deletingPathExtension().lastPathComponent
+        let content = TranscriptExporter.export(job.segments, format: format, speakerNames: job.speakerNames, title: title)
+        return .run { [pasteboard] _ in await pasteboard.copy(content) }
+
+      case let .exportAI(id, markdown):
+        guard let job = state.jobs[id: id], let ai = job.ai, !ai.isRunning, !ai.text.isEmpty else { return .none }
+        let title = job.url.deletingPathExtension().lastPathComponent
+        let content = TranscriptExporter.aiResult(ai.text, styleName: ai.styleName, title: title, markdown: markdown)
+        let fileExtension = markdown ? "md" : "txt"
+        return Self.save(content, suggestedName: "\(title) – \(ai.styleName).\(fileExtension)", fileExtension: fileExtension)
 
       case let .aiRun(id, styleID, instruction):
         guard let job = state.jobs[id: id], !job.segments.isEmpty else { return .none }
@@ -310,7 +453,7 @@ struct FileTranscriptionFeature {
         } else {
           state.jobs[id: id]?.ai?.note = "⚠︎ AI post-processing failed – the transcript is unchanged."
         }
-        return .none
+        return .send(.persist)
 
       case let .aiCancel(id):
         state.jobs[id: id]?.ai = nil
@@ -318,35 +461,20 @@ struct FileTranscriptionFeature {
 
       case let .aiDismiss(id):
         state.jobs[id: id]?.ai = nil
-        return .cancel(id: CancelID.ai(id))
+        return .merge(.cancel(id: CancelID.ai(id)), .send(.persist))
 
       case let .aiCopy(id):
         guard let text = state.jobs[id: id]?.ai?.text, !text.isEmpty else { return .none }
         return .run { [pasteboard] _ in await pasteboard.copy(text) }
 
-      case let .copyAll(id):
-        guard let job = state.jobs[id: id] else { return .none }
-        let text = TranscriptExporter.plainText(job.segments, speakerNames: job.speakerNames)
-        return .run { [pasteboard] _ in await pasteboard.copy(text) }
-
-      case let .play(id, segmentID):
-        guard let job = state.jobs[id: id], let segment = job.segments.first(where: { $0.id == segmentID }) else { return .none }
-        if state.playingSegmentID == segmentID { return .send(.stopPlayback) }
-        state.playingSegmentID = segmentID
-        let url = job.url
-        return .run { send in
-          let finished = await TranscriptPlayer.shared.play(url: url, from: segment.start, until: segment.end)
-          if finished { await send(.playbackFinished) }
+      case .persist:
+        // Coalesces bursts (typing in a segment) into one write.
+        let records = state.jobs.compactMap(Self.record(from:))
+        return .run { [storage, timing] _ in
+          try await timing.sleep(.milliseconds(600))
+          await storage.save(records)
         }
-        .cancellable(id: CancelID.playback, cancelInFlight: true)
-
-      case .stopPlayback:
-        state.playingSegmentID = nil
-        return .merge(.cancel(id: CancelID.playback), .run { _ in await TranscriptPlayer.shared.stop() })
-
-      case .playbackFinished:
-        state.playingSegmentID = nil
-        return .none
+        .cancellable(id: CancelID.persist, cancelInFlight: true)
 
       case .installDiarization:
         guard !state.isInstallingDiarization else { return .none }
@@ -372,37 +500,113 @@ struct FileTranscriptionFeature {
       }
     }
   }
-}
 
-/// Plays a stretch of the source file for the editor (plan 5.11).
-@MainActor
-final class TranscriptPlayer {
-  static let shared = TranscriptPlayer()
-  private var player: AVAudioPlayer?
-  private var playerURL: URL?
+  // MARK: Helpers
 
-  /// Returns `true` when playback reached `until`, `false` when stopped earlier.
-  func play(url: URL, from start: Double, until end: Double) async -> Bool {
-    do {
-      if playerURL != url {
-        player = try AVAudioPlayer(contentsOf: url)
-        playerURL = url
-      }
-      guard let player else { return false }
-      player.currentTime = max(0, start)
-      player.play()
-      while player.isPlaying, player.currentTime < end {
-        try await Task.sleep(for: .milliseconds(50))
-      }
-      player.pause()
-      return true
-    } catch {
-      player?.pause()
-      return false
-    }
+  static func diarizationOptions(_ speakers: ExpectedSpeakers, settings: HexSettings) -> DiarizationOptions {
+    DiarizationOptions(
+      speakers: speakers,
+      maxSpeed: settings.performance.effectiveASRMode(onACPower: PowerSourceMonitor.shared.isOnACPower) == .maxSpeed
+    )
   }
 
-  func stop() {
-    player?.pause()
+  /// Only finished transcripts are kept; the AI result only when complete.
+  static func record(from job: Job) -> FileTranscriptRecord? {
+    guard job.status == .done, !job.segments.isEmpty else { return nil }
+    let ai = job.ai.flatMap { ai in
+      ai.isRunning || ai.text.isEmpty ? nil : FileTranscriptRecord.AI(styleName: ai.styleName, styleSymbol: ai.styleSymbol, text: ai.text)
+    }
+    return FileTranscriptRecord(
+      id: job.id, name: job.name, path: job.url.path, bookmark: job.bookmark, duration: job.duration, mode: job.mode,
+      modelID: job.modelID, language: job.language, profile: job.profile, segments: job.segments,
+      speakerNames: job.speakerNames, ai: ai, createdAt: job.createdAt
+    )
+  }
+
+  static func job(from record: FileTranscriptRecord) -> Job {
+    var job = Job(
+      id: record.id,
+      url: URL(fileURLWithPath: record.path),
+      name: record.name,
+      bookmark: record.bookmark,
+      duration: record.duration,
+      status: .done,
+      segments: record.segments,
+      speakerNames: record.speakerNameMap,
+      diarize: record.segments.contains { $0.speaker != nil },
+      mode: record.mode,
+      modelID: record.modelID,
+      language: record.language,
+      profile: record.profile,
+      createdAt: record.createdAt
+    )
+    job.ai = record.ai.map { AIResult(styleName: $0.styleName, styleSymbol: $0.styleSymbol, text: $0.text, isRunning: false) }
+    return job
+  }
+
+  /// Bookmark that survives a restart (security-scoped when sandboxed).
+  static func bookmark(for url: URL) -> Data? {
+    (try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil))
+      ?? (try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil))
+  }
+
+  /// The source file, through its bookmark when the file moved or the app restarted.
+  static func resolvedURL(_ job: Job) -> URL {
+    guard let bookmark = job.bookmark else { return job.url }
+    var stale = false
+    if let url = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &stale) { return url }
+    if let url = try? URL(resolvingBookmarkData: bookmark, options: [], relativeTo: nil, bookmarkDataIsStale: &stale) { return url }
+    return job.url
+  }
+
+  private static func save(_ content: String, suggestedName: String, fileExtension: String) -> Effect<Action> {
+    .run { _ in
+      await MainActor.run {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = suggestedName
+        panel.allowedContentTypes = [UTType(filenameExtension: fileExtension) ?? .plainText]
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+          try content.write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+          fileLogger.error("Export failed: \(error.localizedDescription, privacy: .private)")
+        }
+      }
+    }
+  }
+}
+
+/// Finished file transcripts on disk (`file-transcripts.json` next to the settings).
+struct FileTranscriptStorageClient: Sendable {
+  var load: @Sendable () async -> [FileTranscriptRecord]
+  var save: @Sendable ([FileTranscriptRecord]) async -> Void
+}
+
+extension FileTranscriptStorageClient: DependencyKey {
+  static var fileURL: URL? { try? URL.hexApplicationSupport.appendingPathComponent("file-transcripts.json") }
+
+  static let liveValue = Self(
+    load: {
+      guard let url = fileURL else { return [] }
+      return FileTranscriptStore.load(from: url)
+    },
+    save: { records in
+      guard let url = fileURL else { return }
+      do {
+        try FileTranscriptStore.save(records, to: url)
+      } catch {
+        fileLogger.error("Saving file transcripts failed: \(error.localizedDescription, privacy: .private)")
+      }
+    }
+  )
+
+  static let testValue = Self(load: { [] }, save: { _ in })
+}
+
+extension DependencyValues {
+  var fileTranscriptStorage: FileTranscriptStorageClient {
+    get { self[FileTranscriptStorageClient.self] }
+    set { self[FileTranscriptStorageClient.self] = newValue }
   }
 }

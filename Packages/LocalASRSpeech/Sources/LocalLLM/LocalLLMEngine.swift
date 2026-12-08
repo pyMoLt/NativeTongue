@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import MLX
 import MLXLLM
@@ -15,17 +16,102 @@ public enum LocalLLMError: Error, LocalizedError {
 	}
 }
 
+/// Speed options for one generation (Overview → Performance → Acceleration).
+public struct LocalLLMGenerationOptions: Equatable, Sendable {
+	/// Keep the processed system prompt and reuse it while it stays the same.
+	public var reusePromptPrefix: Bool
+	/// Tokens per prefill forward; nil = the model's default (512).
+	public var prefillStepSize: Int?
+	/// Quantize the attention cache to this many bits (long inputs); nil = full precision.
+	public var kvBits: Int?
+	/// Prompt Lookup Speculative Decoding draft window (0 = off / standard decode).
+	/// Active in Max speed for faster greedy editing on existing models with zero extra weights.
+	public var promptLookupDraftTokens: Int
+	/// Keep MLX buffer cache tightly capped (64 MB) and flush after every run (Balanced),
+	/// or retain warm Metal buffers while loaded for lower latency (Max speed).
+	public var lowMemoryMode: Bool
+
+	public init(
+		reusePromptPrefix: Bool = true,
+		prefillStepSize: Int? = nil,
+		kvBits: Int? = nil,
+		promptLookupDraftTokens: Int = 0,
+		lowMemoryMode: Bool = true
+	) {
+		self.reusePromptPrefix = reusePromptPrefix
+		self.prefillStepSize = prefillStepSize
+		self.kvBits = kvBits
+		self.promptLookupDraftTokens = promptLookupDraftTokens
+		self.lowMemoryMode = lowMemoryMode
+	}
+}
+
+/// Timings of the last generation (benchmarks and the Activity card).
+public struct LocalLLMGenerationStats: Equatable, Sendable {
+	public var promptTokens: Int
+	/// Prompt tokens taken from the kept system-prompt cache.
+	public var reusedPromptTokens: Int
+	public var generatedTokens: Int
+	/// Seconds until the first generated token.
+	public var timeToFirstToken: Double
+	public var totalSeconds: Double
+	/// Prompt Lookup Speculative Decoding counters when active.
+	public var speculative: LocalLLMSpeculativeStats?
+
+	public init(
+		promptTokens: Int,
+		reusedPromptTokens: Int,
+		generatedTokens: Int,
+		timeToFirstToken: Double,
+		totalSeconds: Double,
+		speculative: LocalLLMSpeculativeStats? = nil
+	) {
+		self.promptTokens = promptTokens
+		self.reusedPromptTokens = reusedPromptTokens
+		self.generatedTokens = generatedTokens
+		self.timeToFirstToken = timeToFirstToken
+		self.totalSeconds = totalSeconds
+		self.speculative = speculative
+	}
+}
+
 /// Runs one small instruction-tuned MLX language model on this Mac.
 ///
 /// Holds at most one model. Generation is greedy (temperature 0) and never
 /// uses the network: weights and tokenizer come from an installed folder.
 public actor LocalLLMEngine {
+	/// The processed leading part of the last prompt (system turn and the
+	/// start of the user turn). Reused only when a new prompt starts with
+	/// exactly these tokens; each run works on a copy, so the kept state is
+	/// never modified (also correct for convolution and state-space layers).
+	// Only touched inside the actor and its serialized `perform` closures.
+	private struct PromptPrefix: @unchecked Sendable {
+		var tokens: [Int]
+		var cache: [KVCache]
+		var bytes: Int
+	}
+
 	private var container: ModelContainer?
+	private var prefix: PromptPrefix?
 	public private(set) var loadedDirectory: URL?
+	public private(set) var lastStats: LocalLLMGenerationStats?
 
 	public init() {}
 
 	public var isLoaded: Bool { container != nil }
+
+	/// The loaded model (benchmark helpers in this module).
+	var currentContainer: ModelContainer? { container }
+
+	/// Number of prompt tokens currently kept for reuse (tests).
+	public var keptPrefixTokenCount: Int { prefix?.tokens.count ?? 0 }
+
+	/// Memory held by the kept prefix (tests, Activity).
+	public var keptPrefixBytes: Int { prefix?.bytes ?? 0 }
+
+	/// MLX buffer cache limit while an LLM is loaded. 64 MB keeps memory tight
+	/// and also gave slightly faster latencies than 512 MB in WP4/WP8 benchmarks.
+	public static let cacheLimitBytes = 64 * 1_024 * 1_024
 
 	/// Loads the model in `directory` unless it is already loaded.
 	public func load(directory: URL) async throws {
@@ -35,13 +121,25 @@ public actor LocalLLMEngine {
 		guard FileManager.default.fileExists(atPath: config.path) else {
 			throw LocalLLMError.missingWeights(directory)
 		}
+		MLX.Memory.cacheLimit = Self.cacheLimitBytes
 		container = try await loadModelContainer(from: directory, using: LocalTokenizerLoader())
 		loadedDirectory = directory
+		MLX.Memory.clearCache()
+		malloc_zone_pressure_relief(nil, 0)
 	}
 
 	public func unload() {
 		container = nil
+		prefix = nil
 		loadedDirectory = nil
+		MLX.Memory.clearCache()
+		malloc_zone_pressure_relief(nil, 0)
+	}
+
+	/// Drops the kept system-prompt cache (setting turned off).
+	public func discardPromptCache() {
+		guard prefix != nil else { return }
+		prefix = nil
 		MLX.Memory.clearCache()
 	}
 
@@ -53,19 +151,67 @@ public actor LocalLLMEngine {
 		user: String,
 		maxTokens: Int,
 		stopSequences: [String] = [],
+		options: LocalLLMGenerationOptions = .init(),
 		onText: (@Sendable (String) -> Void)? = nil
 	) async throws -> String {
 		guard let container else { throw LocalLLMError.notLoaded }
-		let output = try await container.perform { context in
+		if !options.reusePromptPrefix { prefix = nil }
+		MLX.Memory.cacheLimit = Self.cacheLimitBytes
+		let kept = prefix
+		let started = Date()
+		let (output, stats, newPrefix) = try await container.perform { context in
 			let ids = try Self.promptTokens(system: system, user: user, tokenizer: context.tokenizer)
-			let input = LMInput(tokens: MLXArray(ids))
-			let parameters = GenerateParameters(maxTokens: maxTokens, temperature: 0)
+			let parameters = GenerateParameters(
+				maxTokens: maxTokens,
+				kvBits: options.kvBits,
+				temperature: 0,
+				prefill: PrefillParameters(stepSize: options.prefillStepSize)
+			)
+			var cache: [KVCache]?
+			var input = ids
+			var reused = 0
+			var nextPrefix: PromptPrefix?
+			if options.reusePromptPrefix {
+				if let kept, ids.count > kept.tokens.count, ids.starts(with: kept.tokens) {
+					nextPrefix = kept
+				} else if let built = try Self.buildPrefix(for: ids, system: system, user: user, context: context, stepSize: options.prefillStepSize) {
+					nextPrefix = built
+				}
+				if let nextPrefix {
+					cache = nextPrefix.cache.map { $0.copy() }
+					input = Array(ids[nextPrefix.tokens.count...])
+					reused = nextPrefix.tokens.count
+				}
+			}
+			if options.promptLookupDraftTokens >= 2, options.kvBits == nil {
+				let workingCache = try cache ?? context.model.newCache(parameters: nil)
+				let (result, stats) = try Self.generateWithPromptLookup(
+					input: input,
+					totalPromptTokens: ids.count,
+					reusedPromptTokens: reused,
+					user: user,
+					maxTokens: maxTokens,
+					stopSequences: stopSequences,
+					options: options,
+					cache: workingCache,
+					context: context,
+					started: started,
+					onText: onText
+				)
+				return (result, stats, nextPrefix)
+			}
 			var result = ""
+			var generated = 0
+			var firstToken: Double?
 			let longestStop = stopSequences.map(\.count).max() ?? 0
-			let stream = try MLXLMCommon.generate(input: input, cache: nil, parameters: parameters, context: context)
+			let stream = try MLXLMCommon.generate(
+				input: LMInput(tokens: MLXArray(input)), cache: cache, parameters: parameters, context: context
+			)
 			for await item in stream {
 				if Task.isCancelled { break }
 				guard case let .chunk(chunk) = item else { continue }
+				if firstToken == nil { firstToken = Date().timeIntervalSince(started) }
+				generated += 1
 				result += chunk
 				// Only the new end can complete a stop sequence (was a scan of the whole text per token).
 				if longestStop > 0, let range = Self.stopRange(in: result, stopSequences: stopSequences, window: longestStop + chunk.count) {
@@ -74,11 +220,54 @@ public actor LocalLLMEngine {
 				}
 				onText?(result)
 			}
-			return result
+			let total = Date().timeIntervalSince(started)
+			let stats = LocalLLMGenerationStats(
+				promptTokens: ids.count, reusedPromptTokens: reused, generatedTokens: generated,
+				timeToFirstToken: firstToken ?? total, totalSeconds: total
+			)
+			return (result, stats, nextPrefix)
 		}
-		// Do not keep the generation buffers around between tasks.
+		// Keep the prefix only while the setting is on and the same model is loaded.
+		if options.reusePromptPrefix, self.container != nil { prefix = newPrefix }
+		lastStats = stats
+		// Release generation buffers right after each task (lower RAM and better cache locality).
 		MLX.Memory.clearCache()
+		if options.lowMemoryMode {
+			malloc_zone_pressure_relief(nil, 0)
+		}
 		return output
+	}
+
+	/// Upper bound for the kept prefix; larger prompts are not cached.
+	public static let maxPrefixBytes = 96 * 1_048_576
+
+	/// Processes only the fixed prompt: the system turn and the template's
+	/// user header. The cut is taken from two probe prompts with different
+	/// placeholder user texts, so no character of a dictation can end up in
+	/// the kept cache, and never beyond where the real prompt diverges.
+	private static func buildPrefix(
+		for ids: [Int], system: String, user: String, context: ModelContext, stepSize: Int?
+	) throws -> PromptPrefix? {
+		let probeA = try promptTokens(system: system, user: "#", tokenizer: context.tokenizer)
+		let probeB = try promptTokens(system: system, user: "§", tokenizer: context.tokenizer)
+		let fixed = zip(probeA, probeB).prefix { $0 == $1 }.count
+		var length = min(fixed, zip(ids, probeA).prefix { $0 == $1 }.count)
+		// Keep at least one token for the generation step.
+		length = min(length, ids.count - 1)
+		guard length >= 16 else { return nil }
+		let tokens = Array(ids[..<length])
+		let cache = try context.model.newCache(parameters: nil)
+		let step = max(stepSize ?? 512, 1)
+		var start = 0
+		while start < tokens.count {
+			let end = min(start + step, tokens.count)
+			_ = context.model(MLXArray(Array(tokens[start..<end]))[.newAxis], cache: cache)
+			eval(cache)
+			start = end
+		}
+		let bytes = cache.reduce(0) { $0 + $1.state.reduce(0) { $0 + $1.nbytes } }
+		guard bytes <= maxPrefixBytes else { return nil }
+		return PromptPrefix(tokens: tokens, cache: cache, bytes: bytes)
 	}
 
 	/// The earliest stop sequence that ends within the last `window` characters.

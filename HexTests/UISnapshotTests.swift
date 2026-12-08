@@ -69,11 +69,236 @@ final class UISnapshotTests: XCTestCase {
 
   func testRenderPages() throws {
     let pages: [(AppFeature.ActiveTab, String)] = [
-      (.dictation, "01-diktat"), (.models, "02-modelle"), (.vocabulary, "03-wortschatz"),
-      (.commands, "04-befehle"), (.dictationBox, "05-diktierbox-einstellungen"), (.settings, "06-einstellungen"),
+      (.dictation, "01-overview"),
+      (.profiles, "02-profiles"),
+      (.models, "03-models"),
+      (.recording, "04-recording"),
+      (.dictationBox, "05-dictation-box"),
+      (.streaming, "06-streaming"),
+      (.commands, "07-commands"),
+      (.vocabulary, "08-vocabulary"),
+      (.remappings, "09-word-rules"),
+      (.postProcessing, "10-ai-post-processing"),
+      (.files, "11-files"),
+      (.history, "12-history"),
+      (.settings, "13-general"),
+      (.appearance, "14-appearance"),
+      (.about, "15-about"),
     ]
     for (tab, name) in pages {
-      try render(AppView(store: makeStore(appState(tab: tab))), name: name, size: NSSize(width: 1_040, height: 760))
+      var state = appState(tab: tab)
+      var settings = state.hexSettings
+      settings.appearance.glass = .solid
+      settings.appearance.accent = .ocean
+      if tab == .postProcessing {
+        settings.postProcessing.enabled = true
+        settings.postProcessing.autoEnabled = true
+        settings.postProcessing.autoModel = "qwen35-4b-4bit"
+        settings.postProcessing.boxModel = "qwen35-4b-4bit"
+      }
+      if tab == .history {
+        settings.saveTranscriptionHistory = true
+      }
+      state = AppFeature.State(hexSettings: Shared(value: settings), modelBootstrapState: Shared(value: ModelBootstrapState(isModelReady: true)))
+      state.activeTab = tab
+      state.modelStatus = .init(loadedModel: "cohere-transcribe-2-8bit-mlx", footprintMB: 1_795)
+      state.microphonePermission = .granted
+      state.accessibilityPermission = .granted
+      state.inputMonitoringPermission = .granted
+      state.settings = SettingsFeature.State(hexSettings: Shared(value: settings))
+      state.settings.modelDownload.availableModels = IdentifiedArray(uniqueElements: LocalASRModelCatalog.bundled.map {
+        ModelInfo(name: $0.internalName, isDownloaded: ["cohere-transcribe-2-8bit-mlx", "openai_whisper-large-v3-v20240930_turbo", "parakeet-ultra-coreml", "nemotron-3.5-streaming-multilingual-coreml"].contains($0.internalName))
+      })
+      state.lexicon = LexiconFeature.State(hexSettings: Shared(value: settings))
+      state.lexicon.userEntries = [
+        LexiconEntry(term: "NativeTongue", lang: "en", category: "user", aliases: ["Native Tongue"], autoReplace: true, profile: .technical),
+        LexiconEntry(term: "WhisperKit", lang: "en", category: "user", autoReplace: true, profile: .technical),
+      ]
+      state.lexicon.packs = [
+        LexiconPackInfo(id: "technical", version: "1", license: "MIT / CC0", entryCount: 13_740, fileBytes: 1_244_173),
+      ]
+      try render(AppView(store: makeStore(state)), name: name, size: NSSize(width: 1_040, height: 820))
+    }
+  }
+
+  /// Files editor with a finished, speaker-separated transcript (3.5 layout check
+  /// against Overview/History at the default and a wide window).
+  func testRenderFilesEditor() throws {
+    var state = appState(tab: .files, mode: .normal)
+    var settings = state.hexSettings
+    settings.appearance.glass = .solid
+    settings.appearance.accent = .ocean
+    settings.postProcessing.enabled = true
+    state.$hexSettings.withLock { $0 = settings }
+    var files = FileTranscriptionFeature.State(hexSettings: Shared(value: settings))
+    files.isDiarizationInstalled = true
+    files.diarizeByDefault = true
+    files.installedModels = ["parakeet-ultra-coreml", "qwen3-asr-1.7b-8bit-mlx"]
+    let lines = [
+      "Good morning everyone, let's start with the release plan for this week.",
+      "Sounds good. The build is green and the installer is signed.",
+      "Great. Then we only need the changelog and the screenshots.",
+      "I can take the screenshots this afternoon.",
+      "Perfect, and I'll write the changelog after lunch.",
+      "One more thing: the files tab now remembers transcripts after a restart.",
+    ]
+    var done = FileTranscriptionFeature.Job(
+      id: UUID(), url: URL(fileURLWithPath: "/private/tmp/weekly-sync.m4a"), name: "weekly-sync.m4a", duration: 1_874,
+      status: .done, diarize: true, mode: .normal, modelID: "parakeet-ultra-coreml", language: "en"
+    )
+    done.segments = lines.enumerated().map { index, text in
+      TranscriptSegment(id: index, start: Double(index) * 6.5, end: Double(index) * 6.5 + 6, text: text, speaker: index % 2)
+    }
+    done.speakerNames = [0: "Anna"]
+    done.ai = .init(styleName: "Meeting notes", styleSymbol: "list.bullet.rectangle", text: "- Build is green, installer signed\n- Screenshots: this afternoon\n- Changelog: after lunch", isRunning: false)
+    var running = FileTranscriptionFeature.Job(
+      id: UUID(), url: URL(fileURLWithPath: "/private/tmp/interview.mp4"), name: "interview.mp4", duration: 3_120,
+      status: .transcribing(0.42), diarize: false, mode: .literal, modelID: "openai_whisper-large-v3-v20240930_turbo"
+    )
+    running.language = "de"
+    let queued = FileTranscriptionFeature.Job(
+      id: UUID(), url: URL(fileURLWithPath: "/private/tmp/lecture.wav"), name: "lecture.wav", duration: 5_400,
+      diarize: false, mode: .normal, modelID: "parakeet-ultra-coreml"
+    )
+    files.jobs = [done, running, queued]
+    files.selectedJobID = done.id
+    files.hasRestored = true
+    state.files = files
+    try render(AppView(store: makeStore(state)), name: "11b-files-editor", size: NSSize(width: 1_040, height: 820))
+    try render(AppView(store: makeStore(state)), name: "11c-files-editor-wide", size: NSSize(width: 1_440, height: 900))
+  }
+
+  func testRenderWP7Surfaces() throws {
+    let appearance = AppearanceSettings(accent: .ocean, glass: .solid)
+    let hudStack = VStack(spacing: 14) {
+      ModeHUDView(payload: .mode(.literal, modelName: "Whisper Large v3 Turbo"))
+      ModeHUDView(payload: .mode(.normal, modelName: "Cohere Transcribe 2"))
+      ModeHUDView(payload: .mode(.streaming, modelName: "Nemotron 3.5"))
+      ModeHUDView(payload: .copied)
+    }
+    .padding(28)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(FlowBackdrop(variant: 0))
+    .flowThemed(appearance)
+    try render(hudStack, name: "16-mode-hud", size: NSSize(width: 440, height: 260))
+
+    let quickLearn = QuickLearnPopover(
+      transcriptText: "Das Backend nutzt Gwen und WhisprKit auf Apple Silicon mit MLX.",
+      defaultLanguage: "de",
+      onSave: { _ in },
+      onDismiss: {}
+    )
+    .flowPanel()
+    .padding(20)
+    .background(FlowBackdrop(variant: 0))
+    .flowThemed(appearance)
+    try render(quickLearn, name: "17-quick-learn", size: NSSize(width: 360, height: 340))
+
+    var menuState = appState(tab: .dictation)
+    var settings = menuState.hexSettings
+    settings.appearance = appearance
+    menuState.$hexSettings.withLock { $0 = settings }
+    let menuStore = makeStore(menuState)
+    @Shared(.lastTranscript) var last: LastTranscript? = nil
+    $last.withLock { $0 = LastTranscript(text: "Please refactor the ContentView so that the settings sheet uses the new glass buttons.", date: Date().addingTimeInterval(-120), appName: "Xcode") }
+    try render(MenuPanelView(store: menuStore) {}, name: "18-menupanel-wp7", size: NSSize(width: 320, height: 400))
+  }
+
+  /// Renders clean, populated 3.5 showcase frames (used for README screenshots and visual audit).
+  func testRenderReadmeShowcase() throws {
+    let appearance = AppearanceSettings(accent: .ocean, glass: .solid)
+    let installedSpeech = [
+      "cohere-transcribe-2-8bit-mlx",
+      "cohere-transcribe-2-nano-8bit-mlx",
+      "parakeet-ultra-coreml",
+      "whisper-large-v3-turbo-8bit-mlx",
+      "nemotron-3.5-streaming-multilingual-coreml",
+    ]
+    func configuredState(tab: AppFeature.ActiveTab) -> AppFeature.State {
+      var state = appState(tab: tab, mode: .normal)
+      var settings = state.hexSettings
+      settings.appearance = appearance
+      settings.dictationMode = .normal
+      settings.selectedModel = "cohere-transcribe-2-8bit-mlx"
+      settings.literalModel = "whisper-large-v3-turbo-8bit-mlx"
+      settings.streaming.model = "nemotron-3.5-streaming-multilingual-coreml"
+      settings.performance.mode = .autoPower
+      settings.profiles.switchByApp = true
+      settings.postProcessing.enabled = true
+      settings.postProcessing.autoModel = "qwen35-4b-4bit"
+      settings.postProcessing.boxModel = "qwen35-4b-4bit"
+      state.$hexSettings.withLock { $0 = settings }
+      state.settings.$hexSettings.withLock { $0 = settings }
+      state.settings.modelDownload.$hexSettings.withLock { $0 = settings }
+      state.modelStatus = .init(loadedModel: "cohere-transcribe-2-8bit-mlx", footprintMB: 2_620)
+      state.settings.modelDownload.availableModels = IdentifiedArray(uniqueElements: LocalASRModelCatalog.bundled.map {
+        ModelInfo(name: $0.internalName, isDownloaded: installedSpeech.contains($0.internalName))
+      })
+      return state
+    }
+
+    var overview = configuredState(tab: .dictation)
+    var stats = UsageStats()
+    let calendar = Calendar.current
+    for offset in 0..<7 {
+      let day = calendar.date(byAdding: .day, value: -offset, to: Date())!
+      for index in 0..<((offset * 3 + 3) % 7 + 1) {
+        stats.recordDictation(mode: index % 3 == 0 ? .literal : .normal, words: 28, audioSeconds: 11, date: day)
+      }
+    }
+    stats.recordPolish()
+    stats.record(run: LastRunMetric(timestamp: Date(), kind: .asr, modelName: "cohere-transcribe-2-8bit-mlx", audioSeconds: 14, elapsedSeconds: 0.34))
+    overview.activity = AppFeature.ActivityStatus(
+      stats: stats,
+      asr: ModelHostSnapshot(modelID: "cohere-transcribe-2-8bit-mlx", loadedAt: Date().addingTimeInterval(-240), idleUnloadDeadline: Date().addingTimeInterval(360)),
+      llm: ModelHostSnapshot(modelID: "qwen35-4b-4bit", loadedAt: Date().addingTimeInterval(-120), idleUnloadDeadline: nil)
+    )
+    let pageSize = NSSize(width: 1_040, height: 760)
+    try withDependencies {
+      $0.llm.isInstalled = { ["qwen35-4b-4bit", "qwen35-2b-8bit"].contains($0.id) }
+      $0.transcription.isModelDownloaded = { installedSpeech.contains($0) }
+    } operation: {
+      try render(AppView(store: makeStore(overview)), name: "readme-overview", size: pageSize)
+      try render(AppView(store: makeStore(configuredState(tab: .models))), name: "readme-models", size: pageSize)
+      try render(AppView(store: makeStore(configuredState(tab: .postProcessing))), name: "readme-ai", size: pageSize)
+      try render(AppView(store: makeStore(configuredState(tab: .profiles))), name: "readme-profiles", size: pageSize)
+      try render(AppView(store: makeStore(configuredState(tab: .appearance))), name: "readme-appearance", size: pageSize)
+
+      var filesState = configuredState(tab: .files)
+      var files = FileTranscriptionFeature.State(hexSettings: Shared(value: filesState.hexSettings))
+      files.isDiarizationInstalled = true
+      files.diarizeByDefault = true
+      files.installedModels = installedSpeech
+      let lines = [
+        "Good morning everyone, let's walk through the release plan for this week.",
+        "Sounds good. The build is green and every automated check passed.",
+        "Great. Then we only need the changelog and the updated screenshots.",
+        "I can capture the screenshots this afternoon and check light and dark mode.",
+        "Perfect, and I'll finish the release notes right after lunch.",
+      ]
+      var done = FileTranscriptionFeature.Job(
+        id: UUID(), url: URL(fileURLWithPath: "/private/tmp/weekly-sync.m4a"), name: "weekly-sync.m4a", duration: 1_874,
+        status: .done, diarize: true, mode: .normal, modelID: "cohere-transcribe-2-8bit-mlx", language: "en"
+      )
+      done.segments = lines.enumerated().map { index, text in
+        TranscriptSegment(id: index, start: Double(index) * 6.5, end: Double(index) * 6.5 + 6, text: text, speaker: index % 2)
+      }
+      done.speakerNames = [0: "Anna", 1: "Daniel"]
+      done.ai = .init(styleName: "Meeting minutes", styleSymbol: "list.bullet.rectangle", text: "- Build is green and checks passed\n- Screenshots: this afternoon\n- Release notes: after lunch", isRunning: false)
+      let running = FileTranscriptionFeature.Job(
+        id: UUID(), url: URL(fileURLWithPath: "/private/tmp/interview.mp4"), name: "interview.mp4", duration: 3_120,
+        status: .transcribing(0.42), diarize: false, mode: .literal, modelID: "whisper-large-v3-turbo-8bit-mlx", language: "de"
+      )
+      files.jobs = [done, running]
+      files.selectedJobID = done.id
+      files.hasRestored = true
+      filesState.files = files
+      try render(AppView(store: makeStore(filesState)), name: "readme-files", size: pageSize)
+
+      let menuStore = makeStore(overview)
+      @Shared(.lastTranscript) var last: LastTranscript? = nil
+      $last.withLock { $0 = LastTranscript(text: "Let's finalize the release notes and double-check both light and dark mode before publishing.", date: Date().addingTimeInterval(-120), appName: "Notes") }
+      try render(MenuPanelView(store: menuStore) {}, name: "readme-menubar", size: NSSize(width: 320, height: 344))
     }
   }
 
@@ -174,6 +399,64 @@ final class UISnapshotTests: XCTestCase {
     var recording = appState(tab: .recording, mode: .normal)
     recording.settings.hexSettings.hotkeyTapToggle = true
     try render(AppView(store: makeStore(recording)), name: "b-recording", size: NSSize(width: 1_000, height: 1_300))
+  }
+
+  /// 3.5: Overview with Performance, the Activity card (collapsed and expanded) and Acceleration.
+  func testRenderOverviewActivity() throws {
+    var state = appState(tab: .dictation, mode: .normal)
+    state.$hexSettings.withLock { $0.performance.mode = .autoPower }
+    var stats = UsageStats()
+    let calendar = Calendar.current
+    for offset in 0..<7 {
+      let day = calendar.date(byAdding: .day, value: -offset, to: Date())!
+      for index in 0..<((offset * 3 + 2) % 7) {
+        stats.recordDictation(mode: index % 3 == 0 ? .literal : .normal, words: 24, audioSeconds: 9, date: day)
+      }
+    }
+    stats.recordPolish()
+    stats.record(run: LastRunMetric(timestamp: Date(), kind: .asr, modelName: "cohere-transcribe-2-8bit-mlx", audioSeconds: 12, elapsedSeconds: 0.3))
+    state.activity = AppFeature.ActivityStatus(
+      stats: stats,
+      asr: ModelHostSnapshot(modelID: "cohere-transcribe-2-8bit-mlx", loadedAt: Date().addingTimeInterval(-420), idleUnloadDeadline: Date().addingTimeInterval(180)),
+      llm: ModelHostSnapshot(modelID: "qwen35-4b-4bit", loadedAt: Date().addingTimeInterval(-60), idleUnloadDeadline: nil)
+    )
+    try render(AppView(store: makeStore(state)), name: "35-overview", size: NSSize(width: 1_040, height: 1_500))
+    let expanded = makeStore(state)
+    try render(
+      DictationHomeView(store: expanded, activityInitiallyExpanded: true).environment(\.flowTheme, .standard),
+      name: "35-overview-live", size: NSSize(width: 760, height: 1_700)
+    )
+  }
+
+  /// 3.5 WP3: model pages with Recommended / Installed and the expanded browsers.
+  func testRenderModelBrowsers() throws {
+    for (tab, name) in [(AppFeature.ActiveTab.models, "35-models"), (.postProcessing, "35-ai-models")] {
+      var state = appState(tab: tab, mode: .normal)
+      state.$hexSettings.withLock { $0.postProcessing.enabled = true }
+      state.settings.$hexSettings.withLock { $0.postProcessing.enabled = true }
+      state.settings.modelDownload.availableModels = IdentifiedArray(uniqueElements: LocalASRModelCatalog.bundled.map {
+        ModelInfo(name: $0.internalName, isDownloaded: ["cohere-transcribe-2-8bit-mlx", "parakeet-ultra-coreml", "openai_whisper-large-v3-v20240930_turbo"].contains($0.internalName))
+      })
+      try render(AppView(store: makeStore(state)), name: name, size: NSSize(width: 1_040, height: 2_400))
+    }
+    let sampleRow: (String, String) -> AnyView = { title, detail in
+      AnyView(HStack { Text(title).flowFont(.body, weight: .medium); Spacer(); Text(detail).flowFont(.caption).foregroundStyle(.secondary) }
+        .padding(12).flowCard())
+    }
+    let speech = SpeechModelBrowser(
+      models: LocalASRModelCatalog.bundled,
+      installed: ["cohere-transcribe-2-8bit-mlx", "parakeet-ultra-coreml"],
+      row: { sampleRow($0.displayName, $0.storageSize) },
+      initiallyExpanded: true
+    )
+    try render(ScrollView { speech.padding(24) }.environment(\.flowTheme, .standard), name: "35-speech-browser", size: NSSize(width: 820, height: 1_500))
+    let llm = LLMModelBrowser(
+      models: LLMModelCatalog.bundled,
+      installed: ["qwen35-4b-4bit"],
+      row: { sampleRow($0.displayName, $0.downloadSize) },
+      initiallyExpanded: true
+    )
+    try render(ScrollView { llm.padding(24) }.environment(\.flowTheme, .standard), name: "35-llm-browser", size: NSSize(width: 820, height: 1_500))
   }
 
   /// 3.2.2: the three box styles at default and minimum size, plus the settings pages.

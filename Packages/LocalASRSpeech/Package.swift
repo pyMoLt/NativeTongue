@@ -9,23 +9,23 @@ let package = Package(
   products: [
     // LocalLLM rides on an already linked product so the Xcode project needs no
     // new package product reference.
-    .library(name: "Qwen3ASR", targets: ["Qwen3ASR", "LocalLLM", "VoxtralRealtime", "CoreAISpeechVendored", "CoreAIQwenASRVendored"]),
+    .library(name: "Qwen3ASR", targets: ["Qwen3ASR", "LocalLLM", "VoxtralRealtime", "CoreAISpeechVendored", "CoreAIQwenASRVendored", "WhisperMLX"]),
     .library(name: "AudioCommon", targets: ["AudioCommon"]),
-    .library(name: "CohereTranscribeASR", targets: ["CohereTranscribeASR"]),
+    .library(name: "CohereTranscribe2ASR", targets: ["CohereTranscribe2ASR", "CohereTranscribe2CoreAI"]),
   ],
   dependencies: [
     .package(
       url: "https://github.com/ml-explore/mlx-swift",
-      exact: "0.31.4"
+      exact: "0.33.0"
     ),
     .package(
       url: "https://github.com/huggingface/swift-transformers",
-      exact: "1.1.6"
+      exact: "1.4.0"
     ),
-    // 3.31.4 is the release built against mlx-swift 0.31.4 (V2.5 research R1).
+    // 3.33.0 is the release built against mlx-swift 0.33.0.
     .package(
       url: "https://github.com/ml-explore/mlx-swift-lm",
-      exact: "3.31.4"
+      exact: "3.33.0"
     ),
   ],
   targets: [
@@ -59,6 +59,17 @@ let package = Package(
       ],
       exclude: ["LICENSE-coreai-models.txt"],
       swiftSettings: [
+        .unsafeFlags(["-Xfrontend", "-disable-autolink-framework", "-Xfrontend", "CoreAI"]),
+      ],
+      linkerSettings: [
+        .unsafeFlags(["-weak_framework", "CoreAI"]),
+      ]
+    ),
+    // Cohere Transcribe 2 Nano on the Neural Engine: same weak-linked CoreAI setup.
+    .target(
+      name: "CohereTranscribe2CoreAI",
+      swiftSettings: [
+        .enableExperimentalFeature("Lifetimes"),
         .unsafeFlags(["-Xfrontend", "-disable-autolink-framework", "-Xfrontend", "CoreAI"]),
       ],
       linkerSettings: [
@@ -111,7 +122,16 @@ let package = Package(
       ]
     ),
     .target(
-      name: "CohereTranscribeASR",
+      name: "WhisperMLX",
+      dependencies: [
+        .product(name: "MLX", package: "mlx-swift"),
+        .product(name: "MLXNN", package: "mlx-swift"),
+        .product(name: "MLXFast", package: "mlx-swift"),
+        .product(name: "MLXFFT", package: "mlx-swift"),
+      ]
+    ),
+    .target(
+      name: "CohereTranscribe2ASR",
       dependencies: [
         "AudioCommon",
         .product(name: "MLX", package: "mlx-swift"),

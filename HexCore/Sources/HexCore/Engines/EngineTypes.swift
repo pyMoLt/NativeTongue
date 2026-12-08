@@ -15,6 +15,7 @@ public enum BiasingKind: String, Codable, Sendable, Equatable {
 	case contextText        // Qwen3-ASR context string
 	case promptTokens       // Whisper prompt tokens (experimental; can drop text)
 	case ctcBoost           // FluidAudio CTC keyword boosting for Parakeet
+	case shallowFusion      // FluidAudio decode-time hotword shallow fusion for Nemotron streaming
 	case contextualStrings  // Apple SpeechAnalyzer AnalysisContext
 }
 
@@ -64,6 +65,8 @@ public struct RequestOptions: Sendable, Equatable {
 	public var isBackground: Bool
 	/// Literal fine-tuning is active (`LiteralTuning`): Whisper suppresses every punctuation token.
 	public var literalTuning = false
+	/// Speed settings for this request; `nil` uses the current app settings.
+	public var performance: PerformanceSettings?
 
 	public init(language: String?, punctuation: PunctuationPolicy, biasTerms: [String] = [], isBackground: Bool = false) {
 		self.language = language

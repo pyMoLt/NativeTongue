@@ -208,4 +208,81 @@ final class LLMSmokeTests: XCTestCase {
     let literal = negative.push("Das Wort Doppelpunkt soll hier als Wort stehen bleiben. ") + negative.flush()
     try literal.write(to: directory.appendingPathComponent("deterministic-literal-control.txt"), atomically: true, encoding: .utf8)
   }
+
+  /// WP4: the kept system-prompt prefix gives the same text as a cold run,
+  /// is reused across dictations and disappears with unload or when turned off.
+  func testPromptPrefixCacheMatchesColdRunAndIsReleased() async throws {
+    let engine = LocalLLMEngine()
+    try await engine.load(directory: modelDirectory())
+    let system = PolishPrompt.system(for: AIStyleCatalog.clean, settings: PostProcessingSettings())
+    let inputs = ["die dosis von ribaroxaban bleibt bei 20 mg", "kannst du mir sagen wie spät es ist", "es gibt keinen hinweis auf eine blutung"]
+    var cold: [String] = []
+    for text in inputs {
+      cold.append(try await engine.generate(system: system, user: PolishPrompt.user(text), maxTokens: 64,
+                                            stopSequences: PolishOutputSanitizer.generationStopSequences,
+                                            options: .init(reusePromptPrefix: false)))
+    }
+    let keptWhenOff = await engine.keptPrefixTokenCount
+    XCTAssertEqual(keptWhenOff, 0)
+    var cached: [String] = []
+    var reused: [Int] = []
+    for text in inputs {
+      cached.append(try await engine.generate(system: system, user: PolishPrompt.user(text), maxTokens: 64,
+                                              stopSequences: PolishOutputSanitizer.generationStopSequences))
+      reused.append(await engine.lastStats?.reusedPromptTokens ?? 0)
+    }
+    XCTAssertEqual(cached, cold)
+    XCTAssertTrue(reused.allSatisfy { $0 > 100 }, "reused \(reused)")
+    let kept = await engine.keptPrefixTokenCount
+    XCTAssertEqual(kept, reused.last)
+    // Only the fixed prompt is kept, and it stays small.
+    let bytes = await engine.keptPrefixBytes
+    XCTAssertGreaterThan(bytes, 0)
+    XCTAssertLessThanOrEqual(bytes, LocalLLMEngine.maxPrefixBytes)
+    try? "prefix tokens \(kept), bytes \(bytes)\n".write(toFile: "/private/tmp/LocalASR-LLM/prefix-cache-size.txt", atomically: true, encoding: .utf8)
+    // A different style rebuilds the prefix instead of reusing the wrong one.
+    let rewrite = PolishPrompt.system(for: AIStyleCatalog.task, settings: PostProcessingSettings())
+    _ = try await engine.generate(system: rewrite, user: PolishPrompt.user(inputs[0]), maxTokens: 32)
+    let keptAfterSwitch = await engine.keptPrefixTokenCount
+    XCTAssertNotEqual(keptAfterSwitch, kept)
+    await engine.unload()
+    let keptAfterUnload = await engine.keptPrefixTokenCount
+    let bytesAfterUnload = await engine.keptPrefixBytes
+    XCTAssertEqual(keptAfterUnload, 0)
+    XCTAssertEqual(bytesAfterUnload, 0)
+  }
+
+  /// Max-speed Prompt Lookup Decoding produces the exact same output as Balanced
+  /// 1-token decoding on realistic ASR transcripts while accepting drafted tokens.
+  func testPromptLookupMatchesStandardDecode() async throws {
+    let settings = PostProcessingSettings()
+    let descriptor = LLMModelCatalog.descriptor(id: "qwen35-4b-4bit", settings: settings)
+      ?? LLMModelCatalog.descriptor(id: "qwen35-2b-8bit", settings: settings)
+    guard let descriptor,
+          LLMModelInstaller.isInstalled(repository: descriptor.repository, baseDirectory: LLMHost.baseDirectory)
+    else { throw XCTSkip("No app Qwen3.5 LLM installed") }
+    let directory = LLMModelInstaller.localDirectory(repository: descriptor.repository, baseDirectory: LLMHost.baseDirectory)
+    let engine = LocalLLMEngine()
+    try await engine.load(directory: directory)
+    let system = PolishPrompt.system(for: AIStyleCatalog.clean, settings: settings)
+    let input = "Also wir haben heute die Quartalszahlen besprochen. Der Umsatz liegt bei 2,4 Millionen Euro und damit etwa acht Prozent über dem Vorjahr. Die Kosten sind aber auch gestiegen vor allem bei der Logistik."
+    let balanced = try await engine.generate(
+      system: system,
+      user: PolishPrompt.user(input),
+      maxTokens: PolishPrompt.maxTokens(for: input, factor: 1.0),
+      stopSequences: PolishOutputSanitizer.generationStopSequences,
+      options: LocalLLMGenerationOptions(reusePromptPrefix: true, promptLookupDraftTokens: 0, lowMemoryMode: true)
+    )
+    let maxSpeed = try await engine.generate(
+      system: system,
+      user: PolishPrompt.user(input),
+      maxTokens: PolishPrompt.maxTokens(for: input, factor: 1.0),
+      stopSequences: PolishOutputSanitizer.generationStopSequences,
+      options: LocalLLMGenerationOptions(reusePromptPrefix: true, promptLookupDraftTokens: 10, lowMemoryMode: false)
+    )
+    let stats = await engine.lastStats
+    XCTAssertEqual(maxSpeed, balanced)
+    XCTAssertGreaterThan(stats?.speculative?.acceptedTokens ?? 0, 10)
+    await engine.unload()
+  }
 }

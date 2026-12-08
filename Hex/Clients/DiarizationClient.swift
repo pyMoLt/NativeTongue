@@ -7,15 +7,36 @@ import HexCore
 
 private let diarizationLogger = HexLog.models
 
-/// Speaker separation for file transcription (FluidAudio pyannote segmentation
-/// + WeSpeaker embeddings, Core ML). Models are downloaded only by `install`;
-/// `diarize` works strictly offline from the installed files.
+/// Expected number of speakers in a file (Files options).
+enum ExpectedSpeakers: String, CaseIterable, Equatable, Sendable {
+  case automatic, two, three, fourOrMore
+
+  var title: String {
+    switch self {
+    case .automatic: "Auto"
+    case .two: "2"
+    case .three: "3"
+    case .fourOrMore: "4+"
+    }
+  }
+}
+
+struct DiarizationOptions: Equatable, Sendable {
+  var speakers: ExpectedSpeakers = .automatic
+  /// Max speed: larger segmentation batches (more memory, same result).
+  var maxSpeed = false
+}
+
+/// Speaker separation for file transcription: FluidAudio's offline pipeline
+/// (pyannote community-1 segmentation, WeSpeaker embeddings, VBx clustering,
+/// Core ML). Models are downloaded only by `install`; `diarize` works strictly
+/// offline from the installed files.
 @DependencyClient
 struct DiarizationClient {
   var isInstalled: @Sendable () async -> Bool = { false }
   var install: @Sendable (_ progress: @escaping @Sendable (Double) -> Void) async throws -> Void
   var remove: @Sendable () async throws -> Void
-  var diarize: @Sendable (_ samples: [Float]) async throws -> [SpeakerTurn]
+  var diarize: @Sendable (_ samples: [Float], _ options: DiarizationOptions) async throws -> [SpeakerTurn]
 }
 
 extension DiarizationClient: DependencyKey {
@@ -25,7 +46,7 @@ extension DiarizationClient: DependencyKey {
       isInstalled: { await live.isInstalled() },
       install: { try await live.install(progress: $0) },
       remove: { try await live.remove() },
-      diarize: { try await live.diarize($0) }
+      diarize: { try await live.diarize($0, options: $1) }
     )
   }
 
@@ -33,7 +54,7 @@ extension DiarizationClient: DependencyKey {
     isInstalled: { false },
     install: { _ in },
     remove: {},
-    diarize: { _ in [] }
+    diarize: { _, _ in [] }
   )
 }
 
@@ -45,68 +66,66 @@ extension DependencyValues {
 }
 
 actor DiarizationLive {
-  private var manager: DiarizerManager?
+  /// Benchmarks only: install into and load from this folder instead of the models folder.
+  nonisolated(unsafe) static var rootOverride: URL?
 
   static func directory() throws -> URL {
+    try (rootOverride ?? URL.hexModelsDirectory).appendingPathComponent("diarizer-offline", isDirectory: true)
+  }
+
+  /// Models of the previous pipeline (3.3–3.4), replaced by the offline pipeline.
+  static func legacyDirectory() throws -> URL {
     try URL.hexModelsDirectory.appendingPathComponent("diarizer", isDirectory: true)
   }
 
-  /// Locates the two compiled models anywhere below our directory.
-  private func modelURLs() -> (segmentation: URL, embedding: URL)? {
-    guard let root = try? Self.directory(),
-          let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)
-    else { return nil }
-    var segmentation: URL?, embedding: URL?
-    for case let url as URL in enumerator {
-      if url.lastPathComponent == ModelNames.Diarizer.segmentationFile { segmentation = url }
-      if url.lastPathComponent == ModelNames.Diarizer.embeddingFile { embedding = url }
-      if segmentation != nil, embedding != nil { break }
+  /// All files the offline pipeline loads, below `directory()/speaker-diarization`.
+  private func isComplete() -> Bool {
+    guard let repo = try? Self.directory().appendingPathComponent(Repo.diarizer.folderName, isDirectory: true) else { return false }
+    return ModelNames.OfflineDiarizer.requiredModels.allSatisfy {
+      FileManager.default.fileExists(atPath: repo.appendingPathComponent($0).path)
     }
-    guard let segmentation, let embedding else { return nil }
-    return (segmentation, embedding)
   }
 
-  func isInstalled() -> Bool { modelURLs() != nil }
+  func isInstalled() -> Bool { isComplete() }
 
-  /// Explicit, user-started download.
+  /// Explicit, user-started download (pinned revision from FluidAudio).
   func install(progress: @escaping @Sendable (Double) -> Void) async throws {
-    let directory = try Self.directory().appendingPathComponent("models", isDirectory: true)
+    let directory = try Self.directory()
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     // The app keeps FluidAudio offline; only this explicit install may use the network.
     let previousOfflineMode = ModelHub.offlineMode
     ModelHub.offlineMode = false
     defer { ModelHub.offlineMode = previousOfflineMode }
-    _ = try await DiarizerModels.download(to: directory) { value in
+    try await ModelHub.download(.diarizer, to: directory, variant: "offline") { value in
       progress(value.fractionCompleted)
     }
-    guard isInstalled() else {
+    guard isComplete() else {
       throw NSError(domain: "Diarization", code: 1, userInfo: [NSLocalizedDescriptionKey: "The speaker separation download is incomplete."])
+    }
+    // The previous pipeline's models are no longer used.
+    if Self.rootOverride == nil, let legacy = try? Self.legacyDirectory(), FileManager.default.fileExists(atPath: legacy.path) {
+      try? FileManager.default.removeItem(at: legacy)
     }
     diarizationLogger.notice("Speaker separation models installed")
   }
 
   func remove() throws {
-    manager?.cleanup()
-    manager = nil
-    let directory = try Self.directory()
-    if FileManager.default.fileExists(atPath: directory.path) { try FileManager.default.removeItem(at: directory) }
+    for directory in [try Self.directory(), try Self.legacyDirectory()] where FileManager.default.fileExists(atPath: directory.path) {
+      try FileManager.default.removeItem(at: directory)
+    }
   }
 
-  func diarize(_ samples: [Float]) throws -> [SpeakerTurn] {
-    if manager == nil {
-      guard let urls = modelURLs() else {
-        throw NSError(domain: "Diarization", code: 2, userInfo: [NSLocalizedDescriptionKey: "Speaker separation is not installed. Install it under Models."])
-      }
-      ModelHub.offlineMode = true
-      let models = try DiarizerModels.load(localSegmentationModel: urls.segmentation, localEmbeddingModel: urls.embedding)
-      let manager = DiarizerManager()
-      manager.initialize(models: models)
-      self.manager = manager
+  /// Loads the models for one file and frees them afterwards (at most one model
+  /// family resident; files are rare, so the load is not kept).
+  func diarize(_ samples: [Float], options: DiarizationOptions) async throws -> [SpeakerTurn] {
+    guard isComplete() else {
+      throw NSError(domain: "Diarization", code: 2, userInfo: [NSLocalizedDescriptionKey: "Speaker separation is not installed. Install it in the Files options."])
     }
-    guard let manager else { return [] }
-    // Free the Core ML models after each file (at most one model family resident).
-    defer { unload() }
-    let result = try manager.performCompleteDiarization(samples, sampleRate: 16_000)
+    ModelHub.offlineMode = true
+    let models = try await OfflineDiarizerModels.load(from: try Self.directory())
+    let manager = OfflineDiarizerManager(config: Self.config(options))
+    manager.initialize(models: models)
+    let result = try await manager.process(audio: samples)
     var indices: [String: Int] = [:]
     return result.segments.map { segment in
       if indices[segment.speakerId] == nil { indices[segment.speakerId] = indices.count }
@@ -114,9 +133,17 @@ actor DiarizationLive {
     }
   }
 
-  /// Frees the Core ML models (one model family resident at a time).
-  func unload() {
-    manager?.cleanup()
-    manager = nil
+  /// Batch 8 keeps the segmentation peak near 100 MB with the same output;
+  /// max speed uses 32 windows per call.
+  static func config(_ options: DiarizationOptions) -> OfflineDiarizerConfig {
+    var config = OfflineDiarizerConfig.default
+    config.segmentation.batchSize = options.maxSpeed ? 32 : 8
+    switch options.speakers {
+    case .automatic: break
+    case .two: config = config.withSpeakers(exactly: 2)
+    case .three: config = config.withSpeakers(exactly: 3)
+    case .fourOrMore: config = config.withSpeakers(min: 4)
+    }
+    return config
   }
 }

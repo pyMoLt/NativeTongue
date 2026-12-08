@@ -41,20 +41,26 @@ struct FlowTheme: Equatable {
     switch accent {
     case .system:
       (Color(nsColor: .controlAccentColor), Color(nsColor: .controlAccentColor).opacity(0.75))
-    case .violet:
-      (Color(red: 0.49, green: 0.36, blue: 0.96), Color(red: 0.20, green: 0.60, blue: 0.96))
     case .indigo:
-      (Color(red: 0.32, green: 0.36, blue: 0.93), Color(red: 0.64, green: 0.42, blue: 0.96))
+      (Color(red: 0.35, green: 0.43, blue: 0.78), Color(red: 0.47, green: 0.44, blue: 0.76))
     case .ocean:
-      (Color(red: 0.10, green: 0.52, blue: 0.95), Color(red: 0.14, green: 0.76, blue: 0.80))
+      (Color(red: 0.20, green: 0.48, blue: 0.75), Color(red: 0.24, green: 0.57, blue: 0.68))
+    case .slate:
+      (Color(red: 0.36, green: 0.46, blue: 0.58), Color(red: 0.45, green: 0.54, blue: 0.64))
     case .teal:
-      (Color(red: 0.10, green: 0.64, blue: 0.58), Color(red: 0.22, green: 0.55, blue: 0.95))
+      (Color(red: 0.19, green: 0.54, blue: 0.52), Color(red: 0.25, green: 0.49, blue: 0.64))
+    case .sage:
+      (Color(red: 0.34, green: 0.54, blue: 0.42), Color(red: 0.28, green: 0.51, blue: 0.48))
+    case .amber:
+      (Color(red: 0.75, green: 0.52, blue: 0.24), Color(red: 0.70, green: 0.44, blue: 0.28))
     case .coral:
-      (Color(red: 0.95, green: 0.45, blue: 0.33), Color(red: 0.93, green: 0.36, blue: 0.62))
+      (Color(red: 0.77, green: 0.42, blue: 0.33), Color(red: 0.72, green: 0.39, blue: 0.45))
     case .rose:
-      (Color(red: 0.90, green: 0.30, blue: 0.54), Color(red: 0.58, green: 0.40, blue: 0.96))
+      (Color(red: 0.70, green: 0.36, blue: 0.47), Color(red: 0.54, green: 0.39, blue: 0.66))
+    case .violet:
+      (Color(red: 0.49, green: 0.39, blue: 0.75), Color(red: 0.38, green: 0.47, blue: 0.76))
     case .graphite:
-      (Color(red: 0.40, green: 0.42, blue: 0.48), Color(red: 0.56, green: 0.60, blue: 0.68))
+      (Color(red: 0.44, green: 0.46, blue: 0.51), Color(red: 0.55, green: 0.58, blue: 0.64))
     }
   }
 }

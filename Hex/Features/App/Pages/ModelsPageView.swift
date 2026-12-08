@@ -2,7 +2,9 @@ import ComposableArchitecture
 import HexCore
 import SwiftUI
 
-/// „Modelle“: cards grouped by purpose with badges and measured values (plan 5.10).
+/// Models page: active model assignment per mode, curated model cards with
+/// public benchmarks, and an expandable Advanced section for memory, Whisper
+/// decoding, vocabulary biasing and experimental models.
 struct ModelsPageView: View {
   @Bindable var store: StoreOf<ModelDownloadFeature>
   /// Minutes after which an idle speech model is unloaded (0 = never).
@@ -10,13 +12,32 @@ struct ModelsPageView: View {
   /// Whisper: decode speech again that the first pass skipped (HexSettings.whisperGapFill).
   var whisperGapFill: Binding<Bool>
   private let benchmarks = try? ModelBenchmarkCatalog.load()
+  @State private var ctcInstallProgress: Double?
+  @State private var ctcInstallError: String?
+  @State private var ctcInstalledTick = 0
 
-  private var groups: [(LocalASRModelGroup, [LocalASRModelDescriptor])] {
-    let order: [LocalASRModelGroup] = [.recommended, .general, .medical, .experimental]
-    return order.compactMap { group in
-      let models = LocalASRModelCatalog.bundled.filter { $0.group == group }
-      return models.isEmpty ? nil : (group, models)
+  private var recommendedModels: [LocalASRModelDescriptor] {
+    LocalASRModelFilter.recommendedIDs.compactMap { id in LocalASRModelCatalog.bundled.first { $0.internalName == id } }
+  }
+
+  /// Installed models outside the recommendations, so they are always one glance away.
+  private var otherInstalledModels: [LocalASRModelDescriptor] {
+    let recommended = Set(LocalASRModelFilter.recommendedIDs)
+    return LocalASRModelCatalog.bundled.filter { !recommended.contains($0.internalName) && isInstalled($0) }
+  }
+
+  private var installedBiasingModels: [LocalASRModelDescriptor] {
+    LocalASRModelCatalog.bundled.filter { model in
+      isInstalled(model) && (model.capabilities.contextPrompt || !model.capabilities.biasing.isEmpty)
     }
+  }
+
+  private var installedBatchModels: [LocalASRModelDescriptor] {
+    LocalASRModelCatalog.bundled.filter { !$0.streamingOnly && isInstalled($0) }
+  }
+
+  private var installedStreamingModels: [LocalASRModelDescriptor] {
+    LocalASRModelCatalog.bundled.filter { $0.streaming != .none && isInstalled($0) }
   }
 
   var body: some View {
@@ -24,61 +45,72 @@ struct ModelsPageView: View {
       if let error = store.downloadError {
         FlowNote(error, systemImage: "exclamationmark.triangle.fill", tone: .warning)
       }
-      RecommendationsGroup()
-      FlowGroup("Memory", footer: "Saves memory. The model loads again the next time you press the dictation key.") {
-        Picker("Unload idle model", selection: idleUnloadMinutes) {
-          Text("Never").tag(0)
-          Text("After 2 minutes").tag(2)
-          Text("After 5 minutes").tag(5)
-          Text("After 10 minutes").tag(10)
-          Text("After 30 minutes").tag(30)
-        }
-        .flowRow("Unload an idle model")
-      }
-      FlowGroup("Advanced") {
-        Toggle(isOn: whisperGapFill) {
-          FlowLabel(
-            "Whisper: decode skipped passages again",
-            caption: "Whisper sometimes skips a passage after a pause, for example a word list at the end. NativeTongue decodes such passages a second time. Usually adds less than a second."
-          )
+
+      activeModelsGroup
+
+      FlowGroup("Recommended", grouped: false) {
+        ForEach(recommendedModels) { model in
+          modelCard(for: model)
         }
       }
-      ForEach(groups, id: \.0) { group, models in
-        FlowGroup(group.title) {
-          ForEach(models) { model in
-            ModelCard(
-              model: model,
-              isInstalled: isInstalled(model),
-              isNormalModel: store.hexSettings.selectedModel == model.internalName,
-              isLiteralModel: store.hexSettings.model(for: .literal) == model.internalName,
-              isStreamingModel: store.hexSettings.model(for: .streaming) == model.internalName,
-              isDownloading: store.downloadingModelName == model.internalName,
-              progress: store.downloadProgress,
-              measurement: benchmarks?.measurement(for: model.internalName, configuration: .punctuationSuppressed)
-                ?? benchmarks?.measurement(for: model.internalName, configuration: .natural),
-              benchmarks: benchmarks,
-              biasingEnabled: store.hexSettings.isBiasingEnabled(for: model.internalName),
-              onInstall: { store.send(.downloadModel(model.internalName)) },
-              onCancel: { store.send(.cancelDownload) },
-              onDelete: { store.send(.deleteModel(model.internalName)) },
-              onUseNormal: { store.send(.selectModel(model.internalName)) },
-              onUseLiteral: {
-                store.$hexSettings.withLock { settings in
-                  settings.literalModel = settings.selectedModel == model.internalName ? "" : model.internalName
-                }
-              },
-              onUseStreaming: {
-                store.$hexSettings.withLock { settings in
-                  settings.streaming.model = model.internalName == StreamingSettings.recommendedModel ? "" : model.internalName
-                }
-              },
-              onBiasing: { value in store.$hexSettings.withLock { $0.modelBiasing[model.internalName] = value } }
-            )
+
+      if !otherInstalledModels.isEmpty {
+        FlowGroup("Installed", grouped: false) {
+          ForEach(otherInstalledModels) { model in
+            modelCard(for: model)
           }
         }
       }
+
+      SpeechModelBrowser(
+        models: LocalASRModelCatalog.bundled,
+        installed: Set(LocalASRModelCatalog.bundled.filter(isInstalled).map(\.internalName))
+      ) { model in AnyView(modelCard(for: model)) }
+
+      FlowAdvancedSection("Advanced", subtitle: "Memory management, Whisper decoding and vocabulary biasing") {
+        FlowGroup("Memory & decoding", footer: "Idle unloading frees memory automatically; the model loads again on your next dictation.") {
+          FlowPicker(
+            selection: idleUnloadMinutes,
+            options: [
+              FlowOption(0, "Never"),
+              FlowOption(2, "After 2 minutes"),
+              FlowOption(5, "After 5 minutes"),
+              FlowOption(10, "After 10 minutes"),
+              FlowOption(30, "After 30 minutes"),
+            ]
+          )
+          .flowRow("Unload an idle model")
+
+          Toggle(isOn: whisperGapFill) {
+            FlowLabel(
+              "Whisper: decode skipped passages again",
+              caption: "Re-decodes speech passages that Whisper occasionally skips after pauses, such as lists at the end of a dictation."
+            )
+          }
+        }
+
+        if !installedBiasingModels.isEmpty {
+          FlowGroup("Vocabulary biasing (experimental)", footer: "Uses terms from Vocabulary to boost recognition on models that support prompting, hotword fusion or CTC rescoring.") {
+            ForEach(installedBiasingModels) { model in
+              Toggle(isOn: Binding(
+                get: { store.hexSettings.isBiasingEnabled(for: model.internalName) },
+                set: { value in store.$hexSettings.withLock { $0.modelBiasing[model.internalName] = value } }
+              )) {
+                FlowLabel(Self.shortName(model))
+              }
+            }
+            if installedBiasingModels.contains(where: { $0.capabilities.biasing.contains(.ctcBoost) }) {
+              ctcBoosterRow
+            }
+          }
+          if let ctcInstallError {
+            FlowNote(ctcInstallError, systemImage: "exclamationmark.triangle.fill", tone: .warning)
+          }
+        }
+      }
+
       if let benchmarks {
-        FlowNote("Measurements: one speaker, \(benchmarks.literalCommandReferenceCount) literal commands, \(benchmarks.terminologyReferenceCount) domain terms, measured \(benchmarks.measuredAt). Memory = peak process memory; Core ML / Neural Engine memory may not be fully included.")
+        FlowNote(benchmarks.note, systemImage: "info.circle")
       }
     }
     .task {
@@ -86,33 +118,184 @@ struct ModelsPageView: View {
     }
   }
 
-  private func isInstalled(_ model: LocalASRModelDescriptor) -> Bool {
-    store.availableModels.first { $0.name == model.internalName }?.isDownloaded ?? false
+  @ViewBuilder
+  private var ctcBoosterRow: some View {
+    let _ = ctcInstalledTick
+    if ParakeetClient.isCtcBoosterInstalled() {
+      FlowRow("Parakeet CTC booster", caption: "Optional acoustic rescoring model for Parakeet vocabulary boosting.") {
+        HStack(spacing: 8) {
+          Badge(text: "Installed", systemImage: "checkmark.circle.fill", style: .positive)
+          Button(role: .destructive) {
+            do {
+              try ParakeetClient.removeCtcBooster()
+              ctcInstallError = nil
+              ctcInstalledTick += 1
+            } catch {
+              ctcInstallError = error.localizedDescription
+            }
+          } label: {
+            Image(systemName: "trash")
+          }
+          .buttonStyle(.flowQuiet)
+          .help("Remove Parakeet CTC booster (~98 MB)")
+          .accessibilityLabel("Remove Parakeet CTC booster")
+        }
+      }
+    } else if let progress = ctcInstallProgress {
+      FlowRow("Installing Parakeet CTC booster…") {
+        ProgressView(value: progress).frame(width: FlowMetrics.controlWidth)
+      }
+    } else {
+      FlowRow("Parakeet CTC booster", caption: "Optional ~98 MB model required for Parakeet vocabulary boosting.") {
+        Button("Install") {
+          ctcInstallError = nil
+          ctcInstallProgress = 0
+          Task {
+            do {
+              try await ParakeetClient.installCtcBooster { value in
+                Task { @MainActor in ctcInstallProgress = value }
+              }
+            } catch {
+              ctcInstallError = "Could not install CTC booster: \(error.localizedDescription)"
+            }
+            ctcInstallProgress = nil
+            ctcInstalledTick += 1
+          }
+        }
+        .buttonStyle(.flowPrimary)
+      }
+    }
   }
-}
 
-/// Which model to pick for which mode, at a glance (audit A14: per mode,
-/// not one global "recommended").
-private struct RecommendationsGroup: View {
-  private var rows: [(String, String, [LocalASRModelDescriptor])] {
-    let all = LocalASRModelCatalog.bundled
-    return [
-      ("Normal", "waveform", all.filter { $0.recommendedFor.contains(.normal) }),
-      ("Literal", "paragraphsign", all.filter { $0.recommendedFor.contains(.literal) }),
-      ("Streaming", "dot.radiowaves.left.and.right", all.filter(\.recommendedForStreaming)),
-    ].filter { !$0.2.isEmpty }
-  }
+  // MARK: Active models per mode
 
-  var body: some View {
-    FlowGroup("Recommended per mode") {
-      ForEach(rows, id: \.0) { title, symbol, models in
-        FlowRow(title, systemImage: symbol) {
-          Text(models.map { $0.displayName.components(separatedBy: " · ").first ?? $0.displayName }.joined(separator: ", "))
-            .flowFont(.callout)
-            .foregroundStyle(.secondary)
+  private var activeModelsGroup: some View {
+    FlowGroup("Active models", footer: recommendationsSummary) {
+      FlowRow("Normal", caption: "Natural text for everyday dictation", systemImage: "waveform") {
+        if installedBatchModels.isEmpty {
+          Text("Install a model below").flowFont(.callout).foregroundStyle(.tertiary)
+        } else {
+          FlowPicker(
+            selection: Binding(
+              get: { store.hexSettings.selectedModel },
+              set: { store.send(.selectModel($0)) }
+            ),
+            options: modelOptions(for: installedBatchModels, current: store.hexSettings.selectedModel) { $0.recommendedFor.contains(.normal) },
+            fallbackTitle: displaySelectionName(store.hexSettings.selectedModel)
+          )
+        }
+      }
+
+      FlowRow("Literal", caption: "Spoken punctuation and exact formatting", systemImage: "paragraphsign") {
+        if installedBatchModels.isEmpty {
+          Text("Install a model below").flowFont(.callout).foregroundStyle(.tertiary)
+        } else {
+          let activeLiteral = store.hexSettings.model(for: .literal)
+          FlowPicker(
+            selection: Binding(
+              get: { activeLiteral },
+              set: { name in
+                store.$hexSettings.withLock { settings in
+                  settings.literalModel = settings.selectedModel == name ? "" : name
+                }
+              }
+            ),
+            options: modelOptions(for: installedBatchModels, current: activeLiteral) { $0.recommendedFor.contains(.literal) },
+            fallbackTitle: displaySelectionName(activeLiteral)
+          )
+        }
+      }
+
+      FlowRow("Streaming", caption: "Live transcription while you speak", systemImage: "dot.radiowaves.left.and.right") {
+        if installedStreamingModels.isEmpty {
+          Text("Install a streaming model below").flowFont(.callout).foregroundStyle(.tertiary)
+        } else {
+          let activeStreaming = store.hexSettings.model(for: .streaming)
+          FlowPicker(
+            selection: Binding(
+              get: { activeStreaming },
+              set: { name in
+                store.$hexSettings.withLock { settings in
+                  settings.streaming.model = name == StreamingSettings.recommendedModel ? "" : name
+                }
+              }
+            ),
+            options: modelOptions(for: installedStreamingModels, current: activeStreaming) { $0.recommendedForStreaming },
+            fallbackTitle: displaySelectionName(activeStreaming)
+          )
         }
       }
     }
+  }
+
+  private func modelOptions(
+    for installed: [LocalASRModelDescriptor],
+    current: String,
+    isRecommended: (LocalASRModelDescriptor) -> Bool
+  ) -> [FlowOption<String>] {
+    var options: [FlowOption<String>] = []
+    if !installed.contains(where: { $0.internalName == current }) {
+      options.append(FlowOption(current, displaySelectionName(current)))
+    }
+    options += installed.map { FlowOption($0.internalName, pickerLabel($0, recommended: isRecommended($0))) }
+    return options
+  }
+
+  private var recommendationsSummary: String {
+    let all = LocalASRModelCatalog.bundled
+    let normal = all.filter { $0.recommendedFor.contains(.normal) }.map(Self.shortName).joined(separator: ", ")
+    let literal = all.filter { $0.recommendedFor.contains(.literal) }.map(Self.shortName).joined(separator: ", ")
+    let streaming = all.filter(\.recommendedForStreaming).map(Self.shortName).joined(separator: ", ")
+    return "Recommended · Normal: \(normal) · Literal: \(literal) · Streaming: \(streaming)."
+  }
+
+  private func pickerLabel(_ model: LocalASRModelDescriptor, recommended: Bool) -> String {
+    let name = Self.shortName(model)
+    return recommended ? "\(name) ★" : name
+  }
+
+  private func displaySelectionName(_ internalName: String) -> String {
+    if internalName.isEmpty { return "None selected" }
+    if let descriptor = try? LocalASRModelCatalog.descriptor(named: internalName) {
+      return "\(Self.shortName(descriptor)) (not installed)"
+    }
+    return internalName
+  }
+
+  private func modelCard(for model: LocalASRModelDescriptor) -> some View {
+    ModelCard(
+      model: model,
+      isInstalled: isInstalled(model),
+      isNormalModel: store.hexSettings.selectedModel == model.internalName,
+      isLiteralModel: store.hexSettings.model(for: .literal) == model.internalName,
+      isStreamingModel: store.hexSettings.model(for: .streaming) == model.internalName,
+      isDownloading: store.downloadingModelName == model.internalName,
+      progress: store.downloadProgress,
+      benchmark: benchmarks?.benchmark(for: model.internalName),
+      benchmarks: benchmarks,
+      onInstall: { store.send(.downloadModel(model.internalName)) },
+      onCancel: { store.send(.cancelDownload) },
+      onDelete: { store.send(.deleteModel(model.internalName)) },
+      onUseNormal: { store.send(.selectModel(model.internalName)) },
+      onUseLiteral: {
+        store.$hexSettings.withLock { settings in
+          settings.literalModel = settings.selectedModel == model.internalName ? "" : model.internalName
+        }
+      },
+      onUseStreaming: {
+        store.$hexSettings.withLock { settings in
+          settings.streaming.model = model.internalName == StreamingSettings.recommendedModel ? "" : model.internalName
+        }
+      }
+    )
+  }
+
+  private func isInstalled(_ model: LocalASRModelDescriptor) -> Bool {
+    store.availableModels.first { $0.name == model.internalName }?.isDownloaded ?? false
+  }
+
+  static func shortName(_ model: LocalASRModelDescriptor) -> String {
+    model.displayName.components(separatedBy: " · ").first ?? model.displayName
   }
 }
 
@@ -124,26 +307,28 @@ private struct ModelCard: View {
   let isStreamingModel: Bool
   let isDownloading: Bool
   let progress: Double
-  let measurement: ModelBenchmarkMeasurement?
+  let benchmark: PublicModelBenchmark?
   let benchmarks: ModelBenchmarkCatalog?
-  let biasingEnabled: Bool
   let onInstall: () -> Void
   let onCancel: () -> Void
   let onDelete: () -> Void
   let onUseNormal: () -> Void
   let onUseLiteral: () -> Void
   let onUseStreaming: () -> Void
-  let onBiasing: (Bool) -> Void
   @State private var confirmDelete = false
   @State private var showDetails = false
   @Environment(\.flowTheme) private var theme
 
-  private var supportsBiasing: Bool {
-    model.capabilities.contextPrompt || !model.capabilities.biasing.isEmpty
+  private var activeRoles: [String] {
+    var roles: [String] = []
+    if isInstalled, !model.streamingOnly, isNormalModel { roles.append("Normal") }
+    if isInstalled, !model.streamingOnly, isLiteralModel { roles.append("Literal") }
+    if isInstalled, model.streaming != .none, isStreamingModel { roles.append("Streaming") }
+    return roles
   }
 
   var body: some View {
-    FlowBlock(padding: 18) {
+    FlowBlock(padding: 16) {
       header
       if let blurb = model.blurb {
         Text(blurb)
@@ -151,31 +336,12 @@ private struct ModelCard: View {
           .foregroundStyle(.secondary)
           .fixedSize(horizontal: false, vertical: true)
       }
+      if let benchmark {
+        benchmarkStrip(benchmark)
+      }
       ModelChips(model: model)
-      if let measurement, let benchmarks {
-        HStack(spacing: 18) {
-          metric("Commands", "\(measurement.literalCommandsRecognized)/\(benchmarks.literalCommandReferenceCount)")
-          metric("Terms", "\(measurement.terminologyCorrect)/\(benchmarks.terminologyReferenceCount)")
-          metric("WER", "\(Self.decimal(measurement.wordErrorRatePercent)) %")
-          metric("RAM", "\(Self.decimal(measurement.peakProcessRSSGB)) GB")
-          metric("\(benchmarks.terminologyAudioSeconds) s audio", "\(Self.decimal(measurement.transcriptionSeconds)) s")
-        }
-      }
-      if isInstalled {
-        usePills
-      }
-      if supportsBiasing, isInstalled {
-        HStack {
-          Text("Context biasing with your vocabulary (experimental)").flowFont(.callout)
-          Spacer()
-          Toggle("", isOn: Binding(get: { biasingEnabled }, set: onBiasing))
-            .toggleStyle(.switch)
-            .controlSize(.small)
-            .labelsHidden()
-        }
-      }
       DisclosureGroup(isExpanded: $showDetails) {
-        details.padding(.top, 4)
+        details.padding(.top, 6)
       } label: {
         Text("Details").flowFont(.caption, weight: .medium).foregroundStyle(.secondary)
       }
@@ -192,13 +358,17 @@ private struct ModelCard: View {
   private var header: some View {
     HStack(alignment: .center, spacing: 8) {
       Text(model.displayName)
-        .flowFont(.headline, design: .rounded)
+        .flowFont(.headline)
         .lineLimit(2)
       if isInstalled {
         Image(systemName: "checkmark.circle.fill")
+          .flowFont(.callout)
           .foregroundStyle(theme.accent)
           .help("Installed")
           .accessibilityLabel("Installed")
+      }
+      ForEach(activeRoles, id: \.self) { role in
+        Badge(text: role, style: .accent)
       }
       Spacer(minLength: 8)
       trailingAction
@@ -213,20 +383,22 @@ private struct ModelCard: View {
         Button("Cancel", action: onCancel).buttonStyle(.flowCompact)
       }
     } else if isInstalled {
-      // Removing is tucked into a menu, away from the "Use for" buttons.
-      Menu {
-        Button(role: .destructive) { confirmDelete = true } label: {
-          Label("Remove model…", systemImage: "trash")
+      HStack(spacing: 6) {
+        useForMenu
+        Menu {
+          Button(role: .destructive) { confirmDelete = true } label: {
+            Label("Remove model…", systemImage: "trash")
+          }
+        } label: {
+          Image(systemName: "ellipsis")
+            .frame(width: 18, height: 14)
         }
-      } label: {
-        Image(systemName: "ellipsis")
-          .frame(width: 18, height: 14)
+        .menuStyle(.button)
+        .buttonStyle(.flowCompact)
+        .fixedSize()
+        .help("More")
+        .accessibilityLabel("More actions for \(model.displayName)")
       }
-      .menuStyle(.button)
-      .buttonStyle(.flowCompact)
-      .fixedSize()
-      .help("More")
-      .accessibilityLabel("More actions for \(model.displayName)")
     } else if !model.isSupportedOnThisMac {
       Label("Needs macOS \(model.minimumOS ?? "")", systemImage: "lock")
         .flowFont(.caption, weight: .medium)
@@ -240,55 +412,71 @@ private struct ModelCard: View {
     }
   }
 
-  // MARK: Use for
-
-  private var usePills: some View {
-    HStack(spacing: 6) {
-      Text("Use for")
-        .flowFont(.caption, weight: .semibold)
-        .foregroundStyle(.secondary)
-        .frame(width: 52, alignment: .leading)
+  private var useForMenu: some View {
+    Menu {
       if !model.streamingOnly {
-        usePill("Normal", "waveform", selected: isNormalModel, action: onUseNormal)
-        usePill("Literal", "paragraphsign", selected: isLiteralModel, action: onUseLiteral)
-      }
-      if model.streaming != .none {
-        usePill("Streaming", "dot.radiowaves.left.and.right", selected: isStreamingModel, action: onUseStreaming)
-      }
-      // Always three equal slots, so the pills line up across all cards.
-      let shown = (model.streamingOnly ? 0 : 2) + (model.streaming == .none ? 0 : 1)
-      ForEach(0 ..< max(0, 3 - shown), id: \.self) { _ in
-        Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
-      }
-    }
-  }
-
-  private func usePill(_ title: String, _ symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {
-    Button { if !selected { action() } } label: {
-      HStack(spacing: 5) {
-        Image(systemName: selected ? "checkmark" : symbol).flowFont(.caption, weight: .semibold)
-        Text(title).flowFont(.callout, weight: selected ? .semibold : .regular)
-      }
-      .frame(maxWidth: .infinity)
-      .padding(.vertical, 6)
-      .foregroundStyle(selected ? Color.white : Color.primary)
-      .background {
-        if selected {
-          Capsule().fill(LinearGradient(colors: [theme.accent, theme.companion], startPoint: .leading, endPoint: .trailing))
+        Button {
+          if !isNormalModel { onUseNormal() }
+        } label: {
+          Label(isNormalModel ? "Normal (active)" : "Use for Normal", systemImage: isNormalModel ? "checkmark" : "waveform")
+        }
+        Button {
+          if !isLiteralModel { onUseLiteral() }
+        } label: {
+          Label(isLiteralModel ? "Literal (active)" : "Use for Literal", systemImage: isLiteralModel ? "checkmark" : "paragraphsign")
         }
       }
-      .contentShape(Capsule())
+      if model.streaming != .none {
+        Button {
+          if !isStreamingModel { onUseStreaming() }
+        } label: {
+          Label(isStreamingModel ? "Streaming (active)" : "Use for Streaming", systemImage: isStreamingModel ? "checkmark" : "dot.radiowaves.left.and.right")
+        }
+      }
+    } label: {
+      Label("Use for", systemImage: "slider.horizontal.2.square")
     }
-    .buttonStyle(.plain)
-    .flowSurface(Capsule(), interactive: !selected)
-    .accessibilityAddTraits(selected ? .isSelected : [])
-    .accessibilityLabel(selected ? "\(title) model (in use)" : "Use for \(title)")
+    .menuStyle(.button)
+    .buttonStyle(.flowCompact)
+    .fixedSize()
+    .help("Assign this model to Normal, Literal or Streaming mode")
+  }
+
+  // MARK: Public benchmarks
+
+  private func benchmarkStrip(_ benchmark: PublicModelBenchmark) -> some View {
+    HStack(spacing: 16) {
+      if let de = benchmark.fleursGermanWER {
+        metric("FLEURS German WER", "\(Self.wer(de)) %")
+      }
+      if let en = benchmark.openASRLeaderboardEN {
+        metric("Open ASR English WER", "\(Self.wer(en)) %")
+      }
+      Spacer(minLength: 0)
+      let sourceLabel = benchmarkSourceLabel(benchmark)
+      if !sourceLabel.isEmpty {
+        Text(sourceLabel)
+          .flowFont(.caption2)
+          .foregroundStyle(.tertiary)
+          .lineLimit(1)
+      }
+    }
+    .padding(.horizontal, 12)
+    .padding(.vertical, 8)
+    .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+  }
+
+  private func benchmarkSourceLabel(_ benchmark: PublicModelBenchmark) -> String {
+    let hasDE = benchmark.fleursGermanWER != nil
+    let hasEN = benchmark.openASRLeaderboardEN != nil
+    if hasDE, hasEN { return "Cohere Labs · Open ASR Leaderboard" }
+    return benchmarks?.source(id: benchmark.sourceID)?.name ?? ""
   }
 
   // MARK: Details
 
   private var details: some View {
-    Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
+    Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 5) {
       detailRow("Spoken punctuation", Self.literalText(model.literalRating))
       detailRow("Streaming", Self.streamingText(model.streaming))
       detailRow("Runtime", model.backend.displayName)
@@ -297,8 +485,14 @@ private struct ModelCard: View {
       detailRow("License", model.license)
       detailRow("Source", model.revision.map { "\(model.repository) @ \($0.prefix(8))" } ?? model.repository)
       detailRow("Languages", model.languages.joined(separator: ", "))
-      if measurement == nil {
-        detailRow("Measured", model.measured ?? "Not measured yet on this Mac")
+      if let benchmark {
+        let sourceText = [
+          benchmarks?.source(id: benchmark.sourceID)?.name,
+          benchmark.englishSourceID.flatMap { $0 == benchmark.sourceID ? nil : benchmarks?.source(id: $0)?.name },
+        ].compactMap { $0 }.joined(separator: " · ")
+        if !sourceText.isEmpty {
+          detailRow("Public benchmark", benchmark.note.map { "\(sourceText) (\($0))" } ?? sourceText)
+        }
       }
     }
     .flowFont(.caption)
@@ -308,8 +502,8 @@ private struct ModelCard: View {
     switch rating {
     case .reliable: "Very reliable in Literal mode"
     case .limited: "Works; the model sometimes sets marks on its own"
-    case .unverified: "Not tested yet"
-    case .unsuitable: "Better for Normal mode"
+    case .unverified: "Not verified for Literal commands"
+    case .unsuitable: "Better for Normal or Streaming mode"
     }
   }
 
@@ -328,8 +522,8 @@ private struct ModelCard: View {
     }
   }
 
-  static func decimal(_ value: Double) -> String {
-    value.formatted(.number.precision(.fractionLength(1)))
+  static func wer(_ value: Double) -> String {
+    value.formatted(.number.precision(.fractionLength(2)))
   }
 
   private func metric(_ title: String, _ value: String) -> some View {
@@ -348,11 +542,11 @@ private struct RuntimeChip: View {
     switch backend {
     case .whisperKitCoreML, .parakeetFluidAudioCoreML, .canaryFluidAudioCoreML, .omiMedicalParakeetCoreML, .nemotronStreamingCoreML:
       ("Neural Engine", "cpu")
-    case .qwen3MLX, .cohereMLX, .voxtralRealtimeMLX:
-      ("GPU", "square.stack.3d.up")
+    case .qwen3MLX, .cohereMLX, .whisperMLX, .voxtralRealtimeMLX:
+      ("GPU · MLX", "square.stack.3d.up")
     case .appleSpeechAnalyzer:
       ("macOS", "apple.logo")
-    case .parakeetCoreAI, .qwen3CoreAI:
+    case .parakeetCoreAI, .qwen3CoreAI, .cohereCoreAI:
       ("Core AI · macOS 27", "cpu.fill")
     }
   }

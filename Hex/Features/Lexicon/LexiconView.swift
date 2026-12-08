@@ -9,10 +9,12 @@ struct LexiconView: View {
   var body: some View {
     FlowPage("Vocabulary", subtitle: "Your terms and word packs correct spelling and misrecognitions", symbol: "character.book.closed") {
       userLexiconSection
-      snippetsSection
-      learnedSection
       packsSection
-      behaviourSection
+      snippetsSection
+      FlowAdvancedSection("Advanced", subtitle: "Learned corrections and automatic domain replacement") {
+        learnedSection
+        behaviourSection
+      }
     }
     .task { store.send(.task) }
     .fileImporter(
@@ -35,15 +37,15 @@ struct LexiconView: View {
   // MARK: User lexicon
 
   private var userLexiconSection: some View {
-    FlowGroup("Your terms · \(store.userEntries.count)", footer: "Variants are always replaced; similar-sounding words only when “Auto” is on. Select a row and press ⌫ to remove it.") {
+    FlowGroup("Your terms · \(store.userEntries.count)", footer: "Variants are always replaced; similar-sounding words only when “Auto” is on. Select a row and press ⌫ to remove it.", grouped: false) {
       HStack(spacing: 8) {
         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
         TextField("Search your terms", text: $store.searchText)
           .textFieldStyle(.plain)
       }
-      .padding(.horizontal, 16)
+      .padding(.horizontal, 14)
       .padding(.vertical, 9)
-      .flowPill()
+      .flowCard()
 
       Table(store.filteredEntries, selection: $store.selection) {
         TableColumn("Spelling") { entry in
@@ -81,20 +83,17 @@ struct LexiconView: View {
       .onDeleteCommand { store.send(.deleteSelected) }
 
       HStack(spacing: 8) {
-        TextField("New term, e.g. SwiftUI", text: $store.draftTerm)
+        TextField("Term (e.g. SwiftUI)", text: $store.draftTerm)
           .flowField()
           .onSubmit { store.send(.addDraft) }
-        TextField("Variants, comma-separated", text: $store.draftAliases)
+        TextField("Variants (comma-sep.)", text: $store.draftAliases)
           .flowField()
           .onSubmit { store.send(.addDraft) }
-        Picker("", selection: $store.draftProfile) {
-          Text("All profiles").tag(ASRProfile?.none)
-          ForEach(ASRProfile.allCases, id: \.self) { profile in
-            Text(Self.profileName(profile)).tag(Optional(profile))
-          }
-        }
-        .labelsHidden()
-        .fixedSize()
+        FlowPicker(
+          selection: $store.draftProfile,
+          options: [FlowOption(ASRProfile?.none, "All profiles")] + ASRProfile.allCases.map { FlowOption(Optional($0), Self.profileName($0)) },
+          width: 118
+        )
         Button {
           store.send(.addDraft)
         } label: {
@@ -105,10 +104,13 @@ struct LexiconView: View {
         Button(role: .destructive) {
           store.send(.deleteSelected)
         } label: {
-          Label("Remove", systemImage: "minus")
+          Image(systemName: "trash")
+            .frame(width: 16, height: 14)
         }
         .buttonStyle(.flow)
         .disabled(store.selection.isEmpty)
+        .help("Remove selected term")
+        .accessibilityLabel("Remove selected term")
       }
     }
   }
@@ -116,9 +118,15 @@ struct LexiconView: View {
   // MARK: Snippets (plan B6)
 
   private var snippetsSection: some View {
-    FlowGroup("Snippets", footer: "Say the trigger as a phrase of its own, with a short pause before and after. {date} and {time} are filled in when the snippet is inserted. Works in Normal, Literal, Streaming and the box.") {
-      ForEach(store.snippets) { snippet in
-        SnippetEditor(snippet: snippet) { store.send(.updateSnippet($0)) } onDelete: { store.send(.deleteSnippet(snippet.id)) }
+    VStack(alignment: .leading, spacing: 8) {
+      FlowGroup("Snippets", footer: "Say the trigger with a brief pause before and after. {date} and {time} expand automatically.", grouped: store.snippets.isEmpty) {
+        if store.snippets.isEmpty {
+          FlowEmptyState(symbol: "text.badge.plus", title: "No snippets yet", message: "Expand short spoken triggers into reusable text.")
+        } else {
+          ForEach(store.snippets) { snippet in
+            SnippetEditor(snippet: snippet) { store.send(.updateSnippet($0)) } onDelete: { store.send(.deleteSnippet(snippet.id)) }
+          }
+        }
       }
       HStack {
         Spacer()
@@ -136,69 +144,61 @@ struct LexiconView: View {
 
   @ViewBuilder
   private var learnedSection: some View {
-    if !store.learnedCorrections.isEmpty {
-      FlowGroup("Learned from your corrections", footer: "Corrections you made by hand in the dictation box, counted. From \(store.hexSettings.textProcessing.learnCorrectionThreshold) on, NativeTongue asks whether to always replace them.") {
-        ForEach(store.learnedCorrections) { item in
-          FlowRow("\(item.original) → \(item.replacement)",
-                  caption: item.declined ? "\(item.count)× · not offered again" : "\(item.count)×") {
-            Button(role: .destructive) {
-              store.send(.deleteLearnedCorrection(item.id))
-            } label: {
-              Image(systemName: "trash")
-            }
-            .buttonStyle(.flowQuiet)
-            .help("Forget this correction")
-            .accessibilityLabel("Forget \(item.original) → \(item.replacement)")
+    FlowGroup("Learned from your corrections", footer: "Corrections made by hand in the dictation box are counted; once the threshold is reached, NativeTongue offers to always replace them.") {
+      ForEach(store.learnedCorrections) { item in
+        FlowRow("\(item.original) → \(item.replacement)",
+                caption: item.declined ? "\(item.count)× · not offered again" : "\(item.count)×") {
+          Button(role: .destructive) {
+            store.send(.deleteLearnedCorrection(item.id))
+          } label: {
+            Image(systemName: "trash")
           }
-        }
-        FlowRow("Ask after", caption: "How many identical corrections before NativeTongue offers “Always replace?”") {
-          HStack(spacing: 8) {
-            Text("\(store.hexSettings.textProcessing.learnCorrectionThreshold)×")
-              .monospacedDigit()
-            Stepper(
-            "Ask after",
-            value: Binding(
-              get: { store.hexSettings.textProcessing.learnCorrectionThreshold },
-              set: { value in store.$hexSettings.withLock { $0.textProcessing.learnCorrectionThreshold = min(max(value, 1), 5) } }
-            ),
-            in: 1...5
-          )
-          .labelsHidden()
-          }
-          .fixedSize()
+          .buttonStyle(.flowQuiet)
+          .help("Forget this correction")
+          .accessibilityLabel("Forget \(item.original) → \(item.replacement)")
         }
       }
+      FlowStepperRow(
+        title: "Ask after",
+        caption: "How many identical corrections before offering “Always replace?”",
+        valueText: "\(store.hexSettings.textProcessing.learnCorrectionThreshold)×",
+        value: Binding(
+          get: { store.hexSettings.textProcessing.learnCorrectionThreshold },
+          set: { value in store.$hexSettings.withLock { $0.textProcessing.learnCorrectionThreshold = min(max(value, 1), 5) } }
+        ),
+        range: 1 ... 5
+      )
     }
   }
 
   // MARK: Packs
 
   private var packsSection: some View {
-    FlowGroup("Word packs", footer: "Domain word lists for suggestions and automatic correction. They stay on this Mac and are never sent to the speech model.") {
-      if store.packs.isEmpty {
-        FlowBlock {
+    VStack(alignment: .leading, spacing: 8) {
+      FlowGroup("Word packs", footer: "Domain word lists for suggestions and automatic correction. They stay on this Mac and are never sent to the speech model.") {
+        if store.packs.isEmpty {
           FlowEmptyState(symbol: "books.vertical", title: "No word packs yet", message: "Import word pack JSON files to add domain terms.")
-        }
-      } else {
-        ForEach(store.packs) { pack in
-          FlowRow(Self.packName(pack.id),
-                  caption: "\(pack.entryCount.formatted()) terms · \(ByteCountFormatter.string(fromByteCount: Int64(pack.fileBytes), countStyle: .file))\(pack.license.map { " · \($0)" } ?? "")") {
-            HStack(spacing: 10) {
-              Button(role: .destructive) {
-                store.send(.removePack(pack.id))
-              } label: {
-                Image(systemName: "trash")
+        } else {
+          ForEach(store.packs) { pack in
+            FlowRow(Self.packName(pack.id),
+                    caption: "\(pack.entryCount.formatted()) terms · \(ByteCountFormatter.string(fromByteCount: Int64(pack.fileBytes), countStyle: .file))\(pack.license.map { " · \($0)" } ?? "")") {
+              HStack(spacing: 10) {
+                Button(role: .destructive) {
+                  store.send(.removePack(pack.id))
+                } label: {
+                  Image(systemName: "trash")
+                }
+                .buttonStyle(.flowQuiet)
+                .help("Remove word pack")
+                .accessibilityLabel("Remove word pack \(Self.packName(pack.id))")
+                Toggle("", isOn: Binding(
+                  get: { store.hexSettings.activeLexiconPacks.contains(pack.id) },
+                  set: { store.send(.setPackActive(pack.id, $0)) }
+                ))
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .accessibilityLabel("Use \(Self.packName(pack.id))")
               }
-              .buttonStyle(.flowQuiet)
-              .help("Remove word pack")
-              .accessibilityLabel("Remove word pack \(Self.packName(pack.id))")
-              Toggle("", isOn: Binding(
-                get: { store.hexSettings.activeLexiconPacks.contains(pack.id) },
-                set: { store.send(.setPackActive(pack.id, $0)) }
-              ))
-              .toggleStyle(.switch)
-              .labelsHidden()
-              .accessibilityLabel("Use \(Self.packName(pack.id))")
             }
           }
         }
@@ -223,7 +223,7 @@ struct LexiconView: View {
         set: { value in store.$hexSettings.withLock { $0.autoReplaceTermsLiteral = value } }
       )) {
         FlowLabel("Automatically correct domain terms in Literal mode",
-                  caption: "Only replaces words that are not ordinary German or English words, only at very high similarity, and never between known confusable pairs. Every replacement is underlined in the dictation box.")
+                  caption: "Replaces clearly misheard domain terms; every change is underlined in the dictation box.")
       }
     }
   }

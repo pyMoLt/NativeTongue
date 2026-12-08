@@ -256,9 +256,10 @@ final class AIStyleCatalogTests: XCTestCase {
 	func testBuiltInsAreCompleteAndDistinct() {
 		let ids = AIStyleCatalog.builtIns.map(\.id)
 		XCTAssertEqual(Set(ids).count, ids.count)
-		XCTAssertEqual(ids, ["clean", "clean-sentences", "task", "key-facts", "email", "message", "note", "prompt"])
+		XCTAssertEqual(ids, ["clean", "clean-sentences", "task", "key-facts", "email", "message", "note", "prompt", "meeting-minutes", "formal-report", "translate"])
 		XCTAssertEqual(AIStyleCatalog.builtIn(id: "clean")?.instruction, PolishPrompt.defaultClean)
-		XCTAssertEqual(AIStyleCatalog.builtIn(id: "key-facts")?.strictness, .off, "a fact list is much shorter by design")
+		// 3.5: numbers and negations of a fact list are checked; the length is not (key-facts mode).
+		XCTAssertEqual(AIStyleCatalog.builtIn(id: "key-facts")?.strictness, .keyFacts)
 		XCTAssertTrue(AIStyleCatalog.builtIn(id: "clean")!.chunked)
 	}
 

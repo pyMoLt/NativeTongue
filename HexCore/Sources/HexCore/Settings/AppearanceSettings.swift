@@ -67,23 +67,29 @@ public enum AppearanceTextSize: String, Codable, CaseIterable, Equatable, Sendab
 /// Accent colour of the interface (2.6 "Flow" design).
 public enum AppearanceAccent: String, Codable, CaseIterable, Equatable, Sendable {
 	case system
-	case violet
 	case indigo
 	case ocean
+	case slate
 	case teal
+	case sage
+	case amber
 	case coral
 	case rose
+	case violet
 	case graphite
 
 	public var displayName: String {
 		switch self {
 		case .system: "System"
-		case .violet: "Violet"
 		case .indigo: "Indigo"
 		case .ocean: "Ocean"
+		case .slate: "Slate"
 		case .teal: "Teal"
-		case .coral: "Coral"
-		case .rose: "Rose"
+		case .sage: "Sage"
+		case .amber: "Amber"
+		case .coral: "Terracotta"
+		case .rose: "Berry"
+		case .violet: "Plum"
 		case .graphite: "Graphite"
 		}
 	}

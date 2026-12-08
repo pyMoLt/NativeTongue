@@ -1,0 +1,315 @@
+import Foundation
+import HexCore
+import LocalLLM
+import Qwen3ASR
+import XCTest
+
+@testable import Hex
+
+/// WP4 acceleration benchmark: prompt-prefix cache, prefill step size, 8-bit
+/// attention cache, and sequential vs. concurrent vs. batched decoding of
+/// paragraphs. Runs only with `LOCAL_ASR_LLM_ACCEL_BENCH=1`; models via
+/// `LOCAL_ASR_LLM_ACCEL_MODELS="org/repo,…"` from the app or benchmark folder.
+/// Writes `/private/tmp/LocalASR-LLM/acceleration.md`.
+final class LLMAccelerationBenchmarkTests: XCTestCase {
+  static let dictations = [
+    "der patient hat gestern zwei tablette genommen und er fühlen sich besser",
+    "die dosis von ribaroxaban bleibt bei 20 mg",
+    "es gibt keinen hinweis auf eine thrombose und keine blutung",
+    "kannst du mir sagen wie spät es ist",
+    "ähm also morgen treffen wir uns um 10 Uhr am bahnhof und äh danach gehen wir essen",
+    "bitte schick mir die drei dateien nicht vor montag",
+    "der code lautet ABC und dann weiter",
+    "wir haben die server am montag geprüft und zwei festplatten zeigen fehler",
+  ]
+
+  static let paragraphs = [
+    "also wir haben heute die quartalszahlen besprochen der umsatz liegt bei 2,4 millionen euro und damit etwa acht prozent über dem vorjahr die kosten sind aber auch gestiegen vor allem bei der logistik",
+    "frau schneider hat vorgeschlagen dass wir den versand ab januar bündeln das spart nach ihrer rechnung ungefähr 40000 euro im jahr wir müssen aber vorher mit den drei großen kunden sprechen",
+    "beim thema personal gibt es noch keine entscheidung herr yilmaz möchte zwei neue stellen im support die geschäftsführung will erst die zahlen vom dezember abwarten und dann im februar entscheiden",
+    "zum schluss noch die it der umzug auf die neuen server ist für den 14. märz geplant am wochenende davor gibt es keine wartung und die alten systeme bleiben bis ende april als backup bestehen",
+    "für das marketing ist eine messe in köln im gespräch das budget dafür ist noch nicht freigegeben und wir buchen keinen stand bevor die freigabe schriftlich vorliegt",
+    "die entwicklung meldet dass version 3.5 fast fertig ist es fehlen noch vier tests und die übersetzung ins französische die veröffentlichung soll nicht vor dem 20. januar passieren",
+    "im einkauf haben sich die preise für verpackung um zwölf prozent erhöht wir prüfen gerade zwei alternative lieferanten aus polen und tschechien und entscheiden bis ende des monats",
+    "nächster termin ist am dienstag um 9 uhr im großen besprechungsraum bitte bringt alle eure aktualisierten zahlen mit und schickt die folien bis montagabend an das team",
+  ]
+
+  private var report = "# LLM acceleration benchmark\n\n"
+
+  private func directory(for repository: String) -> URL? {
+    for base in [PolishBenchmarkTests.appDirectory, PolishBenchmarkTests.benchDirectory]
+    where LLMModelInstaller.isInstalled(repository: repository, baseDirectory: base) {
+      return LLMModelInstaller.localDirectory(repository: repository, baseDirectory: base)
+    }
+    return nil
+  }
+
+  func testAcceleration() async throws {
+    let env = ProcessInfo.processInfo.environment
+    guard env["LOCAL_ASR_LLM_ACCEL_BENCH"] != nil else { throw XCTSkip("Set LOCAL_ASR_LLM_ACCEL_BENCH=1") }
+    let repositories = (env["LOCAL_ASR_LLM_ACCEL_MODELS"] ?? "mlx-community/Qwen3.5-4B-MLX-4bit,LiquidAI/LFM3-1.7B-MLX-8bit")
+      .split(separator: ",").map(String.init)
+    let sections = Set((env["LOCAL_ASR_LLM_ACCEL_SECTIONS"] ?? "cache,prefill,kv,parallel,batch").split(separator: ",").map(String.init))
+    for repository in repositories {
+      guard let directory = directory(for: repository) else {
+        report += "## \(repository)\n\nnot installed, skipped\n\n"
+        continue
+      }
+      report += "## \(repository)\n\n"
+      if sections.contains("cache") { try await measurePromptCache(directory) }
+      if sections.contains("prefill") { try await measurePrefill(directory) }
+      if sections.contains("kv") { try await measureQuantizedCache(directory) }
+      if sections.contains("parallel") { try await measureParallel(directory) }
+      if sections.contains("batch") { try await measureBatched(directory) }
+      if sections.contains("pld") { try await measurePromptLookup(directory) }
+    }
+    try FileManager.default.createDirectory(atPath: "/private/tmp/LocalASR-LLM", withIntermediateDirectories: true)
+    try report.write(toFile: "/private/tmp/LocalASR-LLM/acceleration.md", atomically: true, encoding: .utf8)
+  }
+
+  private var cleanSystem: String { PolishPrompt.system(for: AIStyleCatalog.clean, settings: PostProcessingSettings()) }
+
+  /// Repeated short dictations with and without the kept prompt prefix.
+  private func measurePromptCache(_ directory: URL) async throws {
+    var rows: [(String, Double, Double, Int)] = []
+    var outputs: [Bool: [String]] = [:]
+    for reuse in [false, true] {
+      let engine = LocalLLMEngine()
+      try await engine.load(directory: directory)
+      let options = LocalLLMGenerationOptions(reusePromptPrefix: reuse)
+      // Warm-up (and, with reuse, the one-time prefix build), not counted.
+      _ = try await engine.generate(system: cleanSystem, user: PolishPrompt.user("warm up"), maxTokens: 16, options: options)
+      var ttft: [Double] = []
+      var total: [Double] = []
+      var reused = 0
+      var texts: [String] = []
+      for text in Self.dictations {
+        let output = try await engine.generate(
+          system: cleanSystem, user: PolishPrompt.user(text),
+          maxTokens: PolishPrompt.maxTokens(for: text, factor: 1.0),
+          stopSequences: PolishOutputSanitizer.generationStopSequences, options: options
+        )
+        let lastStats = await engine.lastStats
+        let stats = try XCTUnwrap(lastStats)
+        ttft.append(stats.timeToFirstToken)
+        total.append(stats.totalSeconds)
+        reused = stats.reusedPromptTokens
+        texts.append(output)
+      }
+      outputs[reuse] = texts
+      rows.append((reuse ? "prefix cache on" : "prefix cache off", ttft.mean, total.mean, reused))
+      await engine.unload()
+    }
+    let identical = zip(outputs[false] ?? [], outputs[true] ?? []).filter { $0 == $1 }.count
+    report += "### Prompt prefix cache (\(Self.dictations.count) dictations, Clean up)\n\n| Variant | Ø TTFT s | Ø total s | reused tokens |\n|---|---|---|---|\n"
+    for row in rows { report += "| \(row.0) | \(row.1.f3) | \(row.2.f3) | \(row.3) |\n" }
+    if rows.count == 2, rows[0].1 > 0 {
+      report += "\nTTFT \(((1 - rows[1].1 / rows[0].1) * 100).f1) % faster; identical outputs \(identical)/\(Self.dictations.count)\n\n"
+    }
+  }
+
+  /// One long input: prefill step size 512 vs 2048, short answer budget.
+  private func measurePrefill(_ directory: URL) async throws {
+    let long = Self.paragraphs.joined(separator: "\n\n")
+    let engine = LocalLLMEngine()
+    try await engine.load(directory: directory)
+    report += "### Prefill step size (\(long.count) characters, 32 tokens out)\n\n| Step | TTFT s | prompt tokens |\n|---|---|---|\n"
+    _ = try await engine.generate(system: cleanSystem, user: PolishPrompt.user("warm up"), maxTokens: 8, options: .init(reusePromptPrefix: false))
+    for step in [256, 512, 1024, 2048] {
+      var best = Double.infinity
+      var tokens = 0
+      for _ in 0..<2 {
+        _ = try await engine.generate(system: cleanSystem, user: PolishPrompt.user(long), maxTokens: 32,
+                                      options: .init(reusePromptPrefix: false, prefillStepSize: step))
+        let lastStats = await engine.lastStats
+        let stats = try XCTUnwrap(lastStats)
+        best = min(best, stats.timeToFirstToken)
+        tokens = stats.promptTokens
+      }
+      report += "| \(step) | \(best.f3) | \(tokens) |\n"
+    }
+    report += "\n"
+    await engine.unload()
+  }
+
+  /// Long input with full-precision vs 8-bit attention cache.
+  private func measureQuantizedCache(_ directory: URL) async throws {
+    let long = (Self.paragraphs + Self.paragraphs).joined(separator: "\n\n")
+    report += "### 8-bit attention cache (\(long.count) characters, 160 tokens out)\n\n| Cache | TTFT s | total s | MLX peak MB | same text |\n|---|---|---|---|---|\n"
+    var reference: String?
+    for bits in [Int?.none, 8] {
+      let engine = LocalLLMEngine()
+      try await engine.load(directory: directory)
+      MLXMemoryControl.resetPeak()
+      let output = try await engine.generate(system: cleanSystem, user: PolishPrompt.user(long), maxTokens: 160,
+                                             options: .init(reusePromptPrefix: false, kvBits: bits))
+      let lastStats = await engine.lastStats
+        let stats = try XCTUnwrap(lastStats)
+      let peak = Double(MLXMemoryControl.peakBytes) / 1_048_576
+      if reference == nil { reference = output }
+      report += "| \(bits.map { "\($0)-bit" } ?? "full") | \(stats.timeToFirstToken.f3) | \(stats.totalSeconds.f3) | \(Int(peak)) | \(output == reference ? "yes" : "no") |\n"
+      await engine.unload()
+    }
+    report += "\n"
+  }
+
+  /// 4 and 8 paragraphs: sequential vs two concurrent workers (own MLX streams).
+  private func measureParallel(_ directory: URL) async throws {
+    let engine = LocalLLMEngine()
+    try await engine.load(directory: directory)
+    let users = Self.paragraphs.map { PolishPrompt.user($0) }
+    _ = try await engine.benchmarkSequential(system: cleanSystem, users: [users[0]], maxTokens: 8)
+    report += "### Paragraphs: sequential vs concurrent workers (greedy, 120 tokens max each)\n\n| Paragraphs | Workers | s | speedup | tokens | same output |\n|---|---|---|---|---|---|\n"
+    for count in [4, 8] {
+      let slice = Array(users.prefix(count))
+      // Production path for reference: engine.generate with the prompt cache.
+      let productionStart = Date()
+      for user in slice {
+        _ = try await engine.generate(system: cleanSystem, user: user, maxTokens: 120, stopSequences: PolishOutputSanitizer.generationStopSequences)
+      }
+      report += "| \(count) | app path | \(Date().timeIntervalSince(productionStart).f2) | – | – | – |\n"
+      let base = try await engine.benchmarkSequential(system: cleanSystem, users: slice, maxTokens: 120)
+      report += "| \(count) | 1 | \(base.seconds.f2) | 1.00 | \(base.generatedTokens) | – |\n"
+      for workers in [2, 4] {
+        let run = try await engine.benchmarkConcurrent(system: cleanSystem, users: slice, maxTokens: 120, workers: workers)
+        let same = zip(base.outputs, run.outputs).filter { $0 == $1 }.count
+        report += "| \(count) | \(workers) | \(run.seconds.f2) | \((base.seconds / run.seconds).f2) | \(run.generatedTokens) | \(same)/\(count) |\n"
+      }
+    }
+    report += "\n"
+    await engine.unload()
+  }
+
+  /// Upper bound of batched decoding (identical rows, fixed steps).
+  private func measureBatched(_ directory: URL) async throws {
+    let engine = LocalLLMEngine()
+    try await engine.load(directory: directory)
+    let user = PolishPrompt.user(Self.paragraphs[0])
+    _ = try await engine.benchmarkBatchedDecode(system: cleanSystem, user: user, batch: 1, steps: 8)
+    report += "### Batched decode upper bound (identical rows, 96 steps)\n\n| Batch | prefill s | decode tok/s (all rows) | vs B=1 | rows identical |\n|---|---|---|---|---|\n"
+    var single = 0.0
+    for batch in [1, 2, 4] {
+      let result = try await engine.benchmarkBatchedDecode(system: cleanSystem, user: user, batch: batch, steps: 96)
+      if batch == 1 { single = result.tokensPerSecond }
+      report += "| \(batch) | \(result.prefillSeconds.f3) | \(result.tokensPerSecond.f1) | \((result.tokensPerSecond / max(single, 1e-6)).f2) | \(result.identicalRows ? "yes" : "no") |\n"
+    }
+    report += "\n"
+    await engine.unload()
+  }
+
+  /// Realistic capitalized German ASR outputs (representative of Cohere 2 / Whisper / Parakeet),
+  /// with typical recognition typos, missing commas, or filler words for Clean up.
+  static let realisticASR = [
+    "Also wir haben heute die Quartalszahlen besprochen. Der Umsatz liegt bei 2,4 Millionen Euro und damit etwa acht Prozent über dem Vorjahr. Die Kosten sind aber auch gestiegen vor allem bei der Logistik.",
+    "Frau Schneider hat vorgeschlagen dass wir den Versand ab Januar bündeln. Das spart nach ihrer Rechnung ungefähr 40000 Euro im Jahr. Wir müssen aber vorher mit den drei großen Kunden sprechen.",
+    "Beim Thema Personal gibt es noch keine Entscheidung. Herr Yilmaz möchte zwei neue Stellen im Support. Die Geschäftsführung will erst die Zahlen vom Dezember abwarten und dann im Februar entscheiden.",
+    "Zum Schluss noch die IT: Der Umzug auf die neuen Server ist für den 14. März geplant. Am Wochenende davor gibt es keine Wartung und die alten Systeme bleiben bis Ende April als Backup bestehen.",
+  ]
+
+  /// Balanced (64 MB cache, standard 1-token) vs. Max Speed (Adaptive Prompt Lookup
+  /// Speculative Decoding) across lowercase dictations, realistic ASR transcripts,
+  /// and German→English translation.
+  private func measurePromptLookup(_ directory: URL) async throws {
+    let translateStyle = AIStyleCatalog.builtIns.first { $0.id == AIStyleCatalog.translateID }!
+    let translateSystem = PolishPrompt.system(for: translateStyle, settings: PostProcessingSettings())
+    let translateInputs = Array(Self.dictations.prefix(4))
+    let variants: [(String, LocalLLMGenerationOptions)] = [
+      ("Balanced (1-tok)", LocalLLMGenerationOptions(reusePromptPrefix: true, promptLookupDraftTokens: 0, lowMemoryMode: true)),
+      ("Max + PLD (maxK=8)", LocalLLMGenerationOptions(reusePromptPrefix: true, promptLookupDraftTokens: 8, lowMemoryMode: false)),
+      ("Max + PLD (maxK=10)", LocalLLMGenerationOptions(reusePromptPrefix: true, promptLookupDraftTokens: 10, lowMemoryMode: false)),
+      ("Max + PLD (maxK=12)", LocalLLMGenerationOptions(reusePromptPrefix: true, promptLookupDraftTokens: 12, lowMemoryMode: false)),
+    ]
+
+    report += "### Balanced vs. Max Speed + Adaptive Prompt Lookup Decoding\n\n"
+    report += "| Variant | Short (8) s | Speedup | Ident | Real ASR (4) s | Speedup | Ident | Acc/Rnd | Trans (4) s | Trans Δ | Peak MB |\n"
+    report += "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n"
+
+    var baseShortOutputs: [String] = []
+    var baseRealOutputs: [String] = []
+    var baseShortTime = 0.0
+    var baseRealTime = 0.0
+    var baseTransTime = 0.0
+
+    for (index, (label, options)) in variants.enumerated() {
+      let engine = LocalLLMEngine()
+      try await engine.load(directory: directory)
+      MLXMemoryControl.resetPeak()
+
+      // Warm-up clean prompt & build prefix cache
+      _ = try await engine.generate(system: cleanSystem, user: PolishPrompt.user("warm up"), maxTokens: 16, options: options)
+
+      var shortOut: [String] = []
+      var shortTotal = 0.0
+      for text in Self.dictations {
+        let out = try await engine.generate(
+          system: cleanSystem, user: PolishPrompt.user(text),
+          maxTokens: PolishPrompt.maxTokens(for: text, factor: 1.0),
+          stopSequences: PolishOutputSanitizer.generationStopSequences, options: options
+        )
+        shortOut.append(out)
+        shortTotal += await engine.lastStats?.totalSeconds ?? 0
+      }
+
+      var realOut: [String] = []
+      var realTotal = 0.0
+      var realRounds = 0
+      var realAccepted = 0
+      for text in Self.realisticASR {
+        let out = try await engine.generate(
+          system: cleanSystem, user: PolishPrompt.user(text),
+          maxTokens: PolishPrompt.maxTokens(for: text, factor: 1.0),
+          stopSequences: PolishOutputSanitizer.generationStopSequences, options: options
+        )
+        realOut.append(out)
+        if let st = await engine.lastStats {
+          realTotal += st.totalSeconds
+          if let sp = st.speculative {
+            realRounds += sp.rounds
+            realAccepted += sp.acceptedTokens
+          }
+        }
+      }
+
+      // Warm-up translate prompt & build prefix cache
+      _ = try await engine.generate(system: translateSystem, user: PolishPrompt.user("warm up"), maxTokens: 16, options: options)
+      var transTotal = 0.0
+      for text in translateInputs {
+        _ = try await engine.generate(
+          system: translateSystem, user: PolishPrompt.user(text),
+          maxTokens: PolishPrompt.maxTokens(for: text, factor: 1.2),
+          stopSequences: PolishOutputSanitizer.generationStopSequences, options: options
+        )
+        transTotal += await engine.lastStats?.totalSeconds ?? 0
+      }
+
+      let peakMB = Int(Double(MLXMemoryControl.peakBytes) / 1_048_576)
+      if index == 0 {
+        baseShortOutputs = shortOut
+        baseRealOutputs = realOut
+        baseShortTime = shortTotal
+        baseRealTime = realTotal
+        baseTransTime = transTotal
+      }
+      let shortIdent = zip(baseShortOutputs, shortOut).filter { $0 == $1 }.count
+      let realIdent = zip(baseRealOutputs, realOut).filter { $0 == $1 }.count
+      let shortSpd = baseShortTime / max(shortTotal, 1e-6)
+      let realSpd = baseRealTime / max(realTotal, 1e-6)
+      let transSpd = baseTransTime / max(transTotal, 1e-6)
+      let accPerRnd = realRounds > 0 ? String(format: "%.2f", Double(realAccepted) / Double(realRounds)) : "–"
+
+      report += "| \(label) | \(shortTotal.f2) | \(shortSpd.f2)× | \(shortIdent)/\(Self.dictations.count) | \(realTotal.f2) | \(realSpd.f2)× | \(realIdent)/\(Self.realisticASR.count) | \(accPerRnd) | \(transTotal.f2) | \(transSpd.f2)× | \(peakMB) |\n"
+      await engine.unload()
+    }
+    report += "\n"
+  }
+}
+
+private extension Array where Element == Double {
+  var mean: Double { isEmpty ? 0 : reduce(0, +) / Double(count) }
+}
+
+private extension Double {
+  var f1: String { String(format: "%.1f", self) }
+  var f2: String { String(format: "%.2f", self) }
+  var f3: String { String(format: "%.3f", self) }
+}
