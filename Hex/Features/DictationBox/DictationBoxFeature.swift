@@ -57,6 +57,14 @@ struct DictationBoxFeature {
     var selection = NSRange(location: 0, length: 0)
     var targetBundleID: String?
     var targetAppName: String?
+    /// Captured original app when the box opened (restores AXWindow/AXUIElement focus on insert).
+    var originApp: ExternalAppTarget?
+    /// Most recently active non-NativeTongue app while the box stayed open.
+    var frontmostApp: ExternalAppTarget?
+    /// Active insert destination (Origin, Frontmost, or explicit running app).
+    var destination: InsertDestination = .origin
+    /// Live window pinning (initialized from `dictationBoxConfig.windowBehavior`, togglable via pin button / ⌘P).
+    var isPinned = true
     var mode: DictationMode = .literal
     var language = "de"
     /// Selection frozen at recording start: the next result replaces it.
@@ -64,8 +72,10 @@ struct DictationBoxFeature {
     var spellingMode = false
     var lastAction = ""
     var audioURLs: [URL] = []
-    /// Text before each dictation, for „streich das“ across dictations.
+    /// Text before each dictation/edit/AI run, for „streich das“ and ⌘Z undo.
     var snapshots: [BoxText] = []
+    /// Redo stack for snapshot undo (⌘⇧Z).
+    var redoSnapshots: [BoxText] = []
     var learnCandidates: [LearnCandidate] = []
     /// Counters of earlier manual corrections (plan B8), loaded when the box opens.
     var learnedCorrections: [LearnedCorrection] = []
@@ -100,6 +110,39 @@ struct DictationBoxFeature {
     /// The ✨ button is offered when AI post-processing and the box button are on.
     var offersAI: Bool {
       hexSettings.postProcessing.enabled && hexSettings.postProcessing.boxButtonEnabled
+    }
+
+    /// Resolves the currently active insert destination into target metadata.
+    var resolvedDestination: (bundleID: String?, appName: String?, pid: pid_t?, restoreOriginFocus: Bool) {
+      switch destination {
+      case .origin:
+        if let origin = originApp {
+          return (origin.bundleID, origin.name, origin.pid > 0 ? origin.pid : nil, true)
+        }
+        return (targetBundleID, targetAppName, nil, true)
+      case .frontmost:
+        if let front = frontmostApp {
+          return (front.bundleID, front.name, front.pid > 0 ? front.pid : nil, false)
+        }
+        if let origin = originApp {
+          return (origin.bundleID, origin.name, origin.pid > 0 ? origin.pid : nil, true)
+        }
+        return (targetBundleID, targetAppName, nil, false)
+      case let .app(custom):
+        return (custom.bundleID, custom.name, custom.pid > 0 ? custom.pid : nil, custom.pid == originApp?.pid)
+      }
+    }
+
+    /// Short human-readable label for the destination switcher pill.
+    var destinationShortName: String {
+      resolvedDestination.appName ?? "Active app"
+    }
+
+    /// Whether a distinct external app was activated since the box opened.
+    var hasDistinctFrontmostApp: Bool {
+      guard let front = frontmostApp else { return false }
+      guard let origin = originApp else { return true }
+      return front.pid != origin.pid || front.bundleID != origin.bundleID
     }
   }
 
@@ -149,7 +192,16 @@ struct DictationBoxFeature {
     case aiCancelTapped
     case diffToggled
     case aiRevertTapped
-    // Finish
+    // Finish & window controls
+    case originCaptured(ExternalAppTarget)
+    case externalAppActivated(ExternalAppTarget)
+    case setDestination(InsertDestination)
+    case toggleDestination
+    case togglePinned
+    case copyTapped
+    case escapePressed
+    case undoSnapshot
+    case redoSnapshot
     case confirmTapped
     case discardTapped
     case discardConfirmed
@@ -179,11 +231,22 @@ struct DictationBoxFeature {
         state.isPresented = true
         state.targetBundleID = targetBundleID
         state.targetAppName = targetAppName
+        if let targetBundleID {
+          state.originApp = ExternalAppTarget(bundleID: targetBundleID, name: targetAppName ?? targetBundleID, pid: 0)
+        }
+        state.destination = .origin
+        state.isPinned = state.hexSettings.dictationBoxConfig.windowBehavior == .alwaysOnTop
         state.mode = mode
         state.language = state.hexSettings.outputLanguage ?? "de"
         state.$isDictationBoxPresented.withLock { $0 = true }
         state.lastAction = targetAppName.map { "Target: \($0)" } ?? ""
-        return .merge(visible ? show(&state) : .none, loadLearnedCorrections())
+        let captureEffect: Effect<Action> = isTesting ? .none : .run { [targetBundleID, targetAppName] send in
+          let captured = await MainActor.run {
+            DictationTargetTracker.shared.captureOrigin(fallbackBundleID: targetBundleID, fallbackAppName: targetAppName)
+          }
+          if let captured { await send(.originCaptured(captured)) }
+        }
+        return .merge(captureEffect, visible ? show(&state) : .none, loadLearnedCorrections())
 
       case .recordingAbandoned:
         return closeIfStillEmpty(&state)
@@ -200,6 +263,11 @@ struct DictationBoxFeature {
         state.isCommandMode = true
         state.targetBundleID = targetBundleID
         state.targetAppName = targetAppName
+        if let targetBundleID {
+          state.originApp = ExternalAppTarget(bundleID: targetBundleID, name: targetAppName ?? targetBundleID, pid: 0)
+        }
+        state.destination = .origin
+        state.isPinned = state.hexSettings.dictationBoxConfig.windowBehavior == .alwaysOnTop
         state.mode = .normal
         state.language = state.hexSettings.outputLanguage ?? "de"
         state.text = BoxText(NSAttributedString(string: selection))
@@ -207,7 +275,13 @@ struct DictationBoxFeature {
         state.$isDictationBoxPresented.withLock { $0 = true }
         state.hadText = true
         state.lastAction = "Say or type what to do with the selection"
-        return show(&state)
+        let captureEffect: Effect<Action> = isTesting ? .none : .run { [targetBundleID, targetAppName] send in
+          let captured = await MainActor.run {
+            DictationTargetTracker.shared.captureOrigin(fallbackBundleID: targetBundleID, fallbackAppName: targetAppName)
+          }
+          if let captured { await send(.originCaptured(captured)) }
+        }
+        return .merge(captureEffect, show(&state))
 
       case .commandRun:
         let instruction = state.instruction.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -217,6 +291,7 @@ struct DictationBoxFeature {
       case let .restoreDraft(text):
         state = State()
         state.isPresented = true
+        state.isPinned = state.hexSettings.dictationBoxConfig.windowBehavior == .alwaysOnTop
         state.text = text
         state.revision += 1
         state.selection = NSRange(location: text.length, length: 0)
@@ -421,6 +496,87 @@ struct DictationBoxFeature {
         state.language = language ?? state.hexSettings.outputLanguage ?? "de"
         return .none
 
+      case let .originCaptured(target):
+        guard state.isPresented else { return .none }
+        state.originApp = target
+        if state.targetBundleID == nil {
+          state.targetBundleID = target.bundleID
+          state.targetAppName = target.name
+        }
+        if state.lastAction.isEmpty {
+          state.lastAction = "Target: \(target.name)"
+        }
+        return .none
+
+      case let .externalAppActivated(target):
+        guard state.isPresented else { return .none }
+        if state.originApp == nil {
+          state.originApp = target
+        }
+        state.frontmostApp = target
+        return .none
+
+      case let .setDestination(destination):
+        state.destination = destination
+        let resolved = state.resolvedDestination
+        state.lastAction = resolved.appName.map { "Target: \($0)" } ?? "Target updated"
+        return .none
+
+      case .toggleDestination:
+        switch state.destination {
+        case .origin:
+          guard state.hasDistinctFrontmostApp else { return .none }
+          state.destination = .frontmost
+        case .frontmost, .app:
+          state.destination = .origin
+        }
+        let resolved = state.resolvedDestination
+        state.lastAction = resolved.appName.map { "Target: \($0)" } ?? "Target switched"
+        return .none
+
+      case .togglePinned:
+        state.isPinned.toggle()
+        state.lastAction = state.isPinned ? "Pinned on top" : "Normal window"
+        return .run { _ in
+          await MainActor.run { NotificationCenter.default.post(name: .dictationBoxPinChanged, object: nil) }
+        }
+
+      case .copyTapped:
+        return copyToClipboard(&state)
+
+      case .escapePressed:
+        if state.suggestion != nil {
+          state.suggestion = nil
+          return .cancel(id: CancelID.suggestions)
+        }
+        guard state.hexSettings.dictationBoxConfig.escapeBehavior == .closeEmptyOrPrompt else { return .none }
+        if state.text.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+          return finish(&state)
+        }
+        state.isConfirmingDiscard = true
+        return .none
+
+      case .undoSnapshot:
+        guard let previous = state.snapshots.popLast() else { return .none }
+        state.redoSnapshots.append(state.text)
+        if state.redoSnapshots.count > 50 { state.redoSnapshots.removeFirst() }
+        state.text = previous
+        state.selection = NSRange(location: previous.length, length: 0)
+        state.revision += 1
+        resetAI(&state)
+        state.lastAction = "Undo"
+        return saveDraft(state)
+
+      case .redoSnapshot:
+        guard let next = state.redoSnapshots.popLast() else { return .none }
+        state.snapshots.append(state.text)
+        state.text = next
+        state.selection = NSRange(location: next.length, length: 0)
+        state.revision += 1
+        resetAI(&state)
+        state.lastAction = "Redo"
+        return saveDraft(state)
+
       case .confirmTapped:
         return confirm(&state)
 
@@ -566,6 +722,7 @@ struct DictationBoxFeature {
 
   private func insert(_ state: inout State, _ attributed: NSAttributedString, at range: NSRange) {
     state.snapshots.append(state.text)
+    state.redoSnapshots.removeAll()
     if state.snapshots.count > 50 { state.snapshots.removeFirst() }
     let (text, inserted) = BoxTextEditing.insert(attributed, into: state.text.value, replacing: range)
     state.text = BoxText(text)
@@ -583,6 +740,7 @@ struct DictationBoxFeature {
     attributes[.underlineColor] = nil
     text.replaceCharacters(in: clamped, with: NSAttributedString(string: term, attributes: attributes))
     state.snapshots.append(state.text)
+    state.redoSnapshots.removeAll()
     state.text = BoxText(text)
     state.selection = NSRange(location: clamped.location + (term as NSString).length, length: 0)
     state.revision += 1
@@ -621,6 +779,7 @@ struct DictationBoxFeature {
       ? state.selection
       : (BoxTextEditing.wordRange(at: max(state.selection.location - 1, 0), in: state.text.string) ?? state.selection)
     state.snapshots.append(state.text)
+    state.redoSnapshots.removeAll()
     state.text = BoxText(transform(state.text.value, range))
     state.revision += 1
     state.lastAction = label
@@ -640,20 +799,59 @@ struct DictationBoxFeature {
     return "Dictation added"
   }
 
-  // MARK: - Confirm / discard
+  // MARK: - Confirm / copy / discard
 
-  private func confirm(_ state: inout State) -> Effect<Action> {
+  private func buildPayload(_ state: State) -> RichPastePayload? {
     let text = state.text.value
-    guard !text.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return finish(&state) }
-    let payload: RichPastePayload
+    guard !text.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+    let resolved = state.resolvedDestination
     switch state.hexSettings.boxOutputFormat {
     case .richText:
-      payload = RichPastePayload(plain: BoxTextConverter.plainText(from: text), rtf: BoxTextConverter.rtf(from: text), targetBundleID: state.targetBundleID)
+      return RichPastePayload(
+        plain: BoxTextConverter.plainText(from: text),
+        rtf: BoxTextConverter.rtf(from: text),
+        targetBundleID: resolved.bundleID,
+        targetPID: resolved.pid,
+        restoreOriginFocus: resolved.restoreOriginFocus
+      )
     case .markdown:
-      payload = RichPastePayload(plain: BoxTextConverter.markdown(from: text), rtf: nil, targetBundleID: state.targetBundleID)
+      return RichPastePayload(
+        plain: BoxTextConverter.markdown(from: text),
+        rtf: nil,
+        targetBundleID: resolved.bundleID,
+        targetPID: resolved.pid,
+        restoreOriginFocus: resolved.restoreOriginFocus
+      )
     case .plainText:
-      payload = RichPastePayload(plain: BoxTextConverter.plainText(from: text), rtf: nil, targetBundleID: state.targetBundleID)
+      return RichPastePayload(
+        plain: BoxTextConverter.plainText(from: text),
+        rtf: nil,
+        targetBundleID: resolved.bundleID,
+        targetPID: resolved.pid,
+        restoreOriginFocus: resolved.restoreOriginFocus
+      )
     }
+  }
+
+  private func copyToClipboard(_ state: inout State) -> Effect<Action> {
+    guard let payload = buildPayload(state) else { return .none }
+    let closes = state.hexSettings.dictationBoxConfig.copyClosesBox
+    let historyText = BoxTextConverter.plainText(from: state.text.value)
+    state.$lastTranscript.withLock { $0 = LastTranscript(text: historyText, date: Date(), appName: state.resolvedDestination.appName) }
+    state.lastAction = "Copied to clipboard"
+    let copyEffect: Effect<Action> = .run { [pasteboard] _ in
+      await pasteboard.copyRich(payload)
+    }
+    if closes {
+      return .merge(copyEffect, finish(&state))
+    }
+    return copyEffect
+  }
+
+  private func confirm(_ state: inout State) -> Effect<Action> {
+    guard let payload = buildPayload(state) else { return finish(&state) }
+    let text = state.text.value
+    let resolved = state.resolvedDestination
     let confirmedWords = state.wordCount
     boxLogger.notice("Dictation box confirmed (\(confirmedWords) words)")
     let audioURLs = state.audioURLs
@@ -674,8 +872,8 @@ struct DictationBoxFeature {
     let maxHistoryEntries = state.hexSettings.maxHistoryEntries
     let history = state.$transcriptionHistory
     let historyText = BoxTextConverter.plainText(from: text)
-    state.$lastTranscript.withLock { $0 = LastTranscript(text: historyText, date: Date(), appName: state.targetAppName) }
-    let target = (state.targetBundleID, state.targetAppName)
+    state.$lastTranscript.withLock { $0 = LastTranscript(text: historyText, date: Date(), appName: resolved.appName) }
+    let target = (resolved.bundleID, resolved.appName)
     return .merge(
       .run { [pasteboard, transcriptPersistence, lexicon] send in
         await MainActor.run { NotificationCenter.default.post(name: .dictationBoxWillPaste, object: nil) }
@@ -821,6 +1019,10 @@ struct DictationBoxFeature {
     state.text = BoxText()
     state.revision += 1
     state.snapshots = []
+    state.redoSnapshots = []
+    state.originApp = nil
+    state.frontmostApp = nil
+    state.destination = .origin
     state.learnCandidates = []
     state.suggestion = nil
     state.spellingMode = false
@@ -834,7 +1036,10 @@ struct DictationBoxFeature {
       .run { _ in
         for url in audioURLs { FileManager.default.removeItemIfExists(at: url) }
         DictationBoxDraftStore.remove()
-        await MainActor.run { NotificationCenter.default.post(name: .dismissDictationBox, object: nil) }
+        await MainActor.run {
+          DictationTargetTracker.shared.clear()
+          NotificationCenter.default.post(name: .dismissDictationBox, object: nil)
+        }
       }
     )
   }

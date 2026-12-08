@@ -3,10 +3,14 @@ import ComposableArchitecture
 import HexCore
 import SwiftUI
 
-/// Floating, typeable panel for the dictation box. Recording leaves the target
-/// app focused; after transcription the editor becomes the active typing target.
-/// Escape and the window close button never discard the dictation.
+/// Floating or normal-layering typeable panel for the dictation box.
+/// Recording leaves the target app focused; after transcription the editor
+/// becomes the active typing target.
 final class DictationBoxPanel: NSPanel {
+  private var allowsMainWindow = false
+  var onEscape: (() -> Void)?
+  var onShortcut: ((NSEvent) -> Bool)?
+
   init(content: some View) {
     super.init(
       contentRect: NSRect(x: 0, y: 0, width: 640, height: 360),
@@ -17,10 +21,9 @@ final class DictationBoxPanel: NSPanel {
     titleVisibility = .hidden
     titlebarAppearsTransparent = true
     isMovableByWindowBackground = true
-    level = .floating
+    applyPinned(true)
     hidesOnDeactivate = false
     isReleasedWhenClosed = false
-    collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
     standardWindowButton(.closeButton)?.isHidden = true
     standardWindowButton(.miniaturizeButton)?.isHidden = true
     standardWindowButton(.zoomButton)?.isHidden = true
@@ -38,10 +41,28 @@ final class DictationBoxPanel: NSPanel {
     setFrameAutosaveName("LocalASRDictationBox")
   }
 
-  override var canBecomeKey: Bool { true }
-  override var canBecomeMain: Bool { false }
+  /// Switches live between Always-on-top (floating) and Normal window behaviour
+  /// so users can research in other apps while keeping the box open behind them.
+  func applyPinned(_ pinned: Bool) {
+    allowsMainWindow = !pinned
+    level = pinned ? .floating : .normal
+    collectionBehavior = pinned
+      ? [.fullScreenAuxiliary, .moveToActiveSpace]
+      : [.managed, .moveToActiveSpace]
+  }
 
-  override func cancelOperation(_ sender: Any?) {}
+  override var canBecomeKey: Bool { true }
+  override var canBecomeMain: Bool { allowsMainWindow }
+
+  override func cancelOperation(_ sender: Any?) {
+    onEscape?()
+  }
+
+  override func performKeyEquivalent(with event: NSEvent) -> Bool {
+    if onShortcut?(event) == true { return true }
+    return super.performKeyEquivalent(with: event)
+  }
+
   override func performClose(_ sender: Any?) {}
 
   /// Default position: bottom centre of the screen with the mouse, above the Dock.
@@ -54,7 +75,7 @@ final class DictationBoxPanel: NSPanel {
   }
 }
 
-/// Shows/hides the panel on the box notifications.
+/// Shows/hides the panel on the box notifications and forwards workspace focus updates.
 @MainActor
 final class DictationBoxPanelController {
   private var panel: DictationBoxPanel?
@@ -91,6 +112,20 @@ final class DictationBoxPanelController {
         self?.updateWindowAppearance()
       }
     })
+    observers.append(center.addObserver(forName: .dictationBoxPinChanged, object: nil, queue: .main) { [weak self] _ in
+      MainActor.assumeIsolated {
+        guard let self else { return }
+        self.panel?.applyPinned(self.store.dictationBox.isPinned)
+      }
+    })
+    observers.append(center.addObserver(forName: .dictationBoxExternalAppChanged, object: nil, queue: .main) { [weak self] _ in
+      MainActor.assumeIsolated {
+        guard let self, self.store.dictationBox.isPresented,
+              let target = DictationTargetTracker.shared.latestExternalApp
+        else { return }
+        self.store.send(.dictationBox(.externalAppActivated(target)))
+      }
+    })
     // Less in the way while another app is active; opaque while you work in the box.
     for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
       observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
@@ -117,14 +152,62 @@ final class DictationBoxPanelController {
 
   private func show(store: StoreOf<AppFeature>) {
     if panel == nil {
-      panel = DictationBoxPanel(content: DictationBoxView(
+      let created = DictationBoxPanel(content: DictationBoxView(
         store: store.scope(state: \.dictationBox, action: \.dictationBox),
         transcription: store.scope(state: \.transcription, action: \.transcription)
       ))
+      created.onEscape = { [weak store] in
+        store?.send(.dictationBox(.escapePressed))
+      }
+      created.onShortcut = { [weak store] event in
+        guard let store else { return false }
+        return Self.handlePanelShortcut(event: event, store: store)
+      }
+      panel = created
     }
+    panel?.applyPinned(store.dictationBox.isPinned)
     updateWindowAppearance()
     panel?.orderFrontRegardless()
     updateOpacity()
+  }
+
+  /// Handles command-level box shortcuts regardless of which subview currently has focus.
+  private static func handlePanelShortcut(event: NSEvent, store: StoreOf<AppFeature>) -> Bool {
+    guard store.dictationBox.isPresented, store.dictationBox.phase == .editing else { return false }
+    let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+    let keyCode = event.keyCode
+    let config = store.dictationBox.hexSettings.dictationBoxConfig
+
+    // ⌘↩ confirm (when configured for commandReturn)
+    if config.confirmKey == .commandReturn, flags == .command, (keyCode == 36 || keyCode == 76) {
+      guard !store.dictationBox.isCommandMode else { return false }
+      store.send(.dictationBox(.confirmTapped))
+      return true
+    }
+    guard let chars = event.charactersIgnoringModifiers?.lowercased() else { return false }
+    // ⌘⇧C copy to clipboard
+    if flags == [.command, .shift], chars == "c" {
+      store.send(.dictationBox(.copyTapped))
+      return true
+    }
+    // ⌘⇧A run default AI style
+    if flags == [.command, .shift], chars == "a" {
+      guard store.dictationBox.offersAI || store.dictationBox.isCommandMode else { return false }
+      let styleID = store.dictationBox.targetSettings.postProcessing.boxStyleID
+      store.send(.dictationBox(.aiTapped(styleID)))
+      return true
+    }
+    // ⌘T switch insert destination (Origin ↔ Frontmost)
+    if flags == .command, chars == "t" {
+      store.send(.dictationBox(.toggleDestination))
+      return true
+    }
+    // ⌘P toggle pin (Always on top ↔ Normal window)
+    if flags == .command, chars == "p" {
+      store.send(.dictationBox(.togglePinned))
+      return true
+    }
+    return false
   }
 
   private func focusEditor() {

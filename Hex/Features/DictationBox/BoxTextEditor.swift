@@ -3,12 +3,16 @@ import ComposableArchitecture
 import HexCore
 import SwiftUI
 
-/// NSTextView subclass with word hover detection (400 ms) and number-key
-/// selection while the suggestion popover is visible.
+/// NSTextView subclass with word hover detection (400 ms), number-key selection
+/// while the suggestion popover is visible, configurable Return-to-confirm, and
+/// unified snapshot undo/redo fallback.
 final class BoxTextView: NSTextView {
   var onHover: ((NSRange) -> Void)?
   var onChooseSuggestion: ((Int) -> Bool)?
   var onEscape: (() -> Void)?
+  var onReturnConfirm: (() -> Bool)?
+  var onUndoFallback: (() -> Bool)?
+  var onRedoFallback: (() -> Bool)?
   private var hoverWork: DispatchWorkItem?
   private var trackingArea: NSTrackingArea?
 
@@ -46,15 +50,46 @@ final class BoxTextView: NSTextView {
   }
 
   override func keyDown(with event: NSEvent) {
+    let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
     if let characters = event.charactersIgnoringModifiers, characters.count == 1,
-       let digit = Int(characters), (1...5).contains(digit), event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty,
+       let digit = Int(characters), (1...5).contains(digit), flags.isEmpty,
        onChooseSuggestion?(digit - 1) == true {
       return
+    }
+    // Optional plain-Return confirm (Shift+Return inserts a newline).
+    if (event.keyCode == 36 || event.keyCode == 76) {
+      if flags.isEmpty, onReturnConfirm?() == true {
+        return
+      }
+      if flags == .shift {
+        insertNewline(nil)
+        return
+      }
     }
     super.keyDown(with: event)
   }
 
-  /// Escape never discards the box; it only closes the suggestion popover.
+  override func performKeyEquivalent(with event: NSEvent) -> Bool {
+    let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+    if let chars = event.charactersIgnoringModifiers?.lowercased(), chars == "z" {
+      if flags == .command {
+        if undoManager?.canUndo == true {
+          undoManager?.undo()
+          return true
+        }
+        if onUndoFallback?() == true { return true }
+      } else if flags == [.command, .shift] {
+        if undoManager?.canRedo == true {
+          undoManager?.redo()
+          return true
+        }
+        if onRedoFallback?() == true { return true }
+      }
+    }
+    return super.performKeyEquivalent(with: event)
+  }
+
+  /// Escape dismisses popovers first, then follows the user's box escape setting.
   override func cancelOperation(_ sender: Any?) {
     onEscape?()
   }
@@ -107,7 +142,25 @@ struct BoxTextEditor: NSViewRepresentable {
     textView.setAccessibilityLabel("Dictation text")
     textView.onHover = { [weak coordinator = context.coordinator] range in coordinator?.hovered(range) }
     textView.onChooseSuggestion = { [weak coordinator = context.coordinator] index in coordinator?.choose(index) ?? false }
-    textView.onEscape = { [weak coordinator = context.coordinator] in coordinator?.store.send(.dismissSuggestions) }
+    textView.onEscape = { [weak coordinator = context.coordinator] in coordinator?.store.send(.escapePressed) }
+    textView.onReturnConfirm = { [weak coordinator = context.coordinator] in
+      guard let store = coordinator?.store,
+            store.hexSettings.dictationBoxConfig.confirmKey == .returnKey,
+            !store.isCommandMode
+      else { return false }
+      store.send(.confirmTapped)
+      return true
+    }
+    textView.onUndoFallback = { [weak coordinator = context.coordinator] in
+      guard let store = coordinator?.store, !store.snapshots.isEmpty else { return false }
+      store.send(.undoSnapshot)
+      return true
+    }
+    textView.onRedoFallback = { [weak coordinator = context.coordinator] in
+      guard let store = coordinator?.store, !store.redoSnapshots.isEmpty else { return false }
+      store.send(.redoSnapshot)
+      return true
+    }
     scrollView.documentView = textView
     applyScale(scrollView)
     context.coordinator.textView = textView

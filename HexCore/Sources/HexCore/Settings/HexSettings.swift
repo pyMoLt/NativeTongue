@@ -101,6 +101,8 @@ public struct HexSettings: Codable, Equatable, Sendable {
 	public var performance: PerformanceSettings
 	/// Optional system-wide action shortcuts (3.5; all nil by default).
 	public var globalShortcuts: GlobalShortcuts
+	/// Dictation Box customization, window behaviour, and in-box shortcuts (3.5 R2).
+	public var dictationBoxConfig: DictationBoxConfig
 
 	/// Catalog entries removed in 3.2 → the model that replaces them.
 	public static let retiredModels: [String: String] = [
@@ -188,7 +190,8 @@ public struct HexSettings: Codable, Equatable, Sendable {
 		profiles: ProfileSettings = ProfileSettings(),
 		commandModeHotkey: HotKey? = nil,
 		performance: PerformanceSettings = PerformanceSettings(),
-		globalShortcuts: GlobalShortcuts = GlobalShortcuts()
+		globalShortcuts: GlobalShortcuts = GlobalShortcuts(),
+		dictationBoxConfig: DictationBoxConfig = DictationBoxConfig()
 	) {
 		self.soundEffectsEnabled = soundEffectsEnabled
 		self.soundEffectsVolume = soundEffectsVolume
@@ -251,6 +254,7 @@ public struct HexSettings: Codable, Equatable, Sendable {
 		self.commandModeHotkey = commandModeHotkey
 		self.performance = performance
 		self.globalShortcuts = globalShortcuts
+		self.dictationBoxConfig = dictationBoxConfig
 		normalizeSettings()
 	}
 
@@ -386,6 +390,7 @@ private enum HexSettingKey: String, CodingKey, CaseIterable {
 	case whisperGapFill
 	case performance
 	case globalShortcuts
+	case dictationBoxConfig
 }
 
 private struct SettingsField<Value: Codable & Sendable> {
@@ -567,7 +572,9 @@ private enum HexSettingsSchema {
 		SettingsField(.performance, keyPath: \.performance, default: defaults.performance,
 		              decode: { container, key, value in (try? container.decodeIfPresent(PerformanceSettings.self, forKey: key)) ?? value }).eraseToAny(),
 		SettingsField(.globalShortcuts, keyPath: \.globalShortcuts, default: defaults.globalShortcuts,
-		              decode: { container, key, value in (try? container.decodeIfPresent(GlobalShortcuts.self, forKey: key)) ?? value }).eraseToAny()
+		              decode: { container, key, value in (try? container.decodeIfPresent(GlobalShortcuts.self, forKey: key)) ?? value }).eraseToAny(),
+		SettingsField(.dictationBoxConfig, keyPath: \.dictationBoxConfig, default: defaults.dictationBoxConfig,
+		              decode: { container, key, value in (try? container.decodeIfPresent(DictationBoxConfig.self, forKey: key)) ?? value }).eraseToAny()
 	]
 }
 

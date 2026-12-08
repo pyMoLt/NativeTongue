@@ -505,12 +505,34 @@ final class UISnapshotTests: XCTestCase {
     try render(box(boxStore(.minimal, colors: ("#1E2A38", "#F2E9D8"))), name: "box-minimal-eigene-farben", size: NSSize(width: 460, height: 200))
     try render(box(boxStore(.standard, ownLook: true)), name: "box-standard-eigenes-aussehen", size: NSSize(width: 640, height: 360))
     try render(box(boxStore(.standard)), name: "box-standard-wie-app", size: NSSize(width: 640, height: 360))
+    do {
+      var state = appState(tab: .dictation)
+      var settings = HexSettings()
+      settings.selectedModel = "openai_whisper-large-v3-v20240930_turbo"
+      settings.postProcessing.enabled = true
+      settings.appearance.glass = .solid
+      settings.appearance.accent = .ocean
+      settings.dictationBoxConfig.buttonLabels = .iconsAndLabels
+      state.dictationBox = DictationBoxFeature.State(hexSettings: Shared(value: settings))
+      state.dictationBox.isPresented = true
+      state.dictationBox.isVisible = true
+      state.dictationBox.mode = .literal
+      state.dictationBox.targetAppName = "Pages"
+      state.dictationBox.originApp = ExternalAppTarget(bundleID: "com.apple.iWork.Pages", name: "Pages", pid: 101)
+      let markdown = "# Besprechung\nDas Update nutzt WhisperKit und Qwen für lokale Transkription."
+      state.dictationBox.text = BoxText(BoxTextConverter.attributed(fromMarkdown: markdown, baseFont: BoxTextStyle.baseFont(name: "", size: 15)))
+      state.dictationBox.revision = 1
+      state.dictationBox.lastAction = "Target: Pages"
+      try render(box(makeStore(state)), name: "box-standard-mit-labels", size: NSSize(width: 680, height: 360))
+    }
 
     var appearancePage = appState(tab: .appearance)
+    appearancePage.settings.hexSettings.appearance.glass = .solid
     appearancePage.settings.hexSettings.appearance.dictationBox.style = .minimal
     appearancePage.settings.hexSettings.appearance.dictationBox.followsApp = false
     try render(AppView(store: makeStore(appearancePage)), name: "box-einstellung-darstellung", size: NSSize(width: 1_040, height: 1_300))
     var boxPage = appState(tab: .dictationBox)
+    boxPage.settings.hexSettings.appearance.glass = .solid
     boxPage.settings.hexSettings.boxOpenTiming = .immediately
     try render(AppView(store: makeStore(boxPage)), name: "box-einstellung-verhalten", size: NSSize(width: 1_040, height: 1_100))
   }
