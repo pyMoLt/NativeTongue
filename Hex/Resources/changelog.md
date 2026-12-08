@@ -2,6 +2,8 @@
 
 ## New in 3.5
 
+- **Audio-Tape dictation box** — a fourth box style with a waveform: jump back, listen, re-record a passage or continue anywhere, and re-transcribe with another model. Audio is never stored; it is deleted when you insert, discard or quit.
+- **Calmer, more flexible dictation box** — pin or use as a normal window, remembered target app, Copy button, optional button labels, configurable shortcuts, one-click revert of spoken punctuation, snippets and smarter spacing at the cursor.
 - **Refined Flow interface** — uniform control alignment across all pages, a compact accent colour dot with 11 calm colours, collapsible Advanced sections, and filterable model browsers that highlight curated recommendations first.
 - **Performance & Activity on Overview** — pick *Balanced*, *Auto* (power adapter vs. battery) or *Max speed*, tune advanced *Acceleration* options, and check 14-day local usage stats, loaded models with auto-unload countdown, and live memory/CPU without any background wakeups.
 - **Faster speech recognition** — new native **Whisper Large v3 Turbo (MLX)** option alongside Core ML, **Cohere Transcribe 2** word timestamps and Literal punctuation suppression, **Parakeet CTC** and **Nemotron 3.5** vocabulary boosting, plus WhisperKit 1.1.1, FluidAudio 0.18.5 and MLX 0.33.

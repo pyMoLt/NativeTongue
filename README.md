@@ -60,7 +60,7 @@ NativeTongue grew out of [Hex](https://github.com/kitlangton/Hex) by Kit Langton
 ### Dictation, Commands &amp; Shortcuts
 - **Flexible triggers:** Hold the key to talk, double-tap to lock, or tap to toggle; `Esc` cancels at any time.
 - **Spoken commands (German &amp; English):** New paragraph, delete that, scratch that, formatting, self-corrections (*"no, I mean …"*), numbers, units, times, dates, currencies, ordinals, and reusable text snippets.
-- **Dictation Box:** Review, edit, format, and optionally run AI styles side-by-side before pasting into the target app; supports Standard, Compact, and Minimal looks.
+- **Dictation Box:** Review, edit, format, and optionally run AI styles side-by-side before pasting into the target app; supports Standard, Compact, and Minimal looks plus the **Tape** style: an audio waveform to jump back, listen, re-record any passage or range, and re-transcribe with another model (audio stays in memory and is deleted after insert, discard or quit).
 - **Two-stage shortcuts &amp; HUD:** Fast shortcuts inside the menu bar panel (`⌘1`–`⌘3` modes, `⌘C` copy, `⌘D` Dictation Box, `⌘O` Files, `⌘Y` History, `⌘E` unload model) plus opt-in global shortcuts with conflict detection and a subtle click-through glass HUD pill.
 
 ### Personal Vocabulary &amp; App Profiles
@@ -110,7 +110,7 @@ Supports local MLX instruction models including **Qwen3.5** (2B 8-bit, 4B 4-bit 
 
 **Requirements:** Apple Silicon Mac running **macOS 26** or newer. Speech models require roughly 70 MB to 3 GB of disk space depending on your choice.
 
-1. Download `NativeTongue-<version>-macos-arm64.zip` from [Releases](https://github.com/pyMoLt/NativeTongue/releases/latest), unzip it, and move **NativeTongue.app** to `/Applications`.
+1. Download `NativeTongue-<version>-macos-arm64.dmg` (or the `.zip`) from [Releases](https://github.com/pyMoLt/NativeTongue/releases/latest) and drag **NativeTongue.app** to `/Applications`. A `.sha256` file is attached for verification.
 2. Prebuilt releases are **ad-hoc signed** (not notarized with an Apple Developer ID), so macOS Gatekeeper blocks the first launch by default. To open it once, either:
    - Remove the quarantine attribute in Terminal:
      ```bash
@@ -149,7 +149,7 @@ xcodebuild -scheme Hex -configuration Debug \
 # Run HexCore unit tests
 swift test --package-path HexCore --scratch-path /private/tmp/NativeTongue-HexCore
 
-# Build Release app + zip into dist/ (add --install to copy to /Applications)
+# Build Release app + zip + dmg + sha256 into dist/ (add --install to copy to /Applications)
 scripts/build-dist.sh
 ```
 

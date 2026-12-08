@@ -45,13 +45,30 @@ VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" dist/Na
 ZIP_NAME="NativeTongue-${VERSION}-macos-arm64.zip"
 rm -f "dist/$ZIP_NAME"
 ditto -c -k --sequesterRsrc --keepParent dist/NativeTongue.app "dist/$ZIP_NAME"
+
+# Disk image with an /Applications shortcut (drag-and-drop install).
+DMG_NAME="NativeTongue-${VERSION}-macos-arm64.dmg"
+DMG_STAGE=$(mktemp -d /private/tmp/NativeTongue-dmg.XXXXXX)
+cp -R dist/NativeTongue.app "$DMG_STAGE/"
+ln -s /Applications "$DMG_STAGE/Applications"
+rm -f "dist/$DMG_NAME"
+hdiutil create -quiet -volname "NativeTongue ${VERSION}" -srcfolder "$DMG_STAGE" -format UDZO -ov "dist/$DMG_NAME"
+rm -rf "$DMG_STAGE"
+hdiutil verify -quiet "dist/$DMG_NAME"
+codesign --force --sign "$SIGN_IDENTITY" "dist/$DMG_NAME" 2>/dev/null || true
+
+# Checksums for the release assets.
+( cd dist && shasum -a 256 "$ZIP_NAME" "$DMG_NAME" > "NativeTongue-${VERSION}-macos-arm64.sha256" )
+
 if [[ -d ../releases ]]; then
-  rm -rf ../releases/NativeTongue.app "../releases/$ZIP_NAME"
+  rm -rf ../releases/NativeTongue.app "../releases/$ZIP_NAME" "../releases/$DMG_NAME"
   cp -R dist/NativeTongue.app ../releases/NativeTongue.app
-  cp "dist/$ZIP_NAME" "../releases/$ZIP_NAME"
+  cp "dist/$ZIP_NAME" "dist/$DMG_NAME" ../releases/
 fi
 echo "dist/NativeTongue.app ($(du -sh dist/NativeTongue.app | cut -f1)), signed with: $SIGN_IDENTITY"
 echo "dist/$ZIP_NAME ($(du -sh "dist/$ZIP_NAME" | cut -f1))"
+echo "dist/$DMG_NAME ($(du -sh "dist/$DMG_NAME" | cut -f1))"
+echo "dist/NativeTongue-${VERSION}-macos-arm64.sha256"
 
 # --install: replace /Applications/NativeTongue.app (quits the running app first).
 # The new copy is verified next to the old one before it replaces it; the old
