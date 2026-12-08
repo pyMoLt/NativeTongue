@@ -93,6 +93,39 @@ public enum PunctuationMark: String, Sendable, Equatable, CaseIterable {
 	public var endsSentence: Bool {
 		self == .period || self == .question || self == .exclamation
 	}
+
+	/// Spoken word that triggered this mark (for 1-click revert back to the literal word in the box).
+	public func spokenWord(language: String) -> String {
+		let en = language.lowercased().hasPrefix("en")
+		switch self {
+		case .period: return en ? "period" : "Punkt"
+		case .comma: return en ? "comma" : "Komma"
+		case .colon: return en ? "colon" : "Doppelpunkt"
+		case .semicolon: return en ? "semicolon" : "Semikolon"
+		case .question: return en ? "question mark" : "Fragezeichen"
+		case .exclamation: return en ? "exclamation mark" : "Ausrufezeichen"
+		case .hyphen: return en ? "hyphen" : "Bindestrich"
+		case .dash: return en ? "dash" : "Gedankenstrich"
+		case .slash: return en ? "slash" : "Schrägstrich"
+		case .backslash: return en ? "backslash" : "Backslash"
+		case .underscore: return en ? "underscore" : "Unterstrich"
+		case .at: return en ? "at" : "at"
+		case .ampersand: return en ? "ampersand" : "und"
+		case .percent: return en ? "percent" : "Prozent"
+		case .parenOpen: return en ? "open parenthesis" : "Klammer auf"
+		case .parenClose: return en ? "close parenthesis" : "Klammer zu"
+		case .bracketOpen: return en ? "open bracket" : "eckige Klammer auf"
+		case .bracketClose: return en ? "close bracket" : "eckige Klammer zu"
+		case .braceOpen: return en ? "open brace" : "geschweifte Klammer auf"
+		case .braceClose: return en ? "close brace" : "geschweifte Klammer zu"
+		case .quoteOpen: return en ? "open quote" : "Anführungszeichen"
+		case .quoteClose: return en ? "close quote" : "Anführungszeichen"
+		case .singleQuoteOpen: return en ? "open single quote" : "einfaches Anführungszeichen"
+		case .singleQuoteClose: return en ? "close single quote" : "einfaches Anführungszeichen"
+		case .ellipsis: return en ? "ellipsis" : "Auslassungspunkte"
+		case .space: return en ? "space" : "Leerzeichen"
+		}
+	}
 }
 
 public enum MarkSpacing: Sendable, Equatable {

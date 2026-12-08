@@ -12,10 +12,17 @@ import SwiftUI
 private let settingsLogger = HexLog.settings
 private typealias SettingsAudioPropertyListenerBlock = @convention(block) (UInt32, UnsafePointer<AudioObjectPropertyAddress>) -> Void
 
-private enum HotKeyCaptureTarget {
+private enum HotKeyCaptureTarget: Equatable {
   case recording
-  case pasteLastTranscript
-  case commandMode
+  case global(GlobalShortcutSlot)
+}
+
+extension SharedReaderKey
+  where Self == InMemoryKey<GlobalShortcutSlot?>.Default
+{
+  static var capturingShortcutSlot: Self {
+    Self[.inMemory("capturingShortcutSlot"), default: nil]
+  }
 }
 
 extension SharedReaderKey
@@ -23,14 +30,6 @@ extension SharedReaderKey
 {
   static var isSettingHotKey: Self {
     Self[.inMemory("isSettingHotKey"), default: false]
-  }
-  
-  static var isSettingPasteLastTranscriptHotkey: Self {
-    Self[.inMemory("isSettingPasteLastTranscriptHotkey"), default: false]
-  }
-
-  static var isSettingCommandModeHotkey: Self {
-    Self[.inMemory("isSettingCommandModeHotkey"), default: false]
   }
 
   static var isRemappingScratchpadFocused: Self {
@@ -65,16 +64,14 @@ struct SettingsFeature {
   struct State {
     @Shared(.hexSettings) var hexSettings: HexSettings
     @Shared(.isSettingHotKey) var isSettingHotKey: Bool = false
-    @Shared(.isSettingPasteLastTranscriptHotkey) var isSettingPasteLastTranscriptHotkey: Bool = false
-    @Shared(.isSettingCommandModeHotkey) var isSettingCommandModeHotkey: Bool = false
+    @Shared(.capturingShortcutSlot) var capturingShortcutSlot: GlobalShortcutSlot? = nil
     @Shared(.isRemappingScratchpadFocused) var isRemappingScratchpadFocused: Bool = false
     @Shared(.transcriptionHistory) var transcriptionHistory: TranscriptionHistory
     @Shared(.hotkeyPermissionState) var hotkeyPermissionState: HotkeyPermissionState
 
     var languages: IdentifiedArrayOf<Language> = []
     var currentModifiers: Modifiers = .init(modifiers: [])
-    var currentPasteLastModifiers: Modifiers = .init(modifiers: [])
-    var currentCommandModifiers: Modifiers = .init(modifiers: [])
+    var currentShortcutModifiers: Modifiers = .init(modifiers: [])
     var remappingScratchpadText: String = ""
     
     // Available microphones
@@ -93,10 +90,8 @@ struct SettingsFeature {
     // Existing
     case task
     case startSettingHotKey
-    case startSettingPasteLastTranscriptHotkey
-    case startSettingCommandModeHotkey
-    case clearCommandModeHotkey
-    case clearPasteLastTranscriptHotkey
+    case startSettingGlobalShortcut(GlobalShortcutSlot)
+    case clearGlobalShortcut(GlobalShortcutSlot)
     case keyEvent(KeyEvent)
     case toggleOpenOnLogin(Bool)
     case toggleShowDockIcon(Bool)
@@ -169,14 +164,15 @@ struct SettingsFeature {
   private func beginCapture(_ target: HotKeyCaptureTarget, state: inout State) {
     switch target {
     case .recording:
+      state.$capturingShortcutSlot.withLock { $0 = nil }
+      state.currentShortcutModifiers = .init(modifiers: [])
       state.$isSettingHotKey.withLock { $0 = true }
       state.currentModifiers = .init(modifiers: [])
-    case .pasteLastTranscript:
-      state.$isSettingPasteLastTranscriptHotkey.withLock { $0 = true }
-      state.currentPasteLastModifiers = .init(modifiers: [])
-    case .commandMode:
-      state.$isSettingCommandModeHotkey.withLock { $0 = true }
-      state.currentCommandModifiers = .init(modifiers: [])
+    case let .global(slot):
+      state.$isSettingHotKey.withLock { $0 = false }
+      state.currentModifiers = .init(modifiers: [])
+      state.$capturingShortcutSlot.withLock { $0 = slot }
+      state.currentShortcutModifiers = .init(modifiers: [])
     }
   }
 
@@ -185,12 +181,9 @@ struct SettingsFeature {
     case .recording:
       state.$isSettingHotKey.withLock { $0 = false }
       state.currentModifiers = .init(modifiers: [])
-    case .pasteLastTranscript:
-      state.$isSettingPasteLastTranscriptHotkey.withLock { $0 = false }
-      state.currentPasteLastModifiers = .init(modifiers: [])
-    case .commandMode:
-      state.$isSettingCommandModeHotkey.withLock { $0 = false }
-      state.currentCommandModifiers = .init(modifiers: [])
+    case .global:
+      state.$capturingShortcutSlot.withLock { $0 = nil }
+      state.currentShortcutModifiers = .init(modifiers: [])
     }
   }
 
@@ -198,10 +191,8 @@ struct SettingsFeature {
     switch target {
     case .recording:
       state.currentModifiers
-    case .pasteLastTranscript:
-      state.currentPasteLastModifiers
-    case .commandMode:
-      state.currentCommandModifiers
+    case .global:
+      state.currentShortcutModifiers
     }
   }
 
@@ -209,10 +200,8 @@ struct SettingsFeature {
     switch target {
     case .recording:
       state.currentModifiers = modifiers
-    case .pasteLastTranscript:
-      state.currentPasteLastModifiers = modifiers
-    case .commandMode:
-      state.currentCommandModifiers = modifiers
+    case .global:
+      state.currentShortcutModifiers = modifiers
     }
   }
 
@@ -223,15 +212,10 @@ struct SettingsFeature {
         $0.hotkey.key = key
         $0.hotkey.modifiers = modifiers.erasingSides()
       }
-    case .pasteLastTranscript:
+    case let .global(slot):
       guard let key else { return }
       state.$hexSettings.withLock {
-        $0.pasteLastTranscriptHotkey = HotKey(key: key, modifiers: modifiers.erasingSides())
-      }
-    case .commandMode:
-      guard let key else { return }
-      state.$hexSettings.withLock {
-        $0.commandModeHotkey = HotKey(key: key, modifiers: modifiers.erasingSides())
+        $0.setShortcut(HotKey(key: key, modifiers: modifiers.erasingSides()), for: slot)
       }
     }
   }
@@ -245,7 +229,7 @@ struct SettingsFeature {
     let updatedModifiers = keyEvent.modifiers.union(captureModifiers(for: target, state: state))
     updateCaptureModifiers(updatedModifiers, for: target, state: &state)
 
-    if target == .pasteLastTranscript, keyEvent.key != nil, updatedModifiers.isEmpty {
+    if case let .global(slot) = target, slot.requiresModifier, keyEvent.key != nil, updatedModifiers.isEmpty {
       return .none
     }
 
@@ -463,28 +447,20 @@ struct SettingsFeature {
         state.$hexSettings.withLock { $0.removePunctuation = enabled }
         return .none
 
-      case .startSettingPasteLastTranscriptHotkey:
-        beginCapture(.pasteLastTranscript, state: &state)
-        return .none
-        
-      case .clearPasteLastTranscriptHotkey:
-        state.$hexSettings.withLock { $0.pasteLastTranscriptHotkey = nil }
+      case let .startSettingGlobalShortcut(slot):
+        beginCapture(.global(slot), state: &state)
         return .none
 
-      case .startSettingCommandModeHotkey:
-        beginCapture(.commandMode, state: &state)
-        return .none
-
-      case .clearCommandModeHotkey:
-        state.$hexSettings.withLock { $0.commandModeHotkey = nil }
+      case let .clearGlobalShortcut(slot):
+        if state.capturingShortcutSlot == slot {
+          endCapture(.global(slot), state: &state)
+        }
+        state.$hexSettings.withLock { $0.setShortcut(nil, for: slot) }
         return .none
 
       case let .keyEvent(keyEvent):
-        if state.isSettingPasteLastTranscriptHotkey {
-          return handleCapture(keyEvent, for: .pasteLastTranscript, state: &state)
-        }
-        if state.isSettingCommandModeHotkey {
-          return handleCapture(keyEvent, for: .commandMode, state: &state)
+        if let slot = state.capturingShortcutSlot {
+          return handleCapture(keyEvent, for: .global(slot), state: &state)
         }
 
         guard state.isSettingHotKey else { return .none }

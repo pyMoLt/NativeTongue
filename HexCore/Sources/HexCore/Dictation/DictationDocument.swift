@@ -33,6 +33,17 @@ public struct DictationDocument: Sendable, Equatable {
 	public var isEmpty: Bool { tokens.isEmpty }
 	public var corrections: [LexiconCorrection] { entries.flatMap(\.corrections) }
 
+	/// Spoken punctuation marks converted from voice commands (e.g. "Punkt" → "."),
+	/// in document order, so the Dictation Box can offer 1-click revert back to the spoken word.
+	public func spokenMarks(language: String) -> [(glyph: String, spoken: String)] {
+		tokens.compactMap { token in
+			guard case let .mark(mark) = token, mark != .space else { return nil }
+			let glyph = mark.glyph(language: language)
+			guard !glyph.isEmpty else { return nil }
+			return (glyph: glyph, spoken: mark.spokenWord(language: language))
+		}
+	}
+
 	public func render(_ options: AssemblerOptions) -> String {
 		Assembler.render(tokens, options: options)
 	}

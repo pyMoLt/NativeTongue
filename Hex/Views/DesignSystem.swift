@@ -111,24 +111,24 @@ struct ModeSwitch: View {
     } label: {
       HStack(spacing: 11) {
         Image(systemName: symbol)
-          .flowFont(size: 15, weight: .semibold)
+          .flowFont(size: 14, weight: .semibold)
           .foregroundStyle(selected ? Color.white : theme.accent)
-          .frame(width: 32 * theme.textScale, height: 32 * theme.textScale)
-          .background(selected ? AnyShapeStyle(theme.accent.gradient) : AnyShapeStyle(theme.accent.opacity(0.14)), in: Circle())
-        VStack(alignment: .leading, spacing: 1) {
-          Text(title).flowFont(.headline, design: .rounded)
+          .frame(width: 30 * theme.textScale, height: 30 * theme.textScale)
+          .background(selected ? AnyShapeStyle(theme.accent) : AnyShapeStyle(theme.accent.opacity(0.13)), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        VStack(alignment: .leading, spacing: 2) {
+          Text(title).flowFont(.headline)
           Text(subtitle).flowFont(.caption).foregroundStyle(.secondary)
             .lineLimit(2, reservesSpace: true)
         }
         Spacer(minLength: 0)
       }
-      .padding(.horizontal, 12)
+      .padding(.horizontal, 13)
       .padding(.vertical, 10)
-      .frame(maxWidth: .infinity, minHeight: 66)
-      .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+      .frame(maxWidth: .infinity, minHeight: 64)
+      .contentShape(RoundedRectangle(cornerRadius: FlowMetrics.cardRadius, style: .continuous))
     }
     .buttonStyle(.plain)
-    .flowSurface(RoundedRectangle(cornerRadius: 26, style: .continuous), interactive: true, highlighted: selected)
+    .flowSurface(RoundedRectangle(cornerRadius: FlowMetrics.cardRadius, style: .continuous), interactive: true, highlighted: selected)
     .accessibilityAddTraits(selected ? .isSelected : [])
     .accessibilityLabel("\(title) mode")
   }

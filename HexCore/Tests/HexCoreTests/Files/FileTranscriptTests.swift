@@ -67,4 +67,54 @@ final class FileTranscriptTests: XCTestCase {
 		XCTAssertEqual(blocks.map(\.count), [5, 5])
 		XCTAssertEqual(blocks.flatMap { $0 }.map(\.id), Array(0..<10))
 	}
+
+	func testMarkdownWithTimestampsAndAIResult() {
+		let markdown = TranscriptExporter.export(segments, format: .markdownTimestamps, speakerNames: [1: "Anna"], title: "Meeting")
+		XCTAssertTrue(markdown.contains("### Speaker 1 · 0:00\n\n**[0:00]** Hallo zusammen.  \n**[0:02]** Heute geht es um das Projekt."))
+		XCTAssertTrue(markdown.contains("### Anna · 0:05\n\n**[0:05]** Danke"))
+		let unnamed = segments.map { var s = $0; s.speaker = nil; return s }
+		XCTAssertTrue(TranscriptExporter.markdown(unnamed, timestamps: true).hasPrefix("**[0:00]** Hallo zusammen."))
+		XCTAssertEqual(TranscriptExporter.Format.markdownTimestamps.fileExtension, "md")
+		XCTAssertEqual(TranscriptExporter.aiResult(" Notizen \n", styleName: "Meeting notes", title: "Meeting", markdown: true),
+		               "# Meeting\n\n_Meeting notes_\n\nNotizen")
+		XCTAssertEqual(TranscriptExporter.aiResult(" Notizen \n", styleName: "Meeting notes", title: "Meeting", markdown: false), "Notizen")
+	}
+
+	func testSearchMatchesTextAndSpeakerNamesAndWraps() {
+		XCTAssertEqual(TranscriptSearch.matches(segments, query: "projekt"), [1])
+		XCTAssertEqual(TranscriptSearch.matches(segments, query: "QUARTAL"), [2])
+		XCTAssertEqual(TranscriptSearch.matches(segments, query: "anna", speakerNames: [1: "Anna"]), [2])
+		XCTAssertEqual(TranscriptSearch.matches(segments, query: "   "), [])
+		XCTAssertEqual(TranscriptSearch.matches([TranscriptSegment(id: 4, start: 0, end: 1, text: "Größe")], query: "grosse"), [4])
+		XCTAssertEqual(TranscriptSearch.matches([TranscriptSegment(id: 4, start: 0, end: 1, text: "Café")], query: "cafe"), [4])
+		XCTAssertEqual(TranscriptSearch.step(from: nil, count: 3, forward: true), 0)
+		XCTAssertEqual(TranscriptSearch.step(from: nil, count: 3, forward: false), 2)
+		XCTAssertEqual(TranscriptSearch.step(from: 2, count: 3, forward: true), 0)
+		XCTAssertEqual(TranscriptSearch.step(from: 0, count: 3, forward: false), 2)
+		XCTAssertNil(TranscriptSearch.step(from: 0, count: 0, forward: true))
+	}
+
+	func testTimelineFindsPlayingSegment() {
+		XCTAssertEqual(TranscriptTimeline.segment(at: 1.0, in: segments), 0)
+		XCTAssertEqual(TranscriptTimeline.segment(at: 2.6, in: segments), nil)
+		XCTAssertEqual(TranscriptTimeline.segment(at: 6.0, in: segments), 2)
+		XCTAssertNil(TranscriptTimeline.segment(at: 30, in: segments))
+	}
+
+	func testStoreRoundTripAndEmptyRemovesFile() throws {
+		let url = FileManager.default.temporaryDirectory.appendingPathComponent("ft-\(UUID().uuidString)/file-transcripts.json")
+		defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+		let record = FileTranscriptRecord(
+			id: UUID(), name: "a.m4a", path: "/tmp/a.m4a", bookmark: Data([1, 2]), duration: 9.9, mode: .literal,
+			modelID: "parakeet-ultra-coreml", language: "de", profile: .technical, segments: segments,
+			speakerNames: [1: "Anna"], ai: .init(styleName: "Notes", styleSymbol: "list.bullet", text: "x"), createdAt: Date(timeIntervalSince1970: 1)
+		)
+		try FileTranscriptStore.save([record], to: url)
+		let loaded = FileTranscriptStore.load(from: url)
+		XCTAssertEqual(loaded, [record])
+		XCTAssertEqual(loaded.first?.speakerNameMap, [1: "Anna"])
+		try FileTranscriptStore.save([], to: url)
+		XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+		XCTAssertEqual(FileTranscriptStore.load(from: url), [])
+	}
 }

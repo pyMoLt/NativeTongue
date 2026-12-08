@@ -2,10 +2,10 @@ import Foundation
 import MLXLMCommon
 import Tokenizers
 
-/// Adapts swift-transformers 1.1.x tokenizers to mlx-swift-lm's `Tokenizer`.
+/// Adapts swift-transformers tokenizers (1.4) to mlx-swift-lm's `Tokenizer`.
 ///
-/// mlx-swift-lm's own Hugging Face integration needs swift-transformers ≥ 1.3,
-/// while WhisperKit 0.15 pins 1.1.x, so the app bridges the protocol itself.
+/// mlx-swift-lm ships no tokenizer of its own; the bridge keeps loading
+/// local-only (no Hub access).
 struct TokenizerBridge: MLXLMCommon.Tokenizer {
 	private let upstream: any Tokenizers.Tokenizer
 

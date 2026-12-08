@@ -8,6 +8,9 @@ public enum GuardStrictness: String, Codable, CaseIterable, Equatable, Sendable 
 	case keyFacts
 	/// Only a large change in length is flagged.
 	case lengthOnly
+	/// Numbers/units, vocabulary terms and code must still appear; wording, language
+	/// and negation words may change (translation). Decimal and thousands marks are compared loosely.
+	case numbersOnly
 	/// No check (summaries, fact lists, own instructions).
 	case off
 
@@ -16,6 +19,7 @@ public enum GuardStrictness: String, Codable, CaseIterable, Equatable, Sendable 
 		case .strict: "Strict"
 		case .keyFacts: "Key facts"
 		case .lengthOnly: "Length only"
+		case .numbersOnly: "Numbers"
 		case .off: "Off"
 		}
 	}

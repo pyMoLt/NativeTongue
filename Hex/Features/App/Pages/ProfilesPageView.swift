@@ -23,24 +23,25 @@ struct ProfilesPageView: View {
         )) {
           FlowLabel("Switch profile by app")
         }
-        Picker("Profile", selection: Binding(
-          get: { profiles.manualProfileID },
-          set: { value in store.$hexSettings.withLock { $0.profiles.manualProfileID = value } }
-        )) {
-          ForEach(profiles.profiles) { profile in
-            Label(profile.name, systemImage: profile.symbol).tag(profile.id)
-          }
-        }
+        FlowPicker(
+          selection: Binding(
+            get: { profiles.manualProfileID },
+            set: { value in store.$hexSettings.withLock { $0.profiles.manualProfileID = value } }
+          ),
+          options: profiles.profiles.map { FlowOption($0.id, $0.name, systemImage: $0.symbol) }
+        )
         .flowRow(profiles.switchByApp ? "Profile for all other apps" : "Profile")
       }
 
-      FlowGroup("Profiles") {
-        ForEach(profiles.profiles) { profile in
-          FlowRow(profile.name, caption: summary(profile), systemImage: profile.symbol) {
-            HStack(spacing: 8) {
-              if profile.id == profiles.manualProfileID { Badge(text: "Default", style: .accent) }
-              Button("Edit") { editing = profile }
-                .buttonStyle(.flowCompact)
+      VStack(alignment: .leading, spacing: 8) {
+        FlowGroup("Profiles") {
+          ForEach(profiles.profiles) { profile in
+            FlowRow(profile.name, caption: summary(profile), systemImage: profile.symbol) {
+              HStack(spacing: 8) {
+                if profile.id == profiles.manualProfileID { Badge(text: "Default", style: .accent) }
+                Button("Edit") { editing = profile }
+                  .buttonStyle(.flowCompact)
+              }
             }
           }
         }
@@ -136,19 +137,21 @@ private struct ProfileEditor: View {
           }
 
           FlowGroup("Dictation") {
-            FlowSegmented(selection: $profile.domain, options: ASRProfile.allCases.map { FlowOption($0, $0.displayName) }, compact: true)
+            FlowSegmented(selection: $profile.domain, options: ASRProfile.allCases.map { FlowOption($0, $0.displayName) }, width: 220)
               .flowRow("Vocabulary domain", caption: "Your terms for this domain and the model you chose for it.")
-            Picker("Mode", selection: $profile.mode) {
-              Text("Global").tag(DictationMode?.none)
-              ForEach(DictationMode.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
-            }
+            FlowPicker(
+              selection: $profile.mode,
+              options: [FlowOption(DictationMode?.none, "Global")] + DictationMode.allCases.map { FlowOption(Optional($0), $0.title) },
+              width: 220
+            )
             .flowRow("Mode")
-            Picker("Word packs", selection: packSelection) {
-              Text("Global").tag("global")
-              Text("None").tag("none")
-              ForEach(packs, id: \.id) { pack in Text(pack.name).tag(pack.id) }
-              if packs.count > 1 { Text("All installed").tag("all") }
-            }
+            FlowPicker(
+              selection: packSelection,
+              options: [FlowOption("global", "Global"), FlowOption("none", "None")]
+                + packs.map { FlowOption($0.id, $0.name) }
+                + (packs.count > 1 ? [FlowOption("all", "All installed")] : []),
+              width: 220
+            )
             .flowRow("Word packs")
             triState("Spoken punctuation in Normal", $profile.spokenPunctuationInNormal)
             triState("Code formatting", $profile.codeFormatting)
@@ -156,31 +159,40 @@ private struct ProfileEditor: View {
 
           FlowGroup("AI") {
             triState("Automatic AI step", $profile.aiAutomatic)
-            Picker("AI style", selection: $profile.aiStyleID) {
-              Text("Global").tag(String?.none)
-              ForEach(styles) { style in Label(style.name, systemImage: style.symbol).tag(Optional(style.id)) }
-            }
-            .flowRow("AI style", caption: "For the automatic step and the box ✨.")
-            Picker("Context from the text field", selection: $profile.contextUse) {
-              Text("Global").tag(ContextUse?.none)
-              ForEach(ContextUse.allCases, id: \.self) { Text($0.displayName).tag(Optional($0)) }
-            }
+            FlowPicker(
+              selection: $profile.aiStyleID,
+              options: [FlowOption(String?.none, "Global")] + styles.map { FlowOption(Optional($0.id), $0.name, systemImage: $0.symbol) },
+              width: 220
+            )
+            .flowRow("AI style", caption: "Used for automatic polish and the Dictation Box.")
+            FlowPicker(
+              selection: $profile.contextUse,
+              options: [FlowOption(ContextUse?.none, "Global")] + ContextUse.allCases.map { FlowOption(Optional($0), $0.displayName) },
+              width: 220
+            )
             .flowRow("Context from the text field", caption: "What is used is set on the AI Post-Processing page.")
           }
 
-          FlowGroup("Apps", footer: "An app belongs to one profile; adding it here removes it from another.") {
-            ForEach(profile.apps) { app in
-              FlowRow(app.name, caption: app.bundleID) {
-                Button {
-                  profile.apps.removeAll { $0.bundleID == app.bundleID }
-                } label: {
-                  Image(systemName: "minus.circle")
+          VStack(alignment: .leading, spacing: 8) {
+            if !profile.apps.isEmpty {
+              FlowGroup("Apps", footer: "An app belongs to one profile; adding it here removes it from another.") {
+                ForEach(profile.apps) { app in
+                  FlowRow(app.name, caption: app.bundleID) {
+                    Button {
+                      profile.apps.removeAll { $0.bundleID == app.bundleID }
+                    } label: {
+                      Image(systemName: "minus.circle")
+                    }
+                    .buttonStyle(.flowQuiet)
+                    .accessibilityLabel("Remove \(app.name)")
+                  }
                 }
-                .buttonStyle(.flowQuiet)
-                .accessibilityLabel("Remove \(app.name)")
               }
             }
             HStack(spacing: 8) {
+              if profile.apps.isEmpty {
+                Text("No apps assigned yet.").flowFont(.caption).foregroundStyle(.secondary)
+              }
               Spacer()
               Menu {
                 ForEach(runningApps, id: \.bundleID) { app in
@@ -246,7 +258,7 @@ private struct ProfileEditor: View {
   }
 
   private func triState(_ title: String, _ value: Binding<Bool?>) -> some View {
-    FlowSegmented(selection: value, options: [FlowOption(Bool?.none, "Global"), FlowOption(Optional(true), "On"), FlowOption(Optional(false), "Off")], compact: true)
+    FlowSegmented(selection: value, options: [FlowOption(Bool?.none, "Global"), FlowOption(Optional(true), "On"), FlowOption(Optional(false), "Off")], width: 220)
       .flowRow(title)
   }
 

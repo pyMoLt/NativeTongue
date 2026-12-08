@@ -15,8 +15,8 @@ struct OnboardingView: View {
       HStack(spacing: 6) {
         ForEach(0 ..< 5, id: \.self) { index in
           Capsule()
-            .fill(index <= step ? AnyShapeStyle(LinearGradient(colors: [theme.accent, theme.companion], startPoint: .leading, endPoint: .trailing)) : AnyShapeStyle(Color.secondary.opacity(0.2)))
-            .frame(height: 5)
+            .fill(index <= step ? AnyShapeStyle(theme.accent) : AnyShapeStyle(Color.secondary.opacity(0.2)))
+            .frame(height: 4)
         }
       }
       .padding([.horizontal, .top], 24)
@@ -57,9 +57,9 @@ struct OnboardingView: View {
 
   private func title(_ text: String, _ subtitle: String, symbol: String) -> some View {
     HStack(spacing: 14) {
-      FlowOrb(symbol: symbol, size: 54)
+      FlowOrb(symbol: symbol, size: 42)
       VStack(alignment: .leading, spacing: 3) {
-        Text(text).flowFont(size: 24, weight: .bold, design: .rounded)
+        Text(text).flowFont(size: 22, weight: .semibold)
         Text(subtitle).foregroundStyle(.secondary)
       }
     }
@@ -89,7 +89,7 @@ struct OnboardingView: View {
     let installed = store.settings.modelDownload.availableModels.first { $0.name == recommendedModel }?.isDownloaded ?? false
     let downloading = store.settings.modelDownload.downloadingModelName == recommendedModel
     return VStack(alignment: .leading, spacing: 12) {
-      title("Install a model", "Recommended: Whisper Large v3 Turbo – best result in the literal test (14/14 commands).", symbol: "cpu")
+      title("Install a model", "Recommended starter: Whisper Large v3 Turbo – reliable spoken punctuation and strong multilingual accuracy.", symbol: "cpu")
       FlowBlock {
         HStack {
           VStack(alignment: .leading, spacing: 4) {

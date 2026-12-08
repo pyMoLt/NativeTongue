@@ -70,6 +70,12 @@ public struct HexSettings: Codable, Equatable, Sendable {
 	public var hasMigratedLexicon: Bool
 	public var dictationBoxEnabledNormal: Bool
 	public var dictationBoxEnabledLiteral: Bool
+	/// Route Streaming mode transcripts into the Dictation Box instead of typing directly.
+	public var dictationBoxEnabledStreaming: Bool
+	/// Opt-in hands-free spoken box actions ("Diktat einfügen", "Text kopieren", …).
+	public var boxVoiceActionsEnabled: Bool
+	/// Event-driven background prewarm of the target ASR model when switching Normal ↔ Literal.
+	public var prewarmOnModeSwitch: Bool
 	public var boxFontName: String
 	public var boxFontSize: Double
 	public var boxOutputFormat: OutputFormat
@@ -97,11 +103,19 @@ public struct HexSettings: Codable, Equatable, Sendable {
 	public var textProcessing: TextProcessingSettings
 	/// Dictation profiles and switching by app.
 	public var profiles: ProfileSettings
+	/// Speed profile and acceleration options.
+	public var performance: PerformanceSettings
+	/// Optional system-wide action shortcuts (all nil by default).
+	public var globalShortcuts: GlobalShortcuts
+	/// Dictation Box customization, window behaviour, and in-box shortcuts.
+	public var dictationBoxConfig: DictationBoxConfig
 
 	/// Retired catalog entries → the model that replaces them.
 	public static let retiredModels: [String: String] = [
 		"openai_whisper-large-v3-v20240930": "openai_whisper-large-v3-v20240930_turbo",
 		"openai_whisper-large-v3-v20240930_turbo_632MB": "openai_whisper-large-v3-v20240930_turbo",
+		// Cohere Transcribe (03-2026) replaced by Cohere Transcribe 2.
+		"cohere-transcribe-2b-8bit-mlx": "cohere-transcribe-2-8bit-mlx",
 	]
 
 	private mutating func normalizeSettings() {
@@ -163,6 +177,9 @@ public struct HexSettings: Codable, Equatable, Sendable {
 		hasMigratedLexicon: Bool = false,
 		dictationBoxEnabledNormal: Bool = false,
 		dictationBoxEnabledLiteral: Bool = true,
+		dictationBoxEnabledStreaming: Bool = false,
+		boxVoiceActionsEnabled: Bool = false,
+		prewarmOnModeSwitch: Bool = true,
 		boxFontName: String = "",
 		boxFontSize: Double = 15,
 		boxOutputFormat: OutputFormat = .richText,
@@ -180,7 +197,10 @@ public struct HexSettings: Codable, Equatable, Sendable {
 		appearance: AppearanceSettings = AppearanceSettings(),
 		textProcessing: TextProcessingSettings = TextProcessingSettings(),
 		profiles: ProfileSettings = ProfileSettings(),
-		commandModeHotkey: HotKey? = nil
+		commandModeHotkey: HotKey? = nil,
+		performance: PerformanceSettings = PerformanceSettings(),
+		globalShortcuts: GlobalShortcuts = GlobalShortcuts(),
+		dictationBoxConfig: DictationBoxConfig = DictationBoxConfig()
 	) {
 		self.soundEffectsEnabled = soundEffectsEnabled
 		self.soundEffectsVolume = soundEffectsVolume
@@ -223,6 +243,9 @@ public struct HexSettings: Codable, Equatable, Sendable {
 		self.hasMigratedLexicon = hasMigratedLexicon
 		self.dictationBoxEnabledNormal = dictationBoxEnabledNormal
 		self.dictationBoxEnabledLiteral = dictationBoxEnabledLiteral
+		self.dictationBoxEnabledStreaming = dictationBoxEnabledStreaming
+		self.boxVoiceActionsEnabled = boxVoiceActionsEnabled
+		self.prewarmOnModeSwitch = prewarmOnModeSwitch
 		self.boxFontName = boxFontName
 		self.boxFontSize = boxFontSize
 		self.boxOutputFormat = boxOutputFormat
@@ -241,6 +264,9 @@ public struct HexSettings: Codable, Equatable, Sendable {
 		self.textProcessing = textProcessing
 		self.profiles = profiles
 		self.commandModeHotkey = commandModeHotkey
+		self.performance = performance
+		self.globalShortcuts = globalShortcuts
+		self.dictationBoxConfig = dictationBoxConfig
 		normalizeSettings()
 	}
 
@@ -302,7 +328,7 @@ public extension HexSettings {
 		switch mode {
 		case .literal: dictationBoxEnabledLiteral
 		case .normal: dictationBoxEnabledNormal
-		case .streaming: false
+		case .streaming: dictationBoxEnabledStreaming
 		}
 	}
 
@@ -354,6 +380,9 @@ private enum HexSettingKey: String, CodingKey, CaseIterable {
 	case hasMigratedLexicon
 	case dictationBoxEnabledNormal
 	case dictationBoxEnabledLiteral
+	case dictationBoxEnabledStreaming
+	case boxVoiceActionsEnabled
+	case prewarmOnModeSwitch
 	case boxFontName
 	case boxFontSize
 	case boxOutputFormat
@@ -374,6 +403,9 @@ private enum HexSettingKey: String, CodingKey, CaseIterable {
 	case commandModeHotkey
 	case hotkeyTapToggle
 	case whisperGapFill
+	case performance
+	case globalShortcuts
+	case dictationBoxConfig
 }
 
 private struct SettingsField<Value: Codable & Sendable> {
@@ -522,6 +554,12 @@ private enum HexSettingsSchema {
 		SettingsField(.hasMigratedLexicon, keyPath: \.hasMigratedLexicon, default: defaults.hasMigratedLexicon).eraseToAny(),
 		SettingsField(.dictationBoxEnabledNormal, keyPath: \.dictationBoxEnabledNormal, default: defaults.dictationBoxEnabledNormal).eraseToAny(),
 		SettingsField(.dictationBoxEnabledLiteral, keyPath: \.dictationBoxEnabledLiteral, default: defaults.dictationBoxEnabledLiteral).eraseToAny(),
+		SettingsField(.dictationBoxEnabledStreaming, keyPath: \.dictationBoxEnabledStreaming, default: defaults.dictationBoxEnabledStreaming,
+		              decode: { container, key, value in (try? container.decodeIfPresent(Bool.self, forKey: key)) ?? value }).eraseToAny(),
+		SettingsField(.boxVoiceActionsEnabled, keyPath: \.boxVoiceActionsEnabled, default: defaults.boxVoiceActionsEnabled,
+		              decode: { container, key, value in (try? container.decodeIfPresent(Bool.self, forKey: key)) ?? value }).eraseToAny(),
+		SettingsField(.prewarmOnModeSwitch, keyPath: \.prewarmOnModeSwitch, default: defaults.prewarmOnModeSwitch,
+		              decode: { container, key, value in (try? container.decodeIfPresent(Bool.self, forKey: key)) ?? value }).eraseToAny(),
 		SettingsField(.boxFontName, keyPath: \.boxFontName, default: defaults.boxFontName).eraseToAny(),
 		SettingsField(.boxFontSize, keyPath: \.boxFontSize, default: defaults.boxFontSize).eraseToAny(),
 		SettingsField(.boxOutputFormat, keyPath: \.boxOutputFormat, default: defaults.boxOutputFormat).eraseToAny(),
@@ -551,7 +589,13 @@ private enum HexSettingsSchema {
 		SettingsField(.hotkeyTapToggle, keyPath: \.hotkeyTapToggle, default: defaults.hotkeyTapToggle,
 		              decode: { container, key, value in (try? container.decodeIfPresent(Bool.self, forKey: key)) ?? value }).eraseToAny(),
 		SettingsField(.whisperGapFill, keyPath: \.whisperGapFill, default: defaults.whisperGapFill,
-		              decode: { container, key, value in (try? container.decodeIfPresent(Bool.self, forKey: key)) ?? value }).eraseToAny()
+		              decode: { container, key, value in (try? container.decodeIfPresent(Bool.self, forKey: key)) ?? value }).eraseToAny(),
+		SettingsField(.performance, keyPath: \.performance, default: defaults.performance,
+		              decode: { container, key, value in (try? container.decodeIfPresent(PerformanceSettings.self, forKey: key)) ?? value }).eraseToAny(),
+		SettingsField(.globalShortcuts, keyPath: \.globalShortcuts, default: defaults.globalShortcuts,
+		              decode: { container, key, value in (try? container.decodeIfPresent(GlobalShortcuts.self, forKey: key)) ?? value }).eraseToAny(),
+		SettingsField(.dictationBoxConfig, keyPath: \.dictationBoxConfig, default: defaults.dictationBoxConfig,
+		              decode: { container, key, value in (try? container.decodeIfPresent(DictationBoxConfig.self, forKey: key)) ?? value }).eraseToAny()
 	]
 }
 

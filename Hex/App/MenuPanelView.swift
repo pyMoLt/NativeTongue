@@ -24,9 +24,10 @@ struct MenuBarIcon: View {
 struct MenuPanelView: View {
   @Bindable var store: StoreOf<AppFeature>
   let openSettings: () -> Void
+  var onClose: (() -> Void)? = nil
 
   var body: some View {
-    MenuPanelContent(store: store, openSettings: openSettings)
+    MenuPanelContent(store: store, openSettings: openSettings, onClose: onClose)
       .flowThemed(store.hexSettings.appearance)
   }
 }
@@ -34,11 +35,25 @@ struct MenuPanelView: View {
 private struct MenuPanelContent: View {
   @Bindable var store: StoreOf<AppFeature>
   let openSettings: () -> Void
+  let onClose: (() -> Void)?
   @Shared(.transcriptionHistory) private var history: TranscriptionHistory
   @Shared(.lastTranscript) private var lastTranscript: LastTranscript? = nil
   @State private var copied = false
+  @State private var isShowingQuickLearn = false
   @Namespace private var namespace
   @Environment(\.flowTheme) private var theme
+  @Environment(\.dismiss) private var dismiss
+
+  private func closeMenuPanel() {
+    onClose?()
+    NotificationCenter.default.post(name: .dismissMenuPanel, object: nil)
+    dismiss()
+  }
+
+  private func openSettingsAndClose() {
+    closeMenuPanel()
+    openSettings()
+  }
 
   private var settings: HexSettings { store.hexSettings }
 
@@ -60,7 +75,8 @@ private struct MenuPanelContent: View {
             set: { literal in store.$hexSettings.withLock { $0.streaming.punctuationMode = literal ? .literal : .automatic } }
           ),
           options: [FlowOption(false, "Streaming Normal"), FlowOption(true, "Streaming Literal")],
-          compact: true
+          compact: true,
+          width: nil
         )
         .frame(maxWidth: .infinity)
       }
@@ -83,11 +99,11 @@ private struct MenuPanelContent: View {
         .renderingMode(.template)
         .resizable()
         .scaledToFit()
-        .frame(width: 17, height: 17)
+        .frame(width: 15, height: 15)
         .foregroundStyle(.white)
-        .frame(width: 28, height: 28)
-        .background(LinearGradient(colors: [theme.accent, theme.companion], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 8, style: .continuous))
-      Text(AppBrand.name).flowFont(.headline, design: .rounded)
+        .frame(width: 26, height: 26)
+        .background(theme.accent, in: .rect(cornerRadius: 7, style: .continuous))
+      Text(AppBrand.name).flowFont(.headline)
       Spacer()
       statusPill
     }
@@ -111,38 +127,39 @@ private struct MenuPanelContent: View {
   // MARK: Mode
 
   private var modePills: some View {
-    GlassEffectContainer(spacing: 6) {
-      HStack(spacing: 4) {
-        modePill(.normal, "Normal", "waveform")
-        modePill(.literal, "Literal", "paragraphsign")
-        modePill(.streaming, "Streaming", "dot.radiowaves.left.and.right")
-      }
+    HStack(spacing: 3) {
+      modePill(.normal, "Normal", "waveform", shortcut: "1")
+      modePill(.literal, "Literal", "paragraphsign", shortcut: "2")
+      modePill(.streaming, "Streaming", "dot.radiowaves.left.and.right", shortcut: "3")
     }
+    .padding(3)
+    .flowCard()
   }
 
-  private func modePill(_ mode: DictationMode, _ title: String, _ symbol: String) -> some View {
+  private func modePill(_ mode: DictationMode, _ title: String, _ symbol: String, shortcut: KeyEquivalent) -> some View {
     let selected = settings.dictationMode == mode
     return Button {
-      withAnimation(theme.animation()) { _ = store.send(.settings(.setDictationMode(mode))) }
+      withAnimation(theme.animation(.smooth(duration: 0.24))) { _ = store.send(.settings(.setDictationMode(mode))) }
     } label: {
       VStack(spacing: 3) {
-        Image(systemName: symbol).flowFont(size: 14, weight: .semibold)
+        Image(systemName: symbol).flowFont(size: 13, weight: .semibold)
         Text(title).flowFont(.caption, weight: selected ? .semibold : .regular)
       }
       .foregroundStyle(selected ? Color.white : Color.primary)
       .frame(maxWidth: .infinity)
-      .padding(.vertical, 8)
+      .padding(.vertical, 7)
       .background {
         if selected {
-          RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .fill(LinearGradient(colors: [theme.accent, theme.companion], startPoint: .topLeading, endPoint: .bottomTrailing))
+          RoundedRectangle(cornerRadius: 11, style: .continuous)
+            .fill(theme.accent)
             .matchedGeometryEffect(id: "mode", in: namespace)
         }
       }
-      .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+      .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
     }
     .buttonStyle(.plain)
-    .flowSurface(RoundedRectangle(cornerRadius: 16, style: .continuous), interactive: true)
+    .keyboardShortcut(shortcut, modifiers: .command)
+    .help("\(title) mode (⌘\(shortcut.character))")
     .accessibilityLabel("\(title) mode")
     .accessibilityAddTraits(selected ? .isSelected : [])
   }
@@ -151,15 +168,37 @@ private struct MenuPanelContent: View {
 
   private var lastTranscriptCard: some View {
     VStack(alignment: .leading, spacing: 6) {
-      HStack(spacing: 6) {
-        Text("Last transcript").flowFont(.caption, weight: .semibold).foregroundStyle(.secondary)
-        if let latest {
-          Text(latest.date, format: .relative(presentation: .named))
-            .flowFont(.caption)
-            .foregroundStyle(.tertiary)
+      HStack(alignment: .center, spacing: 6) {
+        VStack(alignment: .leading, spacing: 1) {
+          Text("Last transcript").flowFont(.caption, weight: .semibold).foregroundStyle(.secondary)
+          if let latest {
+            Text(latest.date, format: .relative(presentation: .named))
+              .flowFont(.caption2)
+              .foregroundStyle(.tertiary)
+              .lineLimit(1)
+          }
         }
-        Spacer()
+        Spacer(minLength: 4)
         if let latest {
+          Button {
+            isShowingQuickLearn = true
+          } label: {
+            Image(systemName: "character.book.closed")
+              .foregroundStyle(.secondary)
+          }
+          .buttonStyle(.flowCompact)
+          .fixedSize()
+          .help("Add a word from this transcript to your vocabulary")
+          .accessibilityLabel("Add word to vocabulary")
+          .popover(isPresented: $isShowingQuickLearn, arrowEdge: .trailing) {
+            QuickLearnPopover(
+              transcriptText: latest.text,
+              defaultLanguage: settings.outputLanguage ?? "de",
+              onSave: { entry in store.send(.quickLearnWord(entry)) },
+              onDismiss: { isShowingQuickLearn = false }
+            )
+            .flowThemed(settings.appearance)
+          }
           Button {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(latest.text, forType: .string)
@@ -169,7 +208,9 @@ private struct MenuPanelContent: View {
             Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
           }
           .buttonStyle(.flowCompact)
-          .help("Copy the last transcript")
+          .fixedSize()
+          .keyboardShortcut("c", modifiers: .command)
+          .help("Copy the last transcript (⌘C)")
         }
       }
       if let latest {
@@ -230,7 +271,8 @@ private struct MenuPanelContent: View {
           Image(systemName: "eject")
         }
         .buttonStyle(.flowQuiet)
-        .help("Unload model (frees memory)")
+        .keyboardShortcut("e", modifiers: .command)
+        .help("Unload model (frees memory, ⌘E)")
         .accessibilityLabel("Unload model")
       }
     }
@@ -246,6 +288,7 @@ private struct MenuPanelContent: View {
       Button {
         let frontmost = NSWorkspace.shared.frontmostApplication
         let isSelf = frontmost?.bundleIdentifier == Bundle.main.bundleIdentifier
+        closeMenuPanel()
         store.send(.dictationBox(.present(
           targetBundleID: isSelf ? nil : frontmost?.bundleIdentifier,
           targetAppName: isSelf ? nil : frontmost?.localizedName,
@@ -254,12 +297,16 @@ private struct MenuPanelContent: View {
       } label: {
         Label("Dictation Box", systemImage: "text.below.photo").frame(maxWidth: .infinity)
       }
+      .keyboardShortcut("d", modifiers: .command)
+      .help("Open Dictation Box (⌘D)")
       Button {
         store.send(.setActiveTab(.files))
-        openSettings()
+        openSettingsAndClose()
       } label: {
         Label("Transcribe File", systemImage: "waveform.badge.plus").frame(maxWidth: .infinity)
       }
+      .keyboardShortcut("o", modifiers: .command)
+      .help("Transcribe audio or video files (⌘O)")
     }
     .buttonStyle(.flow)
   }
@@ -279,14 +326,18 @@ private struct MenuPanelContent: View {
       Spacer()
       Button("History") {
         store.send(.setActiveTab(.history))
-        openSettings()
+        openSettingsAndClose()
       }
-      Button("Settings…") { openSettings() }
+      .keyboardShortcut("y", modifiers: .command)
+      .help("History (⌘Y)")
+      Button("Settings…") { openSettingsAndClose() }
         .keyboardShortcut(",")
+        .help("Settings (⌘,)")
       Button("Quit") { NSApplication.shared.terminate(nil) }
         .keyboardShortcut("q")
+        .help("Quit (⌘Q)")
     }
-    .buttonStyle(.flowQuiet)
+    .buttonStyle(FlowButtonStyle(kind: .quiet, compact: true))
     .flowFont(.caption)
   }
 }

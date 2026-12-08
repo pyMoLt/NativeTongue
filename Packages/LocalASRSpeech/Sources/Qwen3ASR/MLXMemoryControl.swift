@@ -39,4 +39,10 @@ public extension MLXMemoryControl {
 		let snapshot = MLX.Memory.snapshot()
 		return (snapshot.activeMemory, snapshot.cacheMemory)
 	}
+
+	/// Highest MLX allocation since launch (bytes).
+	static var peakBytes: Int { MLX.Memory.snapshot().peakMemory }
+
+	/// Starts a new peak measurement (benchmarks).
+	static func resetPeak() { MLX.Memory.peakMemory = 0 }
 }

@@ -7,6 +7,19 @@ struct LLMModelDescriptor: Codable, Equatable, Identifiable, Sendable {
   enum SizeClass: String, Codable, Sendable { case tiny, small, medium, large, custom }
   enum Speed: String, Codable, Sendable { case fastest, fast, medium, slow, unknown }
   enum UseCase: String, Codable, Sendable { case auto, box }
+  /// Browse categories (Language models → Browse all models).
+  enum Category: String, Codable, CaseIterable, Sendable {
+    case compact, balanced, large, specialized
+
+    var title: String {
+      switch self {
+      case .compact: "Compact (< 2B)"
+      case .balanced: "Balanced (2B–4B)"
+      case .large: "Large (> 4B)"
+      case .specialized: "Specialized"
+      }
+    }
+  }
 
   let id: String
   let displayName: String
@@ -22,8 +35,30 @@ struct LLMModelDescriptor: Codable, Equatable, Identifiable, Sendable {
   let experimental: Bool
   let languages: [String]
   let blurb: String
+  /// Parameters in billions (effective for MoE/per-layer-embedding models); feeds the size filter.
+  var parameterBillions: Double?
+  /// Approximate memory while loaded, in GB; feeds the memory filter.
+  var ramEstimateGB: Double?
+  /// Explicit category; otherwise derived from the parameter count.
+  var categoryOverride: Category?
+  /// One of the curated start recommendations ("compact", "allround", "specialized").
+  var featuredSlot: String?
 
   var isCustom: Bool { sizeClass == .custom }
+
+  var category: Category {
+    if let categoryOverride { return categoryOverride }
+    guard let params = parameterBillions else { return .balanced }
+    if params < 2 { return .compact }
+    if params <= 4 { return .balanced }
+    return .large
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case id, displayName, family, repository, revision, variant, downloadSize, license, sizeClass, speed
+    case recommendedFor, experimental, languages, blurb, parameterBillions, ramEstimateGB, featuredSlot
+    case categoryOverride = "category"
+  }
 
   init(custom model: CustomLLMModel) {
     id = model.id
@@ -40,6 +75,10 @@ struct LLMModelDescriptor: Codable, Equatable, Identifiable, Sendable {
     experimental = true
     languages = []
     blurb = "Added from a Hugging Face link. Not tested by NativeTongue — check the result before relying on it."
+    parameterBillions = nil
+    ramEstimateGB = model.downloadBytes > 0 ? Double(model.downloadBytes) / 1e9 * 1.1 : nil
+    categoryOverride = nil
+    featuredSlot = nil
   }
 }
 
@@ -61,8 +100,68 @@ enum LLMModelCatalog {
     all(settings: settings).first { $0.id == id }
   }
 
+  /// The curated start recommendations, in slot order.
+  static let featuredSlots = ["compact", "allround", "specialized"]
+
+  static func featured(_ models: [LLMModelDescriptor]) -> [LLMModelDescriptor] {
+    featuredSlots.compactMap { slot in models.first { $0.featuredSlot == slot } }
+  }
+
   /// Suggested default for a use case (first catalog entry recommended for it).
   static func recommended(for useCase: LLMModelDescriptor.UseCase) -> LLMModelDescriptor? {
     bundled.first { $0.recommendedFor.contains(useCase) }
+  }
+}
+
+/// Filters of "Browse all models" (AI Post-Processing). Pure logic, tested in LLMModelCatalogTests.
+struct LLMModelFilter: Equatable {
+  enum Scope: String, CaseIterable { case all, installed, compact, balanced, large, specialized }
+  enum Params: String, CaseIterable { case any, under4, atLeast4 }
+  enum Memory: String, CaseIterable { case any, under2, from2to4, over4 }
+  enum SpeedFilter: String, CaseIterable { case any, fastest, fast, balanced }
+
+  var category: Scope = .all
+  var params: Params = .any
+  var memory: Memory = .any
+  var speed: SpeedFilter = .any
+  var search = ""
+
+  var isDefault: Bool { self == LLMModelFilter() }
+
+  func matches(_ model: LLMModelDescriptor, installed: Bool) -> Bool {
+    switch category {
+    case .all: break
+    case .installed: if !installed { return false }
+    case .compact: if model.category != .compact { return false }
+    case .balanced: if model.category != .balanced { return false }
+    case .large: if model.category != .large { return false }
+    case .specialized: if model.category != .specialized { return false }
+    }
+    if params != .any {
+      guard let value = model.parameterBillions else { return false }
+      if params == .under4, value >= 4 { return false }
+      if params == .atLeast4, value < 4 { return false }
+    }
+    if memory != .any {
+      guard let ram = model.ramEstimateGB else { return false }
+      switch memory {
+      case .any: break
+      case .under2: if ram >= 2 { return false }
+      case .from2to4: if ram < 2 || ram > 4 { return false }
+      case .over4: if ram <= 4 { return false }
+      }
+    }
+    switch speed {
+    case .any: break
+    case .fastest: if model.speed != .fastest { return false }
+    case .fast: if model.speed != .fast { return false }
+    case .balanced: if model.speed != .medium { return false }
+    }
+    let query = search.trimmingCharacters(in: .whitespaces)
+    if !query.isEmpty {
+      let haystack = "\(model.displayName) \(model.family) \(model.variant) \(model.repository)"
+      if !haystack.localizedCaseInsensitiveContains(query) { return false }
+    }
+    return true
   }
 }

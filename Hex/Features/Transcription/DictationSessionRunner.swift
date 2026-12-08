@@ -18,6 +18,8 @@ struct DictationSessionOutput: Equatable, Sendable {
   /// Words the engine was unsure about (confidence < 0.5), for the orange
   /// underline in the dictation box.
   var uncertainWords: [String] = []
+  /// Per-word timestamps (seconds relative to recording start) for Tape mode sync.
+  var wordTimings: [TranscriptWordTiming] = []
 }
 
 /// Turns one captured recording into a `DictationDocument`.
@@ -59,6 +61,8 @@ struct DictationSessionRunner {
     var literalTuningProfile: LiteralTuning?
     /// Whisper: decode skipped speech again (`WhisperGapFiller`), Normal and Literal.
     var whisperGapFill = true
+    /// Speed settings of this session (`nil`: current app settings).
+    var performance: PerformanceSettings?
   }
 
   /// Rendered session plus bookkeeping for the hotkey flow.
@@ -77,9 +81,18 @@ struct DictationSessionRunner {
       punctuation: request.mode == .literal && !request.bypassFormatting ? .suppressed : .natural,
       biasTerms: request.biasTerms
     )
+    options.performance = request.performance
     if request.bypassFormatting {
       let result = try await transcribeSamples(samples, request.model, options)
-      return DictationSessionOutput(document: DictationDocument(), language: result.detectedLanguage ?? fallbackLanguage, text: result.text, markdown: result.text, rawText: result.text)
+      let timings = result.words.map { TranscriptWordTiming(word: $0.text, startTime: $0.start, endTime: $0.end) }
+      return DictationSessionOutput(
+        document: DictationDocument(),
+        language: result.detectedLanguage ?? fallbackLanguage,
+        text: result.text,
+        markdown: result.text,
+        rawText: result.text,
+        wordTimings: timings
+      )
     }
 
     let descriptor = try? LocalASRModelCatalog.descriptor(named: request.model)
@@ -87,7 +100,7 @@ struct DictationSessionRunner {
     let tuning = request.mode == .literal && request.literalTuning ? (request.literalTuningProfile ?? descriptor.flatMap { Self.literalTuning(for: $0.backend) }) : nil
     options.literalTuning = tuning != nil
     // Gap fill: Whisper only, in Normal and (tuned) Literal mode, switchable in the settings.
-    let gapFill = descriptor?.backend == .whisperKitCoreML && request.whisperGapFill
+    let gapFill = (descriptor?.backend == .whisperKitCoreML || descriptor?.backend == .whisperMLX) && request.whisperGapFill
       && (request.mode == .normal || tuning?.gapFill == true)
     let utterances = UtteranceSegmenter.segment(samples, config: SegmenterConfig(minPauseMs: tuning?.decodeSegmentPauseMs ?? request.commandPauseMs))
     let collector = UncertainWordCollector()
@@ -129,21 +142,44 @@ struct DictationSessionRunner {
     let text = document.render(AssemblerOptions(language: language, mode: request.mode))
     let markdown = document.render(AssemblerOptions(language: language, mode: request.mode, format: .markdown))
     let rawText = aligned.map(\.text).joined(separator: " ")
+    let timings = Self.buildWordTimings(from: aligned, collected: await collector.timings)
     return DictationSessionOutput(
       document: document, language: language, text: text, markdown: markdown, rawText: rawText,
       // Low engine confidence, or probably a vocabulary term (orange marker,
       // the hover suggestions offer the term).
-      uncertainWords: await collector.words + document.hints.map(\.word)
+      uncertainWords: await collector.words + document.hints.map(\.word),
+      wordTimings: timings
     )
+  }
+
+  /// Prefers exact engine word timestamps when available; otherwise distributes
+  /// each aligned utterance's words across its measured audio sample range.
+  private static func buildWordTimings(
+    from aligned: [AlignedUtterance],
+    collected: [TranscriptWordTiming]
+  ) -> [TranscriptWordTiming] {
+    if !collected.isEmpty { return collected }
+    var out: [TranscriptWordTiming] = []
+    let sr = Double(TapeTimeline.sampleRate)
+    for item in aligned {
+      let startSec = Double(item.utterance.range.lowerBound) / sr
+      let endSec = Double(item.utterance.range.upperBound) / sr
+      guard endSec > startSec else { continue }
+      let words = TapeTimeline.synthesizeWords(from: item.text, in: startSec..<endSec)
+      out.append(contentsOf: words.map {
+        TranscriptWordTiming(word: $0.text, startTime: $0.startSec, endTime: $0.endSec)
+      })
+    }
+    return out
   }
 
   /// Literal fine-tuning per engine family (`LiteralTuning`): Whisper and Qwen
   /// have their own profile, every other batch engine the general rules.
   static func literalTuning(for backend: LocalASRBackend) -> LiteralTuning? {
     switch backend {
-    case .whisperKitCoreML: .whisper
+    case .whisperKitCoreML, .whisperMLX: .whisper
     case .qwen3MLX, .qwen3CoreAI: .qwen
-    case .parakeetFluidAudioCoreML, .canaryFluidAudioCoreML, .omiMedicalParakeetCoreML, .cohereMLX, .appleSpeechAnalyzer, .parakeetCoreAI: .general
+    case .parakeetFluidAudioCoreML, .canaryFluidAudioCoreML, .omiMedicalParakeetCoreML, .cohereMLX, .cohereCoreAI, .appleSpeechAnalyzer, .parakeetCoreAI: .general
     case .nemotronStreamingCoreML, .voxtralRealtimeMLX: nil
     }
   }
@@ -196,12 +232,16 @@ struct DictationSessionRunner {
   }
 }
 
-/// Collects low-confidence words from engine results.
+/// Collects low-confidence words and word timestamps from engine results.
 actor UncertainWordCollector {
   private(set) var words: [String] = []
+  private(set) var timings: [TranscriptWordTiming] = []
 
   func add(_ engineWords: [EngineWord]) {
     for word in engineWords {
+      if word.end >= word.start {
+        timings.append(TranscriptWordTiming(word: word.text, startTime: word.start, endTime: word.end))
+      }
       guard let confidence = word.confidence, confidence < 0.5 else { continue }
       let clean = word.text.trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
       if clean.count >= 3, !words.contains(clean) { words.append(clean) }

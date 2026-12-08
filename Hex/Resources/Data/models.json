@@ -31,11 +31,12 @@
     },
     "experimental": true,
     "streaming": "none",
-    "blurb": "NVIDIA's multilingual Canary on the Neural Engine. Handy for comparisons; slower and less accurate than Parakeet in our tests."
+    "blurb": "NVIDIA's multilingual Canary model on the Neural Engine, supporting German, English, French and Spanish. Useful as an alternative Core ML encoder-decoder model."
   },
   {
     "displayName": "Omi Med STT · English clinical · FP16 · Core ML",
     "internalName": "omi-med-stt-v1-en-fp16-coreml",
+    "speedTier": "fastest",
     "backend": "omiMedicalParakeetCoreML",
     "group": "medical",
     "literalRating": "limited",
@@ -88,7 +89,9 @@
       "supportsAutoLanguage": false,
       "tokenConfidences": false,
       "punctuationControl": "stripOnly",
-      "biasing": [],
+      "biasing": [
+        "ctcBoost"
+      ],
       "maxWindowSeconds": null,
       "diarization": false
     },
@@ -121,7 +124,9 @@
       "supportsAutoLanguage": true,
       "tokenConfidences": false,
       "punctuationControl": "stripOnly",
-      "biasing": [],
+      "biasing": [
+        "ctcBoost"
+      ],
       "maxWindowSeconds": null,
       "diarization": false
     },
@@ -147,7 +152,7 @@
       "en",
       "25 European languages"
     ],
-    "size": "FluidAudio / Core ML · multilingual · experimental",
+    "size": "FluidAudio / Core ML · multilingual · INT8-linear encoder",
     "storageSize": "632.3 MB",
     "capabilities": {
       "wordTimings": true,
@@ -156,13 +161,15 @@
       "supportsAutoLanguage": true,
       "tokenConfidences": false,
       "punctuationControl": "stripOnly",
-      "biasing": [],
+      "biasing": [
+        "ctcBoost"
+      ],
       "maxWindowSeconds": null,
       "diarization": false
     },
-    "experimental": true,
+    "experimental": false,
     "streaming": "emulated",
-    "blurb": "The fastest accurate option: three minutes of speech in about half a second, German and English included. Great for Normal mode; it may turn a spoken \"Punkt\" into \".\" by itself, so Literal is limited."
+    "blurb": "Very fast multilingual dictation on the Neural Engine across 25 European languages with a small memory footprint. Recommended for Normal mode; spoken punctuation in Literal mode is limited because the model sets punctuation on its own."
   },
   {
     "displayName": "Parakeet Ultra (Core AI) · macOS 27",
@@ -196,8 +203,7 @@
     },
     "experimental": true,
     "streaming": "native",
-    "blurb": "Experimental · macOS 27 only. Parakeet Ultra on Apple's new Core AI runtime with real live streaming and about a third of the memory (0.23 GB). In our tests slightly less accurate than the Core ML version, mostly on technical terms. Literal is limited: Parakeet may drop a spoken \"Komma\".",
-    "measured": "M5 Pro, 14 test clips: 11.6 % WER (Core ML version 9.4 %), 0.23 GB RAM, 3 min of audio in about 4 s. Streaming: 19.9 % WER vs 32.4 % for Nemotron."
+    "blurb": "Experimental · macOS 27 only. Parakeet Ultra on Apple's Core AI runtime with native live streaming and low memory usage across 25 European languages. Literal mode is limited because the model may convert spoken punctuation commands directly into marks."
   },
   {
     "displayName": "Qwen3-ASR 0.6B · 8-bit",
@@ -301,8 +307,52 @@
     },
     "experimental": true,
     "streaming": "emulated",
-    "blurb": "Experimental · macOS 27 only. Qwen3-ASR 1.7B on Apple's new Core AI runtime: as accurate as the MLX version with a tenth of the memory (about 0.8 GB instead of 7 GB), but about half as fast. Not well suited to Literal: the model cannot be kept from writing punctuation itself, so spoken commands like \"Komma\" can get lost when you speak fluently.",
-    "measured": "M5 Pro, 14 test clips: 10.7 % WER (MLX version 10.2 %), 0.64-0.76 GB RAM instead of 7.2 GB, 3 min of audio in about 21 s."
+    "blurb": "Experimental · macOS 27 only. Qwen3-ASR 1.7B on Apple's Core AI runtime with a smaller memory footprint than the MLX build. Limited in Literal mode because punctuation tokens cannot be suppressed in the compiled graph."
+  },
+  {
+    "displayName": "Cohere Transcribe 2 Nano (Core AI) · macOS 27",
+    "internalName": "cohere-transcribe-2-nano-coreai",
+    "backend": "cohereCoreAI",
+    "repository": "coder543/cohere-transcribe-2.0-nano-glade",
+    "revision": "9d6739275599e58811edd41862466767ee7db9e8",
+    "precision": "W8A16 · Core AI (Neural Engine)",
+    "license": "Apache-2.0 model and bundle; NativeTongue Core AI host",
+    "languages": [
+      "de",
+      "en",
+      "fr",
+      "es",
+      "it",
+      "pt",
+      "nl",
+      "pl",
+      "el",
+      "ar",
+      "ja",
+      "zh",
+      "vi",
+      "ko"
+    ],
+    "size": "Core AI · macOS 27 only · experimental",
+    "storageSize": "~0.54 GB",
+    "minimumOS": "27.0",
+    "capabilities": {
+      "wordTimings": false,
+      "contextPrompt": false,
+      "languageHint": true,
+      "supportsAutoLanguage": true,
+      "tokenConfidences": false,
+      "punctuationControl": "stripOnly",
+      "biasing": [],
+      "maxWindowSeconds": null,
+      "diarization": false
+    },
+    "group": "experimental",
+    "literalRating": "limited",
+    "recommendedFor": [],
+    "experimental": true,
+    "streaming": "emulated",
+    "blurb": "Experimental · macOS 27 only. Cohere Transcribe 2 Nano running on the Neural Engine via Core AI: low power draw and compact memory footprint across 14 languages while keeping the GPU free. Spoken punctuation in Literal mode is limited."
   },
   {
     "displayName": "Whisper Tiny",
@@ -415,8 +465,7 @@
     "group": "recommended",
     "literalRating": "reliable",
     "recommendedFor": [
-      "literal",
-      "normal"
+      "literal"
     ],
     "repository": "argmaxinc/whisperkit-coreml",
     "precision": "FP16",
@@ -443,11 +492,78 @@
     },
     "experimental": false,
     "streaming": "emulated",
-    "blurb": "Our all-round pick: accurate German and English, and the most reliable model for Literal mode with spoken punctuation."
+    "blurb": "Recommended for Literal mode: reliable recognition of spoken punctuation commands with decoder-level punctuation suppression, broad language support and balanced speed."
+  },
+  {
+    "displayName": "Whisper Large v3 Turbo · 8-bit · MLX",
+    "internalName": "whisper-large-v3-turbo-8bit-mlx",
+    "backend": "whisperMLX",
+    "group": "general",
+    "literalRating": "reliable",
+    "recommendedFor": [],
+    "repository": "mlx-community/whisper-large-v3-turbo-8bit",
+    "revision": "62103fc276a35fdc76e318f314d8ff47987fba89",
+    "precision": "8-bit MLX (affine, group 64)",
+    "license": "MIT model (OpenAI Whisper); MIT port (mlx-whisper)",
+    "languages": [
+      "de",
+      "en",
+      "multilingual"
+    ],
+    "size": "MLX / GPU · multilingual · 8-bit",
+    "storageSize": "~864 MB",
+    "capabilities": {
+      "wordTimings": true,
+      "contextPrompt": false,
+      "languageHint": true,
+      "supportsAutoLanguage": true,
+      "tokenConfidences": true,
+      "punctuationControl": "decoderSuppression",
+      "biasing": [],
+      "maxWindowSeconds": 30,
+      "diarization": false
+    },
+    "experimental": false,
+    "streaming": "emulated",
+    "blurb": "Whisper Large v3 Turbo running natively on the GPU with MLX: fast and memory-friendly at 8-bit. Decoder-level punctuation suppression for Literal mode and word timestamps."
+  },
+  {
+    "displayName": "Whisper Large v3 Turbo · FP16 · MLX",
+    "internalName": "whisper-large-v3-turbo-fp16-mlx",
+    "backend": "whisperMLX",
+    "group": "experimental",
+    "literalRating": "reliable",
+    "recommendedFor": [],
+    "repository": "mlx-community/whisper-large-v3-turbo",
+    "revision": "a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb",
+    "precision": "FP16",
+    "license": "MIT model (OpenAI Whisper); MIT port (mlx-whisper)",
+    "languages": [
+      "de",
+      "en",
+      "multilingual"
+    ],
+    "size": "MLX / GPU · multilingual · FP16",
+    "storageSize": "~1.61 GB",
+    "capabilities": {
+      "wordTimings": true,
+      "contextPrompt": false,
+      "languageHint": true,
+      "supportsAutoLanguage": true,
+      "tokenConfidences": true,
+      "punctuationControl": "decoderSuppression",
+      "biasing": [],
+      "maxWindowSeconds": 30,
+      "diarization": false
+    },
+    "experimental": true,
+    "streaming": "emulated",
+    "blurb": "Whisper Large v3 Turbo on MLX at full FP16 precision. Same model as the 8-bit version at full precision and twice the size."
   },
   {
     "displayName": "Whisper Large v3 Turbo German · 6-bit · Core ML",
     "internalName": "whisper-large-v3-turbo-german-6bit",
+    "speedTier": "fast",
     "backend": "whisperKitCoreML",
     "group": "general",
     "literalRating": "reliable",
@@ -475,16 +591,16 @@
     },
     "experimental": false,
     "streaming": "emulated",
-    "blurb": "Whisper Turbo fine-tuned on German speech by primeline (community Core ML conversion). Needs about half the memory of Turbo and kept long term lists complete in our tests; on short Literal dictations it sometimes changes word forms. German only."
+    "blurb": "German fine-tune of Whisper Large v3 Turbo by primeline (6-bit Core ML conversion). Compact memory footprint with reliable Literal punctuation suppression; German only."
   },
   {
-    "displayName": "Cohere Transcribe 2B · 8-bit · MLX",
-    "internalName": "cohere-transcribe-2b-8bit-mlx",
+    "displayName": "Cohere Transcribe 2 Nano · 8-bit · MLX",
+    "internalName": "cohere-transcribe-2-nano-8bit-mlx",
     "backend": "cohereMLX",
-    "repository": "aufklarer/Cohere-Transcribe-2B-MLX-8bit",
-    "revision": "924ad09b5bc13619c16248d2c6b625b430e9e192",
-    "precision": "8-bit MLX",
-    "license": "Apache-2.0 model and runtime",
+    "repository": "mlx-community/cohere-transcribe-2.0-nano-8bit",
+    "revision": "a672c2ff33b580749bd81473b4526a1a0b021e9f",
+    "precision": "8-bit MLX (affine, group 64)",
+    "license": "Apache-2.0 model; MIT port (mlx-audio)",
     "languages": [
       "de",
       "en",
@@ -501,29 +617,79 @@
       "vi",
       "ko"
     ],
-    "size": "MLX / GPU · 2B · multilingual · experimental",
-    "storageSize": "~2.42 GB",
+    "size": "MLX / GPU · 450M · 14 languages · 8-bit",
+    "storageSize": "~0.57 GB",
     "capabilities": {
-      "wordTimings": false,
+      "wordTimings": true,
       "contextPrompt": false,
       "languageHint": true,
-      "supportsAutoLanguage": false,
+      "supportsAutoLanguage": true,
       "tokenConfidences": false,
-      "punctuationControl": "stripOnly",
+      "punctuationControl": "decoderSuppression",
       "biasing": [],
       "maxWindowSeconds": null,
       "diarization": false
     },
-    "group": "experimental",
+    "group": "recommended",
     "literalRating": "limited",
-    "recommendedFor": [],
-    "experimental": true,
-    "streaming": "none",
-    "blurb": "Cohere's 2B transcription model on the GPU. Accurate but heavy; experimental."
+    "recommendedFor": [
+      "normal"
+    ],
+    "experimental": false,
+    "streaming": "emulated",
+    "blurb": "Compact and fast 14-language model with low memory usage and clean Normal-mode output that removes speech fillers. Recommended as a lightweight Normal-mode model; Literal mode suppresses model punctuation, though rapid unpaused commands can still be missed."
+  },
+  {
+    "displayName": "Cohere Transcribe 2 · 8-bit · MLX",
+    "internalName": "cohere-transcribe-2-8bit-mlx",
+    "speedTier": "fast",
+    "backend": "cohereMLX",
+    "repository": "mlx-community/cohere-transcribe-2.0-8bit",
+    "revision": "062c60e1cbad7fdb2591235b569fb8ba6b709f8b",
+    "precision": "8-bit MLX (affine, group 64)",
+    "license": "Apache-2.0 model; MIT port (mlx-audio)",
+    "languages": [
+      "de",
+      "en",
+      "fr",
+      "es",
+      "it",
+      "pt",
+      "nl",
+      "pl",
+      "el",
+      "ar",
+      "ja",
+      "zh",
+      "vi",
+      "ko"
+    ],
+    "size": "MLX / GPU · 2B · 14 languages · 8-bit",
+    "storageSize": "~2.57 GB",
+    "capabilities": {
+      "wordTimings": true,
+      "contextPrompt": false,
+      "languageHint": true,
+      "supportsAutoLanguage": true,
+      "tokenConfidences": false,
+      "punctuationControl": "decoderSuppression",
+      "biasing": [],
+      "maxWindowSeconds": null,
+      "diarization": false
+    },
+    "group": "recommended",
+    "literalRating": "limited",
+    "recommendedFor": [
+      "normal"
+    ],
+    "experimental": false,
+    "streaming": "emulated",
+    "blurb": "High-accuracy 14-language model with very low word error rates, strong handling of technical terminology and mixed-language speech, and automatic filler removal in Normal mode. Recommended for Normal mode (~2.4 GB memory); Literal mode suppresses model punctuation, though rapid unpaused commands can still be missed."
   },
   {
     "displayName": "Apple SpeechAnalyzer · Dictation · On-device",
     "internalName": "apple-speechanalyzer-dictation",
+    "speedTier": "fastest",
     "backend": "appleSpeechAnalyzer",
     "repository": "Apple on-device speech assets",
     "revision": null,
@@ -583,7 +749,9 @@
       "supportsAutoLanguage": true,
       "tokenConfidences": false,
       "punctuationControl": "stripOnly",
-      "biasing": [],
+      "biasing": [
+        "shallowFusion"
+      ],
       "maxWindowSeconds": null,
       "diarization": false
     },

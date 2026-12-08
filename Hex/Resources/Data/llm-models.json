@@ -16,7 +16,9 @@
       "de",
       "en"
     ],
-    "blurb": "A tiny, very fast model. Only for simple clean-up of short texts; expect mistakes on German grammar."
+    "blurb": "A tiny, very fast model. Only for simple clean-up of short texts; expect mistakes on German grammar.",
+    "parameterBillions": 0.35,
+    "ramEstimateGB": 0.6
   },
   {
     "id": "qwen35-0.8b-8bit",
@@ -35,7 +37,9 @@
       "de",
       "en"
     ],
-    "blurb": "Small and quick. Good for fixing punctuation and capitalisation after every dictation; less reliable for rewriting."
+    "blurb": "Small and quick. Good for fixing punctuation and capitalisation after every dictation; less reliable for rewriting.",
+    "parameterBillions": 0.8,
+    "ramEstimateGB": 1.3
   },
   {
     "id": "qwen35-0.8b-bf16",
@@ -54,7 +58,9 @@
       "de",
       "en"
     ],
-    "blurb": "The same small Qwen without compression, slightly more accurate than the 8-bit version."
+    "blurb": "The same small Qwen without compression, slightly more accurate than the 8-bit version.",
+    "parameterBillions": 0.8,
+    "ramEstimateGB": 2.1
   },
   {
     "id": "lfm25-1.2b-8bit",
@@ -73,7 +79,9 @@
       "de",
       "en"
     ],
-    "blurb": "Built for on-device use and very fast. German is officially supported; a good light choice for automatic clean-up."
+    "blurb": "Built for on-device use and very fast. German is officially supported; a good light choice for automatic clean-up.",
+    "parameterBillions": 1.2,
+    "ramEstimateGB": 1.6
   },
   {
     "id": "llama32-1b-8bit",
@@ -92,7 +100,9 @@
       "de",
       "en"
     ],
-    "blurb": "Meta's small model with official German support. A solid reference for comparison."
+    "blurb": "Meta's small model with official German support. A solid reference for comparison.",
+    "parameterBillions": 1.2,
+    "ramEstimateGB": 1.7
   },
   {
     "id": "granite40h-1b-8bit",
@@ -111,7 +121,9 @@
       "de",
       "en"
     ],
-    "blurb": "IBM's hybrid model that stays light on memory. Supports German among other European languages."
+    "blurb": "IBM's hybrid model that stays light on memory. Supports German among other European languages.",
+    "parameterBillions": 1.5,
+    "ramEstimateGB": 1.9
   },
   {
     "id": "eurollm-1.7b-bf16",
@@ -130,7 +142,9 @@
       "de",
       "en"
     ],
-    "blurb": "Trained in Europe on all EU languages. Strong German for its size; larger download because it is not compressed."
+    "blurb": "Trained in Europe on all EU languages. Strong German for its size; larger download because it is not compressed.",
+    "parameterBillions": 1.7,
+    "ramEstimateGB": 3.9
   },
   {
     "id": "qwen35-2b-8bit",
@@ -149,7 +163,10 @@
       "de",
       "en"
     ],
-    "blurb": "Fast and light. Good for punctuation, grammar and spoken commands; misses more medical names and mixed-language commands than the 4B model."
+    "blurb": "Fast and light. Good for punctuation, grammar and spoken commands; misses more medical names and mixed-language commands than the 4B model.",
+    "parameterBillions": 2.0,
+    "ramEstimateGB": 3.2,
+    "featuredSlot": "compact"
   },
   {
     "id": "qwen35-2b-6bit",
@@ -168,7 +185,9 @@
       "de",
       "en"
     ],
-    "blurb": "Qwen3.5 2B with a little more compression: less memory, nearly the same quality."
+    "blurb": "Qwen3.5 2B with a little more compression: less memory, nearly the same quality.",
+    "parameterBillions": 2.0,
+    "ramEstimateGB": 2.6
   },
   {
     "id": "salamandra-2b-bf16",
@@ -187,7 +206,30 @@
       "de",
       "en"
     ],
-    "blurb": "From the Barcelona Supercomputing Center, trained on 35 European languages. Uncompressed, so the download is large."
+    "blurb": "From the Barcelona Supercomputing Center, trained on 35 European languages. Uncompressed, so the download is large.",
+    "parameterBillions": 2.3,
+    "ramEstimateGB": 5.2
+  },
+  {
+    "id": "lfm3-1.7b-8bit",
+    "displayName": "LFM3 1.7B",
+    "family": "Liquid LFM3",
+    "repository": "LiquidAI/LFM3-1.7B-MLX-8bit",
+    "revision": "4d6d94c9c2c2f249f1f740f4f08e071b0dbfe099",
+    "variant": "8-bit",
+    "downloadSize": "1.86 GB",
+    "license": "LFM Open License",
+    "sizeClass": "small",
+    "speed": "fast",
+    "recommendedFor": [],
+    "experimental": true,
+    "languages": [
+      "de",
+      "en"
+    ],
+    "blurb": "Liquid's newest compact model. Fast, but in clean-up it often drops words or adds comments; better suited to short rewrites.",
+    "parameterBillions": 1.7,
+    "ramEstimateGB": 2.4
   },
   {
     "id": "lfm25-2.6b-8bit",
@@ -206,7 +248,9 @@
       "de",
       "en"
     ],
-    "blurb": "The larger fast Liquid model. Worth a try when the small models make too many mistakes."
+    "blurb": "The larger fast Liquid model. Worth a try when the small models make too many mistakes.",
+    "parameterBillions": 2.6,
+    "ramEstimateGB": 3.4
   },
   {
     "id": "minicpm5-1b-8bit",
@@ -225,7 +269,9 @@
       "de",
       "en"
     ],
-    "blurb": "Small and light on-device model by OpenBMB, lowest hallucination rate in Artificial Analysis' knowledge test. Untested in NativeTongue."
+    "blurb": "Small and light on-device model by OpenBMB designed for low hallucination on short edits.",
+    "parameterBillions": 1.0,
+    "ramEstimateGB": 1.5
   },
   {
     "id": "minicpm5-2b-4bit",
@@ -244,7 +290,9 @@
       "de",
       "en"
     ],
-    "blurb": "Small and fast on-device model by OpenBMB. Untested in NativeTongue."
+    "blurb": "Compact, fast on-device chat model by OpenBMB with a small memory footprint.",
+    "parameterBillions": 2.0,
+    "ramEstimateGB": 1.8
   },
   {
     "id": "g9v3-3b-4bit",
@@ -263,7 +311,9 @@
       "de",
       "en"
     ],
-    "blurb": "Small and light, low hallucination (AI9Stars; community MLX conversion). Untested in NativeTongue."
+    "blurb": "Compact community 4-bit MLX conversion aimed at lightweight local text clean-up.",
+    "parameterBillions": 3.0,
+    "ramEstimateGB": 2.0
   },
   {
     "id": "granite42-3b-4bit",
@@ -282,7 +332,9 @@
       "de",
       "en"
     ],
-    "blurb": "Compact IBM model with German support, MLX build by IBM. Untested in NativeTongue."
+    "blurb": "Compact IBM Granite 4.2 model with German support in an official 4-bit MLX build.",
+    "parameterBillions": 3.0,
+    "ramEstimateGB": 2.5
   },
   {
     "id": "ministral3-3b-4bit",
@@ -301,7 +353,9 @@
       "de",
       "en"
     ],
-    "blurb": "Mistral's small European model with official German support. A good candidate for the dictation box."
+    "blurb": "Mistral's small European model with official German support. A good candidate for the dictation box.",
+    "parameterBillions": 3.4,
+    "ramEstimateGB": 3.2
   },
   {
     "id": "llama32-3b-8bit",
@@ -320,7 +374,9 @@
       "de",
       "en"
     ],
-    "blurb": "The larger Llama 3.2 with official German support."
+    "blurb": "The larger Llama 3.2 with official German support.",
+    "parameterBillions": 3.2,
+    "ramEstimateGB": 4.0
   },
   {
     "id": "granite41-3b-8bit",
@@ -339,16 +395,18 @@
       "de",
       "en"
     ],
-    "blurb": "IBM's 2026 compact model. Careful and literal, which suits clean-up without rewriting."
+    "blurb": "IBM's 2026 compact model. Careful and literal, which suits clean-up without rewriting.",
+    "parameterBillions": 3.0,
+    "ramEstimateGB": 4.4
   },
   {
-    "id": "qwen35-4b-4bit",
+    "id": "qwen35-4b-nvfp4",
     "displayName": "Qwen3.5 4B",
     "family": "Qwen3.5",
-    "repository": "mlx-community/Qwen3.5-4B-MLX-4bit",
-    "revision": "32f3e8ecf65426fc3306969496342d504bfa13f3",
-    "variant": "4-bit",
-    "downloadSize": "3.06 GB",
+    "repository": "mlx-community/Qwen3.5-4B-nvfp4",
+    "revision": "e9e620ef9bca1b0921150940a91f94585fe14a5e",
+    "variant": "NVFP4",
+    "downloadSize": "3.03 GB",
     "license": "Apache-2.0",
     "sizeClass": "large",
     "speed": "medium",
@@ -361,7 +419,31 @@
       "de",
       "en"
     ],
-    "blurb": "Our recommended model for automatic clean-up and the dictation box: in our tests it got all ten quality checks right (spoken commands, grammar, names, mixed languages) at about half a second per sentence."
+    "blurb": "Recommended all-round model for automatic clean-up and the dictation box. The NVFP4 build keeps the speed and size of 4-bit and corrects misheard terms more reliably.",
+    "parameterBillions": 4.0,
+    "ramEstimateGB": 3.7,
+    "featuredSlot": "allround"
+  },
+  {
+    "id": "qwen35-4b-4bit",
+    "displayName": "Qwen3.5 4B",
+    "family": "Qwen3.5",
+    "repository": "mlx-community/Qwen3.5-4B-MLX-4bit",
+    "revision": "32f3e8ecf65426fc3306969496342d504bfa13f3",
+    "variant": "4-bit",
+    "downloadSize": "3.06 GB",
+    "license": "Apache-2.0",
+    "sizeClass": "large",
+    "speed": "medium",
+    "recommendedFor": [],
+    "experimental": false,
+    "languages": [
+      "de",
+      "en"
+    ],
+    "blurb": "Affine 4-bit build of the all-round Qwen3.5 4B: strong German and English grammar and reliable handling of names and mixed-language text.",
+    "parameterBillions": 4.0,
+    "ramEstimateGB": 3.6
   },
   {
     "id": "qwen35-4b-8bit",
@@ -380,7 +462,9 @@
       "de",
       "en"
     ],
-    "blurb": "For maximum quality: our recommended Qwen3.5 4B with 8-bit instead of 4-bit weights, a little more precise wording for about 5 GB of memory. Not yet tested in our quality checks; slower than the 4-bit version."
+    "blurb": "For maximum quality: Qwen3.5 4B with 8-bit weights for slightly more precise phrasing at around 5 GB of memory; slower than the 4-bit version.",
+    "parameterBillions": 4.0,
+    "ramEstimateGB": 5.9
   },
   {
     "id": "gemma4-e2b-4bit",
@@ -399,7 +483,9 @@
       "de",
       "en"
     ],
-    "blurb": "Google's efficient Gemma 4 with strong multilingual writing. The download includes image and audio parts the app does not use."
+    "blurb": "Google's efficient Gemma 4 with strong multilingual writing. The download includes image and audio parts the app does not use.",
+    "parameterBillions": 2.0,
+    "ramEstimateGB": 4.1
   },
   {
     "id": "gemma4-e4b-4bit",
@@ -418,7 +504,32 @@
       "de",
       "en"
     ],
-    "blurb": "The bigger Gemma 4 for the best wording in the dictation box. Needs more memory and time."
+    "blurb": "The bigger Gemma 4 for the best wording in the dictation box. Needs more memory and time.",
+    "parameterBillions": 4.0,
+    "ramEstimateGB": 5.9
+  },
+  {
+    "id": "medgemma2-e4b-mxfp4",
+    "displayName": "MedGemma 2 E4B",
+    "family": "MedGemma 2",
+    "repository": "nativ-community/medgemma-2-E4B-it-mxfp4",
+    "revision": "16ad67b3601beb6a28ae50190ae5c6e91131ea3f",
+    "variant": "MXFP4",
+    "downloadSize": "4.96 GB",
+    "license": "Health AI Developer Foundations Terms",
+    "sizeClass": "large",
+    "speed": "slow",
+    "recommendedFor": [],
+    "experimental": true,
+    "languages": [
+      "de",
+      "en"
+    ],
+    "blurb": "Google's medical Gemma for clinical wording and task lists. Not a medical device: check every result. Short German sentences are sometimes left uncorrected.",
+    "parameterBillions": 4.0,
+    "ramEstimateGB": 4.8,
+    "category": "specialized",
+    "featuredSlot": "specialized"
   },
   {
     "id": "gemma4-12b-8bit",
@@ -437,7 +548,9 @@
       "de",
       "en"
     ],
-    "blurb": "For maximum quality: the largest model in the list, for the best wording in the dictation box. Needs about 13 GB of memory (a Mac with 32 GB or more) and noticeably more time per sentence. Not yet tested in our quality checks."
+    "blurb": "For maximum quality: the largest model in the catalog, suited to refined phrasing in the dictation box. Requires about 13 GB of memory (recommended on Macs with 32 GB or more) and noticeably more time per sentence.",
+    "parameterBillions": 12.0,
+    "ramEstimateGB": 14.2
   },
   {
     "id": "lfm25-8b-a1b-4bit",
@@ -456,6 +569,8 @@
       "de",
       "en"
     ],
-    "blurb": "A mixture-of-experts model: knowledge of an 8B model at roughly the speed of a 1B one, but it needs about 5 GB of memory."
+    "blurb": "A mixture-of-experts model: knowledge of an 8B model at roughly the speed of a 1B one, but it needs about 5 GB of memory.",
+    "parameterBillions": 8.3,
+    "ramEstimateGB": 5.5
   }
 ]

@@ -14,16 +14,16 @@ struct FlowBackdrop: View {
 
   var body: some View {
     let dark = scheme == .dark
-    let base = dark ? Color(red: 0.075, green: 0.075, blue: 0.10) : Color(red: 0.965, green: 0.965, blue: 0.985)
+    let base = dark ? Color(red: 0.085, green: 0.088, blue: 0.105) : Color(red: 0.962, green: 0.964, blue: 0.976)
     let strength: Double = switch theme.background {
-    case .vivid: dark ? 0.55 : 0.42
-    case .subtle: dark ? 0.32 : 0.24
+    case .vivid: dark ? 0.28 : 0.22
+    case .subtle: dark ? 0.15 : 0.12
     case .off: 0
     }
     let layout = Self.layouts[abs(variant) % Self.layouts.count]
-    let a = theme.accent.opacity(strength)
-    let b = theme.companion.opacity(strength)
-    let soft = theme.accent.opacity(strength * 0.45)
+    let a = base.mix(with: theme.accent, by: strength)
+    let b = base.mix(with: theme.companion, by: strength)
+    let soft = base.mix(with: theme.accent, by: strength * 0.45)
     let colors: [Color] = layout.colors.map { slot in
       switch slot {
       case 0: base
@@ -33,6 +33,7 @@ struct FlowBackdrop: View {
       }
     }
     MeshGradient(width: 3, height: 3, points: layout.points, colors: colors, background: base)
+      .background(base)
       .ignoresSafeArea()
       .animation(theme.animation(.smooth(duration: 1.1)), value: variant)
       .animation(theme.animation(.smooth(duration: 0.6)), value: theme)
@@ -69,22 +70,26 @@ private struct FlowSurface<S: InsettableShape>: ViewModifier {
 
   func body(content: Content) -> some View {
     let dark = scheme == .dark
-    let tint = highlighted ? theme.accent.opacity(dark ? 0.32 : 0.22) : nil
-    let outline = contrast == .increased ? Color.primary.opacity(0.35) : Color.white.opacity(dark ? 0.08 : 0.45)
+    let tint = highlighted ? theme.accent.opacity(dark ? 0.20 : 0.13) : nil
+    let outline = contrast == .increased
+      ? Color.primary.opacity(0.35)
+      : Color.primary.opacity(dark ? 0.10 : 0.08)
+    let highlightedOutline = highlighted ? theme.accent.opacity(dark ? 0.45 : 0.38) : outline
     switch theme.glass {
     case .clear:
       content
         .glassEffect(interactive ? Glass.regular.tint(tint).interactive() : Glass.regular.tint(tint), in: shape)
+        .overlay(shape.strokeBorder(highlightedOutline, lineWidth: highlighted ? 1 : 0.5))
     case .frosted:
       content
-        .background((dark ? Color.white.opacity(0.05) : Color.white.opacity(0.52)), in: shape)
+        .background((dark ? Color.white.opacity(0.055) : Color.white.opacity(0.62)), in: shape)
         .glassEffect(interactive ? Glass.regular.tint(tint).interactive() : Glass.regular.tint(tint), in: shape)
-        .overlay(shape.strokeBorder(outline, lineWidth: 0.5))
+        .overlay(shape.strokeBorder(highlightedOutline, lineWidth: highlighted ? 1 : 0.5))
     case .solid:
       content
         .background(Color(nsColor: .controlBackgroundColor), in: shape)
         .background(tint ?? .clear, in: shape)
-        .overlay(shape.strokeBorder(Color.primary.opacity(contrast == .increased ? 0.35 : 0.08), lineWidth: 0.5))
+        .overlay(shape.strokeBorder(highlightedOutline, lineWidth: highlighted ? 1 : 0.5))
     }
   }
 }
@@ -96,7 +101,12 @@ extension View {
     modifier(FlowSurface(shape: shape, interactive: interactive, highlighted: highlighted))
   }
 
-  /// Pill-shaped surface (rows, fields, chips).
+  /// Card surface for grouped settings rows and model cards.
+  func flowCard(highlighted: Bool = false) -> some View {
+    flowSurface(RoundedRectangle(cornerRadius: FlowMetrics.cardRadius, style: .continuous), highlighted: highlighted)
+  }
+
+  /// Rounded surface for single-row fields and standalone rows.
   func flowPill(highlighted: Bool = false) -> some View {
     flowSurface(RoundedRectangle(cornerRadius: FlowMetrics.pillRadius, style: .continuous), highlighted: highlighted)
   }
@@ -108,12 +118,18 @@ extension View {
 }
 
 enum FlowMetrics {
-  static let pillRadius: CGFloat = 22
-  static let panelRadius: CGFloat = 24
-  static let contentWidth: CGFloat = 700
+  static let cardRadius: CGFloat = 14
+  static let pillRadius: CGFloat = 14
+  static let panelRadius: CGFloat = 16
+  static let sidebarRadius: CGFloat = 22
+  static let contentWidth: CGFloat = 680
   static let pagePadding: CGFloat = 28
   static let groupSpacing: CGFloat = 22
-  static let pillSpacing: CGFloat = 6
+  static let pillSpacing: CGFloat = 8
   static let rowMinHeight: CGFloat = 44
-  static let rowInsets = EdgeInsets(top: 10, leading: 18, bottom: 10, trailing: 12)
+  static let rowInsets = EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 14)
+  static let controlWidth: CGFloat = 252
+  static let controlHeight: CGFloat = 28
+  static let valueWidth: CGFloat = 52
+  static let sliderWidth: CGFloat = controlWidth - valueWidth - 10
 }

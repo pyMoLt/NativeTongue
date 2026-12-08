@@ -323,4 +323,96 @@ final class StreamingSmokeTests: XCTestCase {
     }
     await host.unloadAll()
   }
+
+  private static let terminologyBenchmarkTerms = [
+    "Mycophenolatmofetil", "Pembrolizumab", "Apixaban", "Rivaroxaban",
+    "Glomerulonephritis", "Urothelkarzinom", "Thrombozytopenie", "Jejunum",
+    "SwiftUI", "AVFoundation", "WhisperKit", "CoreML", "SQLite", "PostgreSQL",
+    "FluidAudio", "Parakeet", "Qwen", "NumPy", "FastAPI", "Xcode",
+  ]
+
+  func testNemotronVocabularyBiasing() async throws {
+    let chunk = StreamingSettings().nemotronChunkMs
+    guard NemotronStreamingEngine.isInstalled(chunkMs: chunk) else { throw XCTSkip("Nemotron \(chunk) ms not installed") }
+    let samples = try recording()
+    let engine = try await StreamingEngineHost.shared.nemotronEngine(chunkMs: chunk)
+    await engine.configureBiasTerms([])
+    let baseline = try await stream(engine, samples)
+    await engine.configureBiasTerms(Self.terminologyBenchmarkTerms)
+    let boosted = try await stream(engine, samples)
+    await StreamingEngineHost.shared.unloadAll()
+
+    let baseHits = Self.terminologyBenchmarkTerms.filter { baseline.text.localizedCaseInsensitiveContains($0) }
+    let boostHits = Self.terminologyBenchmarkTerms.filter { boosted.text.localizedCaseInsensitiveContains($0) }
+    let summary = """
+    Nemotron 3.5 (\(chunk)ms) Vocabulary Biasing on Terminology-de-en.m4a:
+    Baseline: \(baseHits.count)/\(Self.terminologyBenchmarkTerms.count) (\(String(format: "%.2f", baseline.seconds)) s) — \(baseHits.joined(separator: ", "))
+    Boosted:  \(boostHits.count)/\(Self.terminologyBenchmarkTerms.count) (\(String(format: "%.2f", boosted.seconds)) s) — \(boostHits.joined(separator: ", "))
+    Gained:   \(boostHits.filter { !baseHits.contains($0) }.joined(separator: ", "))
+    Lost:     \(baseHits.filter { !boostHits.contains($0) }.joined(separator: ", "))
+    """
+    try? FileManager.default.createDirectory(at: reportDirectory, withIntermediateDirectories: true)
+    try? (summary + "\n\n--- BASELINE ---\n\(baseline.text)\n\n--- BOOSTED ---\n\(boosted.text)\n")
+      .write(to: reportDirectory.appendingPathComponent("nemotron-vocab-bias.txt"), atomically: true, encoding: .utf8)
+    print(summary)
+    XCTAssertGreaterThan(boosted.text.split(separator: " ").count, 100)
+  }
+
+  /// Explicit opt-in benchmark (set LOCAL_ASR_CTC_BENCH_DIR) so regular test runs never touch the network.
+  func testParakeetCTCVocabularyBoosting() async throws {
+    guard let ctcPath = ProcessInfo.processInfo.environment["LOCAL_ASR_CTC_BENCH_DIR"], !ctcPath.isEmpty else {
+      throw XCTSkip("Set LOCAL_ASR_CTC_BENCH_DIR to run Parakeet CTC vocabulary boosting benchmark")
+    }
+    let samples = try recording()
+    let client = ParakeetClient()
+    guard await client.isModelAvailable(ParakeetModel.multilingualUltra.identifier) else {
+      throw XCTSkip("Parakeet Ultra not installed")
+    }
+    let ctcDir = URL(fileURLWithPath: ctcPath, isDirectory: true)
+    if !ParakeetClient.isCtcBoosterInstalled(at: ctcDir) {
+      try await ParakeetClient.installCtcBooster(to: ctcDir)
+    }
+    try await client.loadInstalled(modelName: ParakeetModel.multilingualUltra.identifier) { _ in }
+    defer { Task { await client.unload() } }
+
+    let utterances = UtteranceSegmenter.segment(samples)
+    let t0 = Date()
+    var baseTexts: [String] = []
+    for u in utterances {
+      let chunk = Array(samples[u.range])
+      let r = try await client.transcribe(samples: chunk, options: RequestOptions(language: "de", punctuation: .natural), ctcDirectory: ctcDir)
+      baseTexts.append(r.text)
+    }
+    let baseSec = Date().timeIntervalSince(t0)
+
+    let t1 = Date()
+    var boostTexts: [String] = []
+    for u in utterances {
+      let chunk = Array(samples[u.range])
+      let r = try await client.transcribe(
+        samples: chunk,
+        options: RequestOptions(language: "de", punctuation: .natural, biasTerms: Self.terminologyBenchmarkTerms),
+        ctcDirectory: ctcDir
+      )
+      boostTexts.append(r.text)
+    }
+    let boostSec = Date().timeIntervalSince(t1)
+
+    let baseText = baseTexts.joined(separator: " ")
+    let boostText = boostTexts.joined(separator: " ")
+    let baseHits = Self.terminologyBenchmarkTerms.filter { baseText.localizedCaseInsensitiveContains($0) }
+    let boostHits = Self.terminologyBenchmarkTerms.filter { boostText.localizedCaseInsensitiveContains($0) }
+    let summary = """
+    Parakeet Ultra CTC Vocabulary Boosting on Terminology-de-en.m4a:
+    Baseline: \(baseHits.count)/\(Self.terminologyBenchmarkTerms.count) (\(String(format: "%.2f", baseSec)) s) — \(baseHits.joined(separator: ", "))
+    Boosted:  \(boostHits.count)/\(Self.terminologyBenchmarkTerms.count) (\(String(format: "%.2f", boostSec)) s) — \(boostHits.joined(separator: ", "))
+    Gained:   \(boostHits.filter { !baseHits.contains($0) }.joined(separator: ", "))
+    Lost:     \(baseHits.filter { !boostHits.contains($0) }.joined(separator: ", "))
+    """
+    try? FileManager.default.createDirectory(at: reportDirectory, withIntermediateDirectories: true)
+    try? (summary + "\n\n--- BASELINE ---\n\(baseText)\n\n--- BOOSTED ---\n\(boostText)\n")
+      .write(to: reportDirectory.appendingPathComponent("parakeet-ctc-boost.txt"), atomically: true, encoding: .utf8)
+    print(summary)
+    XCTAssertGreaterThan(boostText.split(separator: " ").count, 100)
+  }
 }
