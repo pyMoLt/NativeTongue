@@ -509,4 +509,58 @@ extension DictationBoxFeatureTests {
     await store.send(.redoSnapshot)
     XCTAssertEqual(store.state.text.string, "Erster Satz. Zweiter Satz.")
   }
+
+  func testSpokenCommandMarkRevertAndSnippetInsertion() async throws {
+    let store = makeStore()
+    await store.send(.present(targetBundleID: nil, targetAppName: nil, mode: .literal))
+    await store.send(.dictationFinished(output("Befund Doppelpunkt unauffällig Punkt"), try tempAudio()))
+    XCTAssertEqual(store.state.text.string, "Befund: unauffällig.")
+
+    let dotIndex = (store.state.text.string as NSString).range(of: ".").location
+    XCTAssertEqual(
+      store.state.text.value.attribute(.localASRCommandOriginal, at: dotIndex, effectiveRange: nil) as? String,
+      "Punkt"
+    )
+    XCTAssertNil(
+      BoxTextConverter.exportCopy(store.state.text.value).attribute(.localASRCommandOriginal, at: dotIndex, effectiveRange: nil),
+      "export copy must drop command revert metadata"
+    )
+
+    await store.send(.wordHovered(NSRange(location: dotIndex, length: 1)))
+    XCTAssertEqual(store.state.suggestion?.commandOriginal, "Punkt")
+    await store.send(.revertCommandMark)
+    XCTAssertEqual(store.state.text.string, "Befund: unauffällig Punkt")
+
+    let snippet = TextSnippet(trigger: "Gruß", text: "Mit freundlichen Grüßen")
+    await store.send(.insertSnippet(snippet))
+    XCTAssertTrue(store.state.text.string.contains("Mit freundlichen Grüßen"))
+  }
+
+  func testOptInBoxVoiceActionsTriggerCopyAndConfirmWithoutAppendingText() async throws {
+    @Shared(.hexSettings) var shared: HexSettings
+    let previous = shared.boxVoiceActionsEnabled
+    $shared.withLock { $0.boxVoiceActionsEnabled = true }
+    defer { $shared.withLock { $0.boxVoiceActionsEnabled = previous } }
+
+    let pasted = LockIsolated<[RichPastePayload]>([])
+    let copied = LockIsolated<[RichPastePayload]>([])
+    let store = makeStore(pasted: pasted, copied: copied)
+    await store.send(.present(targetBundleID: "com.apple.Notes", targetAppName: "Notes", mode: .literal))
+    await store.send(.dictationFinished(output("Kurzer Bericht Punkt"), try tempAudio()))
+    XCTAssertEqual(store.state.text.string, "Kurzer Bericht.")
+
+    let copyAudio = try tempAudio()
+    await store.send(.dictationFinished(output("Alles kopieren"), copyAudio))
+    await store.receive(\.copyTapped)
+    XCTAssertEqual(copied.value.first?.plain, "Kurzer Bericht.")
+    XCTAssertEqual(store.state.text.string, "Kurzer Bericht.")
+    XCTAssertFalse(FileManager.default.fileExists(atPath: copyAudio.path))
+
+    let confirmAudio = try tempAudio()
+    await store.send(.dictationFinished(output("Diktat einfügen"), confirmAudio))
+    await store.receive(\.confirmTapped)
+    await store.receive(\.close)
+    XCTAssertEqual(pasted.value.first?.plain, "Kurzer Bericht.")
+    XCTAssertFalse(FileManager.default.fileExists(atPath: confirmAudio.path))
+  }
 }

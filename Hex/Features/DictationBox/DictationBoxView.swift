@@ -496,6 +496,17 @@ private struct DictationBoxContent: View {
           .disabled(!store.tape.hasAudio || store.tape.isRetranscribing)
         }
       }
+      if !store.snippets.isEmpty {
+        Section {
+          Menu {
+            ForEach(store.snippets) { snippet in
+              Button(snippet.trigger) { store.send(.insertSnippet(snippet)) }
+            }
+          } label: {
+            Label("Snippets", systemImage: "text.badge.plus")
+          }
+        }
+      }
       Section {
         Picker("Insert as", selection: outputFormatBinding) { outputFormatOptions }
         Menu("Font: \(fontTitle)") { fontItems }
@@ -734,6 +745,7 @@ private struct DictationBoxContent: View {
           separator
         }
         formattingButtons(includeSpelling: showSpell)
+        if config.toolbar.showSnippetsButton, !store.snippets.isEmpty { snippetsMenu }
         if store.offersAI || store.isCommandMode { aiButton }
         Spacer(minLength: 6)
         if !showFonts || !showSpell {
@@ -743,6 +755,7 @@ private struct DictationBoxContent: View {
       }
       HStack(spacing: 6) {
         formattingButtons(includeSpelling: showSpell)
+        if config.toolbar.showSnippetsButton, !store.snippets.isEmpty { snippetsMenu }
         if store.offersAI || store.isCommandMode { aiButton }
         Spacer(minLength: 6)
         moreMenu(formatting: false, fonts: true, output: true, language: false, ai: false, includePin: false)
@@ -903,6 +916,17 @@ private struct DictationBoxContent: View {
       if output {
         Picker("Insert as", selection: outputFormatBinding) { outputFormatOptions }
       }
+      if !store.snippets.isEmpty {
+        Section {
+          Menu {
+            ForEach(store.snippets) { snippet in
+              Button(snippet.trigger) { store.send(.insertSnippet(snippet)) }
+            }
+          } label: {
+            Label("Snippets", systemImage: "text.badge.plus")
+          }
+        }
+      }
       if !store.snapshots.isEmpty || !store.redoSnapshots.isEmpty {
         Section {
           Button("Undo") { store.send(.undoSnapshot) }
@@ -919,6 +943,30 @@ private struct DictationBoxContent: View {
     .fixedSize()
     .help("More")
     .accessibilityLabel("More box functions")
+  }
+
+  private var snippetsMenu: some View {
+    Menu {
+      ForEach(store.snippets) { snippet in
+        Button(snippet.trigger) {
+          store.send(.insertSnippet(snippet))
+        }
+      }
+    } label: {
+      if showLabels {
+        Label("Snippets", systemImage: "text.badge.plus")
+          .flowFont(.caption, weight: .medium)
+      } else {
+        Image(systemName: "text.badge.plus")
+          .flowFont(size: 12, weight: .medium)
+          .frame(width: 24, height: 22)
+      }
+    }
+    .menuStyle(.borderlessButton)
+    .menuIndicator(.hidden)
+    .fixedSize()
+    .help("Insert a text snippet")
+    .accessibilityLabel("Insert text snippet")
   }
 
   /// Target selector pill: Origin app, most recent frontmost app, or any open app.

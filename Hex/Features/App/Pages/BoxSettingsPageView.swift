@@ -22,6 +22,7 @@ struct BoxSettingsPageView: View {
       FlowGroup("Use the box", footer: "Further dictations are appended; selected text is replaced.") {
         toggle("In Literal mode", \.dictationBoxEnabledLiteral, "On by default — review longer or exact texts.")
         toggle("In Normal mode", \.dictationBoxEnabledNormal, "Off by default — text is inserted directly.")
+        toggle("In Streaming mode", \.dictationBoxEnabledStreaming, "Stream live words into the box instead of typing directly.")
       }
 
       FlowGroup("Opening & format") {
@@ -106,9 +107,17 @@ struct BoxSettingsPageView: View {
           Toggle(isOn: configBinding(\.toolbar.showSpellingButton)) {
             FlowLabel("Spelling mode button", caption: "Spell out the next dictation letter by letter.")
           }
+          Toggle(isOn: configBinding(\.toolbar.showSnippetsButton)) {
+            FlowLabel("Snippets button", caption: "Quickly insert your saved Vocabulary snippets from the toolbar (always available in “…”).")
+          }
           Toggle(isOn: configBinding(\.toolbar.showWordCount)) {
             FlowLabel("Word count", caption: "Show the live word count in the footer.")
           }
+        }
+
+        FlowGroup("Voice actions") {
+          toggle("Spoken box actions", \.boxVoiceActionsEnabled,
+                 "Say “Insert dictation”, “Copy text”, “Clean up with AI”, or “Discard dictation” on its own while the box is open.")
         }
 
         if settings.boxOpenTiming == .immediately {

@@ -23,6 +23,8 @@ struct DictationBoxFeature {
     var word: String
     /// Original spelling when the word was replaced automatically.
     var original: String?
+    /// Original spoken command word when a punctuation mark came from a voice command (C2).
+    var commandOriginal: String? = nil
     var suggestions: [Suggestion] = []
     var isLoading = true
   }
@@ -127,6 +129,10 @@ struct DictationBoxFeature {
     var learnCandidates: [LearnCandidate] = []
     /// Counters of earlier manual corrections (plan B8), loaded when the box opens.
     var learnedCorrections: [LearnedCorrection] = []
+    /// Active text snippets from Vocabulary, offered in the Snippets menu (C2).
+    var snippets: [TextSnippet] = []
+    /// Guards C4 background LLM preload to fire at most once per box session.
+    var hasPreloadedLLM = false
     var suggestion: SuggestionState?
     var isConfirmingDiscard = false
     var aiPhase: AIPhase = .idle
@@ -223,6 +229,9 @@ struct DictationBoxFeature {
     case suggestionsLoaded([Suggestion], for: NSRange)
     case applySuggestion(String)
     case revertCorrection
+    case revertCommandMark
+    case insertSnippet(TextSnippet)
+    case snippetsLoaded([TextSnippet])
     case prepareRedictation
     case spellSelection
     case addHoveredWordToLexicon
@@ -299,7 +308,7 @@ struct DictationBoxFeature {
   @Dependency(\.llm) var llm
   @Dependency(\.transcription) var transcription
 
-  private enum CancelID { case suggestions, draft, ai, autoClose, tapeRetranscribe }
+  private enum CancelID { case suggestions, draft, ai, autoClose, tapeRetranscribe, llmPreload }
 
   var body: some ReducerOf<Self> {
     BindingReducer()
@@ -418,11 +427,19 @@ struct DictationBoxFeature {
         return .send(.commandRun)
 
       case let .dictationFinished(output, audioURL) where state.isTapeStyle && !state.isCommandMode:
+        if let voiceAction = detectBoxVoiceAction(state: state, output: output) {
+          FileManager.default.removeItemIfExists(at: audioURL)
+          return performBoxVoiceAction(&state, voiceAction)
+        }
         let abortAI = abortRunningAI(&state)
         resetAI(&state)
         return .merge(abortAI, applyTapeDictation(&state, output: output, audioURL: audioURL))
 
       case let .dictationFinished(output, audioURL):
+        if let voiceAction = detectBoxVoiceAction(state: state, output: output) {
+          FileManager.default.removeItemIfExists(at: audioURL)
+          return performBoxVoiceAction(&state, voiceAction)
+        }
         state.audioURLs.append(audioURL)
         // A dictation during a running AI pass: the original text comes back
         // first, then the dictation is added (audit M5).
@@ -495,6 +512,18 @@ struct DictationBoxFeature {
         let word = (state.text.string as NSString).substring(with: clamped)
         if state.suggestion?.range == clamped { return .none }
         let original = state.text.value.attribute(.localASRCorrectionOriginal, at: clamped.location, effectiveRange: nil) as? String
+        let commandOriginal = state.text.value.attribute(.localASRCommandOriginal, at: clamped.location, effectiveRange: nil) as? String
+        if let commandOriginal {
+          state.suggestion = SuggestionState(
+            range: clamped,
+            word: word,
+            original: nil,
+            commandOriginal: commandOriginal,
+            suggestions: [],
+            isLoading: false
+          )
+          return .cancel(id: CancelID.suggestions)
+        }
         state.suggestion = SuggestionState(range: clamped, word: word, original: original)
         let context = LexiconContext(
           mode: state.mode,
@@ -526,6 +555,32 @@ struct DictationBoxFeature {
         replace(&state, range: suggestion.range, with: original, learnFrom: nil)
         state.lastAction = "Replacement undone"
         return saveDraft(state)
+
+      case .revertCommandMark:
+        guard let suggestion = state.suggestion, let spoken = suggestion.commandOriginal else { return .none }
+        let needsLeadingSpace: Bool = {
+          guard suggestion.range.location > 0 else { return false }
+          let prev = (state.text.string as NSString).substring(with: NSRange(location: suggestion.range.location - 1, length: 1))
+          return prev.first?.isWhitespace == false
+        }()
+        let restored = needsLeadingSpace ? " \(spoken)" : spoken
+        replace(&state, range: suggestion.range, with: restored, learnFrom: nil)
+        state.lastAction = "Reverted to “\(spoken)”"
+        return saveDraft(state)
+
+      case let .insertSnippet(snippet):
+        let expanded = snippet.expanded(language: state.language)
+        guard !expanded.isEmpty else { return .none }
+        let attributed = BoxTextConverter.attributed(fromMarkdown: expanded, baseFont: state.baseFont)
+        let target = BoxTextEditing.clamp(state.selection, length: state.text.length)
+        insert(&state, attributed, at: target)
+        state.hadText = true
+        state.lastAction = "Snippet: “\(snippet.trigger)”"
+        return .merge(settle(&state), saveDraft(state))
+
+      case let .snippetsLoaded(snippets):
+        state.snippets = snippets
+        return .none
 
       case .prepareRedictation:
         guard let suggestion = state.suggestion else { return .none }
@@ -1181,6 +1236,7 @@ struct DictationBoxFeature {
     } else if !output.markdown.isEmpty, !output.document.isEmpty {
       let converted = BoxTextConverter.attributed(fromMarkdown: output.markdown, baseFont: state.baseFont, corrections: output.document.corrections)
       let attributed = NSMutableAttributedString(attributedString: converted)
+      BoxTextConverter.markSpokenMarks(output.document.spokenMarks(language: output.language), in: attributed)
       BoxTextConverter.markUncertain(output.uncertainWords, in: attributed)
       let replacedText = target.length > 0
         ? (state.text.string as NSString).substring(with: BoxTextEditing.clamp(target, length: state.text.length))
@@ -1224,6 +1280,7 @@ struct DictationBoxFeature {
     let text = NSMutableAttributedString(attributedString: state.text.value)
     var attributes = clamped.length > 0 ? text.attributes(at: clamped.location, effectiveRange: nil) : BoxTextStyle.attributes(font: state.baseFont)
     attributes[.localASRCorrectionOriginal] = nil
+    attributes[.localASRCommandOriginal] = nil
     attributes[.localASRUncertain] = nil
     attributes[.underlineStyle] = nil
     attributes[.underlineColor] = nil
@@ -1535,7 +1592,54 @@ struct DictationBoxFeature {
   }
 
   private func loadLearnedCorrections() -> Effect<Action> {
-    .run { [lexicon] send in await send(.learnedLoaded(await lexicon.userLexicon().learnedCorrections)) }
+    .run { [lexicon] send in
+      let user = await lexicon.userLexicon()
+      await send(.learnedLoaded(user.learnedCorrections))
+      await send(.snippetsLoaded(user.snippets.filter(\.isActive)))
+    }
+  }
+
+  // MARK: - Opt-in Spoken Box Actions (C5) & LLM Preload (C4)
+
+  private func detectBoxVoiceAction(state: State, output: DictationSessionOutput) -> BoxVoiceAction? {
+    guard state.hexSettings.boxVoiceActionsEnabled, !state.spellingMode else { return nil }
+    let raw = output.rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+    let candidate = raw.isEmpty ? output.text : raw
+    return BoxVoiceActionDetector.detect(isolatedUtterance: candidate)
+  }
+
+  private func performBoxVoiceAction(_ state: inout State, _ action: BoxVoiceAction) -> Effect<Action> {
+    switch action {
+    case .confirm:
+      return .send(.confirmTapped)
+    case .copy:
+      return .send(.copyTapped)
+    case .runAI:
+      guard state.offersAI || state.isCommandMode else { return .none }
+      return .send(.aiTapped(state.targetSettings.postProcessing.boxStyleID))
+    case .discard:
+      return .send(.discardTapped)
+    }
+  }
+
+  /// Event-driven background LLM preload when the box has text and AI is enabled (C4).
+  private func preloadBoxLLMIfNeeded(_ state: inout State) -> Effect<Action> {
+    guard !isTesting,
+          !state.hasPreloadedLLM,
+          state.hadText,
+          state.offersAI
+    else { return .none }
+    let post = state.targetSettings.postProcessing
+    guard post.preloadOnHotkey,
+          let model = LLMModelCatalog.descriptor(id: post.boxModel, settings: post),
+          llm.isInstalled(model)
+    else { return .none }
+    state.hasPreloadedLLM = true
+    let modelID = post.boxModel
+    return .run { [llm] _ in
+      await llm.preload(modelID, post)
+    }
+    .cancellable(id: CancelID.llmPreload, cancelInFlight: true)
   }
 
   // MARK: - AI post-processing
@@ -1637,6 +1741,7 @@ struct DictationBoxFeature {
     state.frontmostApp = nil
     state.destination = .origin
     state.tape = TapeState()
+    state.hasPreloadedLLM = false
     state.learnCandidates = []
     state.suggestion = nil
     state.spellingMode = false
@@ -1648,6 +1753,7 @@ struct DictationBoxFeature {
       .cancel(id: CancelID.ai),
       .cancel(id: CancelID.autoClose),
       .cancel(id: CancelID.tapeRetranscribe),
+      .cancel(id: CancelID.llmPreload),
       .run { _ in
         for url in audioURLs { FileManager.default.removeItemIfExists(at: url) }
         DictationBoxDraftStore.remove()
@@ -1677,7 +1783,7 @@ struct DictationBoxFeature {
     guard state.isPresented else { return .none }
     if state.text.length > 0 {
       state.hadText = true
-      return .merge(.cancel(id: CancelID.autoClose), show(&state))
+      return .merge(.cancel(id: CancelID.autoClose), show(&state), preloadBoxLLMIfNeeded(&state))
     }
     return closeIfStillEmpty(&state)
   }

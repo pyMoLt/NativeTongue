@@ -81,6 +81,16 @@ struct ModelsPageView: View {
           )
           .flowRow("Unload an idle model")
 
+          Toggle(isOn: Binding(
+            get: { store.hexSettings.prewarmOnModeSwitch },
+            set: { value in store.$hexSettings.withLock { $0.prewarmOnModeSwitch = value } }
+          )) {
+            FlowLabel(
+              "Pre-warm model on mode switch",
+              caption: "Loads the selected Normal or Literal model in the background when you switch modes (keeps at most one model in memory)."
+            )
+          }
+
           Toggle(isOn: whisperGapFill) {
             FlowLabel(
               "Whisper: decode skipped passages again",

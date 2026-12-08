@@ -4,6 +4,9 @@ import HexCore
 extension NSAttributedString.Key {
   /// Original spelling of an automatic lexicon replacement (blue dotted underline).
   static let localASRCorrectionOriginal = NSAttributedString.Key("LocalASRCorrectionOriginal")
+  /// Spoken word that produced a converted punctuation mark (e.g. "Punkt" → "."),
+  /// enabling 1-click revert back to the literal word in the box (C2).
+  static let localASRCommandOriginal = NSAttributedString.Key("LocalASRCommandOriginal")
   /// Word the engine was unsure about (orange dotted underline).
   static let localASRUncertain = NSAttributedString.Key("LocalASRUncertain")
   /// Heading level of a paragraph (1 = H1, 2 = H2).
@@ -164,11 +167,28 @@ enum BoxTextConverter {
     }
   }
 
+  /// Marks converted spoken punctuation marks with their original spoken word (C2)
+  /// without adding visual clutter; stripped automatically on export.
+  static func markSpokenMarks(_ marks: [(glyph: String, spoken: String)], in text: NSMutableAttributedString) {
+    guard !marks.isEmpty, text.length > 0 else { return }
+    let string = text.string as NSString
+    var cursor = 0
+    for item in marks {
+      guard cursor < string.length, !item.glyph.isEmpty else { break }
+      let search = NSRange(location: cursor, length: string.length - cursor)
+      let found = string.range(of: item.glyph, options: [], range: search)
+      guard found.location != NSNotFound else { continue }
+      text.addAttribute(.localASRCommandOriginal, value: item.spoken, range: found)
+      cursor = found.location + found.length
+    }
+  }
+
   /// Copy without the box-only markers (correction underline etc.).
   static func exportCopy(_ text: NSAttributedString) -> NSAttributedString {
     let copy = NSMutableAttributedString(attributedString: text)
     let full = NSRange(location: 0, length: copy.length)
     copy.removeAttribute(.localASRCorrectionOriginal, range: full)
+    copy.removeAttribute(.localASRCommandOriginal, range: full)
     copy.removeAttribute(.localASRUncertain, range: full)
     copy.removeAttribute(.underlineStyle, range: full)
     copy.removeAttribute(.underlineColor, range: full)

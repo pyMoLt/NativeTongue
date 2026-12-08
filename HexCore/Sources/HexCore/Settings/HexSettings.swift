@@ -70,6 +70,12 @@ public struct HexSettings: Codable, Equatable, Sendable {
 	public var hasMigratedLexicon: Bool
 	public var dictationBoxEnabledNormal: Bool
 	public var dictationBoxEnabledLiteral: Bool
+	/// Route Streaming mode transcripts into the Dictation Box instead of typing directly (C5).
+	public var dictationBoxEnabledStreaming: Bool
+	/// Opt-in hands-free spoken box actions ("Diktat einfügen", "Text kopieren", …; C5).
+	public var boxVoiceActionsEnabled: Bool
+	/// Event-driven background prewarm of the target ASR model when switching Normal ↔ Literal (C4).
+	public var prewarmOnModeSwitch: Bool
 	public var boxFontName: String
 	public var boxFontSize: Double
 	public var boxOutputFormat: OutputFormat
@@ -171,6 +177,9 @@ public struct HexSettings: Codable, Equatable, Sendable {
 		hasMigratedLexicon: Bool = false,
 		dictationBoxEnabledNormal: Bool = false,
 		dictationBoxEnabledLiteral: Bool = true,
+		dictationBoxEnabledStreaming: Bool = false,
+		boxVoiceActionsEnabled: Bool = false,
+		prewarmOnModeSwitch: Bool = true,
 		boxFontName: String = "",
 		boxFontSize: Double = 15,
 		boxOutputFormat: OutputFormat = .richText,
@@ -234,6 +243,9 @@ public struct HexSettings: Codable, Equatable, Sendable {
 		self.hasMigratedLexicon = hasMigratedLexicon
 		self.dictationBoxEnabledNormal = dictationBoxEnabledNormal
 		self.dictationBoxEnabledLiteral = dictationBoxEnabledLiteral
+		self.dictationBoxEnabledStreaming = dictationBoxEnabledStreaming
+		self.boxVoiceActionsEnabled = boxVoiceActionsEnabled
+		self.prewarmOnModeSwitch = prewarmOnModeSwitch
 		self.boxFontName = boxFontName
 		self.boxFontSize = boxFontSize
 		self.boxOutputFormat = boxOutputFormat
@@ -316,7 +328,7 @@ public extension HexSettings {
 		switch mode {
 		case .literal: dictationBoxEnabledLiteral
 		case .normal: dictationBoxEnabledNormal
-		case .streaming: false
+		case .streaming: dictationBoxEnabledStreaming
 		}
 	}
 
@@ -368,6 +380,9 @@ private enum HexSettingKey: String, CodingKey, CaseIterable {
 	case hasMigratedLexicon
 	case dictationBoxEnabledNormal
 	case dictationBoxEnabledLiteral
+	case dictationBoxEnabledStreaming
+	case boxVoiceActionsEnabled
+	case prewarmOnModeSwitch
 	case boxFontName
 	case boxFontSize
 	case boxOutputFormat
@@ -539,6 +554,12 @@ private enum HexSettingsSchema {
 		SettingsField(.hasMigratedLexicon, keyPath: \.hasMigratedLexicon, default: defaults.hasMigratedLexicon).eraseToAny(),
 		SettingsField(.dictationBoxEnabledNormal, keyPath: \.dictationBoxEnabledNormal, default: defaults.dictationBoxEnabledNormal).eraseToAny(),
 		SettingsField(.dictationBoxEnabledLiteral, keyPath: \.dictationBoxEnabledLiteral, default: defaults.dictationBoxEnabledLiteral).eraseToAny(),
+		SettingsField(.dictationBoxEnabledStreaming, keyPath: \.dictationBoxEnabledStreaming, default: defaults.dictationBoxEnabledStreaming,
+		              decode: { container, key, value in (try? container.decodeIfPresent(Bool.self, forKey: key)) ?? value }).eraseToAny(),
+		SettingsField(.boxVoiceActionsEnabled, keyPath: \.boxVoiceActionsEnabled, default: defaults.boxVoiceActionsEnabled,
+		              decode: { container, key, value in (try? container.decodeIfPresent(Bool.self, forKey: key)) ?? value }).eraseToAny(),
+		SettingsField(.prewarmOnModeSwitch, keyPath: \.prewarmOnModeSwitch, default: defaults.prewarmOnModeSwitch,
+		              decode: { container, key, value in (try? container.decodeIfPresent(Bool.self, forKey: key)) ?? value }).eraseToAny(),
 		SettingsField(.boxFontName, keyPath: \.boxFontName, default: defaults.boxFontName).eraseToAny(),
 		SettingsField(.boxFontSize, keyPath: \.boxFontSize, default: defaults.boxFontSize).eraseToAny(),
 		SettingsField(.boxOutputFormat, keyPath: \.boxOutputFormat, default: defaults.boxOutputFormat).eraseToAny(),

@@ -108,6 +108,8 @@ struct CommandsPageView: View {
              "Also “new paragraph”, “period”, “scratch that” …")
       toggle("Code & AI agent formatting", \.agentFormattingEnabled,
              "File names, camelCase, snake_case, backticks and /commands in Normal mode.")
+      toggle("Smart spacing and capitalization at cursor", \.textProcessing.smartInlineContext,
+             "Avoids double spaces and adapts mid-sentence capitals when inserting directly.")
     }
   }
 

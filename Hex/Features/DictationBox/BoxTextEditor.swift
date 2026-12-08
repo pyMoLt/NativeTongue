@@ -41,9 +41,20 @@ final class BoxTextView: NSTextView {
   private func reportHover(at screenPoint: NSPoint) {
     guard selectedRange().length == 0 else { return }
     let index = characterIndex(for: screenPoint)
-    guard index != NSNotFound, index < (string as NSString).length,
-          let range = BoxTextEditing.wordRange(at: index, in: string)
-    else { return }
+    let length = (string as NSString).length
+    guard index != NSNotFound, index < length else { return }
+    // C2: hovering a punctuation mark created from a spoken command offers 1-click revert.
+    if let storage = textStorage,
+       storage.attribute(.localASRCommandOriginal, at: index, effectiveRange: nil) as? String != nil
+    {
+      let markRange = NSRange(location: index, length: 1)
+      let rect = firstRect(forCharacterRange: markRange, actualRange: nil)
+      if rect.insetBy(dx: -4, dy: -4).contains(screenPoint) {
+        onHover?(markRange)
+        return
+      }
+    }
+    guard let range = BoxTextEditing.wordRange(at: index, in: string) else { return }
     let rect = firstRect(forCharacterRange: range, actualRange: nil)
     guard rect.insetBy(dx: -2, dy: -3).contains(screenPoint) else { return }
     onHover?(range)
@@ -339,45 +350,51 @@ struct SuggestionPopoverView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
       if let suggestion = store.suggestion {
-        if suggestion.isLoading {
-          ProgressView().controlSize(.small).padding(8)
-        } else if suggestion.suggestions.isEmpty {
-          Text("No similar terms")
-            .flowFont(.callout)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-        }
-        ForEach(Array(suggestion.suggestions.enumerated()), id: \.element.id) { index, item in
-          Button {
-            store.send(.applySuggestion(item.term))
-          } label: {
-            HStack(spacing: 8) {
-              Text("\(index + 1)")
-                .flowFont(.caption, monospacedDigit: true)
-                .foregroundStyle(.secondary)
-                .frame(width: 12)
-              Text(item.term)
-                .fontWeight(index == 0 ? .semibold : .regular)
-              Spacer(minLength: 12)
-              if item.isUser {
-                Image(systemName: "person.crop.circle")
-                  .flowFont(.caption)
-                  .foregroundStyle(.tint)
-                  .help("From your vocabulary")
-              }
-            }
-            .contentShape(Rectangle())
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
+        if let spoken = suggestion.commandOriginal {
+          menuButton("arrow.uturn.backward", "Revert to “\(spoken)”") { store.send(.revertCommandMark) }
+          Divider().padding(.vertical, 1)
+          menuButton("mic", "Re-dictate") { store.send(.prepareRedictation) }
+        } else {
+          if suggestion.isLoading {
+            ProgressView().controlSize(.small).padding(8)
+          } else if suggestion.suggestions.isEmpty {
+            Text("No similar terms")
+              .flowFont(.callout)
+              .foregroundStyle(.secondary)
+              .padding(.horizontal, 10)
+              .padding(.vertical, 6)
           }
-          .buttonStyle(.plain)
+          ForEach(Array(suggestion.suggestions.enumerated()), id: \.element.id) { index, item in
+            Button {
+              store.send(.applySuggestion(item.term))
+            } label: {
+              HStack(spacing: 8) {
+                Text("\(index + 1)")
+                  .flowFont(.caption, monospacedDigit: true)
+                  .foregroundStyle(.secondary)
+                  .frame(width: 12)
+                Text(item.term)
+                  .fontWeight(index == 0 ? .semibold : .regular)
+                Spacer(minLength: 12)
+                if item.isUser {
+                  Image(systemName: "person.crop.circle")
+                    .flowFont(.caption)
+                    .foregroundStyle(.tint)
+                    .help("From your vocabulary")
+                }
+              }
+              .contentShape(Rectangle())
+              .padding(.horizontal, 7)
+              .padding(.vertical, 3)
+            }
+            .buttonStyle(.plain)
+          }
+          Divider().padding(.vertical, 1)
+          if let original = suggestion.original {
+            menuButton("arrow.uturn.backward", "Original: \(original)") { store.send(.revertCorrection) }
+          }
+          menuButton("mic", "Re-dictate") { store.send(.prepareRedictation) }
         }
-        Divider().padding(.vertical, 1)
-        if let original = suggestion.original {
-          menuButton("arrow.uturn.backward", "Original: \(original)") { store.send(.revertCorrection) }
-        }
-        menuButton("mic", "Re-dictate") { store.send(.prepareRedictation) }
         menuButton("character.cursor.ibeam", "Spell") { store.send(.spellSelection) }
         menuButton("text.book.closed", "„\(suggestion.word)“ ins Lexikon") { store.send(.addHoveredWordToLexicon) }
       }

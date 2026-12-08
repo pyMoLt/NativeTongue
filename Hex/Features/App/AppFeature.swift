@@ -8,6 +8,7 @@ import SwiftUI
 struct AppFeature {
 	private enum CancelID {
 		case modelMissingFlash
+		case modePrewarm
 	}
 
   enum ActiveTab: Equatable, CaseIterable {
@@ -181,16 +182,30 @@ struct AppFeature {
         return .send(.switchDictationMode(state.hexSettings.dictationMode.next))
 
       case let .switchDictationMode(mode):
+        let previousModel = state.hexSettings.activeModel
         state.$hexSettings.withLock { $0.dictationMode = mode }
         let modelID = state.hexSettings.model(for: mode)
         let modelName = (try? LocalASRModelCatalog.descriptor(named: modelID))?
           .displayName.components(separatedBy: " · ").first
         let payload = ModeHUDPayload.mode(mode, modelName: modelName)
-        return .run { _ in
+        let shouldPrewarm = state.hexSettings.prewarmOnModeSwitch
+          && mode != .streaming
+          && !modelID.isEmpty
+          && modelID != previousModel
+          && state.hexSettings.idleUnloadMinutes > 0
+          && !isTesting
+        let hudEffect: Effect<Action> = .run { _ in
           await MainActor.run {
             NotificationCenter.default.post(name: .showModeHUD, object: nil, userInfo: ["payload": payload])
           }
         }
+        guard shouldPrewarm else { return hudEffect }
+        let prewarmEffect: Effect<Action> = .run { [transcription] _ in
+          guard await transcription.isModelDownloaded(modelID) else { return }
+          try? await transcription.prewarm(modelID)
+        }
+        .cancellable(id: CancelID.modePrewarm, cancelInFlight: true)
+        return .merge(hudEffect, prewarmEffect)
 
       case .toggleDictationBox:
         @Shared(.isDictationBoxVisible) var isDictationBoxVisible: Bool
@@ -237,8 +252,8 @@ struct AppFeature {
         guard state.transcription.isRecording else { return .none }
         return presentBoxIfNeeded(&state)
 
-      case .transcription(.hotKeyPressed) where state.transcription.isStreaming && state.transcription.sessionSettings.dictationMode == .literal:
-        // Literal + streaming in the box: open the box for the new session.
+      case .transcription(.hotKeyPressed) where state.transcription.isStreaming && state.transcription.sessionSettings.dictationBoxEnabled(for: state.transcription.sessionSettings.dictationMode):
+        // Streaming / Literal-streaming routed into the Dictation Box: open the box for the new session.
         return presentBoxIfNeeded(&state)
 
       case .transcription(.cancel), .transcription(.discard), .transcription(.transcriptionError),
