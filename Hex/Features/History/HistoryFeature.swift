@@ -307,12 +307,16 @@ struct TranscriptView: View {
 					.foregroundStyle(showCopied ? .green : .secondary)
 					.help("Copy to clipboard")
 
-					Button(action: onPlay) {
-						Image(systemName: isPlaying ? "stop.fill" : "play.fill")
+					if !transcript.audioPath.path.isEmpty,
+					   FileManager.default.fileExists(atPath: transcript.audioPath.path)
+					{
+						Button(action: onPlay) {
+							Image(systemName: isPlaying ? "stop.fill" : "play.fill")
+						}
+						.buttonStyle(.plain)
+						.foregroundStyle(isPlaying ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+						.help(isPlaying ? "Stop playback" : "Play audio")
 					}
-					.buttonStyle(.plain)
-					.foregroundStyle(isPlaying ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-					.help(isPlaying ? "Stop playback" : "Play audio")
 
 					Button(action: onDelete) {
 						Image(systemName: "trash.fill")

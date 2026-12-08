@@ -12,14 +12,20 @@ private let pasteboardLogger = HexLog.pasteboard
 struct RichPastePayload: Equatable, Sendable {
     var plain: String
     var rtf: Data?
-    /// App that was frontmost when the box opened; activated before ⌘V.
+    /// App to activate before ⌘V.
     var targetBundleID: String?
+    /// Specific process ID when known (preferred over bundleID lookup).
+    var targetPID: pid_t? = nil
+    /// Re-focus the captured original AXWindow / AXUIElement before pasting.
+    var restoreOriginFocus: Bool = false
 }
 
 @DependencyClient
 struct PasteboardClient {
     var paste: @Sendable (String) async -> Void
     var pasteRich: @Sendable (RichPastePayload) async -> Void
+    /// Writes plain (and optional RTF) permanently to the system clipboard (no paste).
+    var copyRich: @Sendable (RichPastePayload) async -> Void
     var copy: @Sendable (String) async -> Void
     /// Copy for a moment only (streaming fallback): clipboard managers are asked
     /// not to keep it (transient/concealed markers).
@@ -36,6 +42,9 @@ extension PasteboardClient: DependencyKey {
             },
             pasteRich: { payload in
                 await live.pasteRich(payload)
+            },
+            copyRich: { payload in
+                await live.copyRich(payload)
             },
             copy: { text in
                 await live.copy(text: text)
@@ -247,20 +256,26 @@ struct PasteboardClientLive {
         return false
     }
 
-    /// Activates the target app, writes RTF + plain text, sends ⌘V and restores
-    /// the previous clipboard exactly like the plain path (plan 5.9).
+    /// Activates the target app (restoring original AX focus when requested),
+    /// writes RTF + plain text, sends ⌘V and restores the previous clipboard.
     @MainActor
     func pasteRich(_ payload: RichPastePayload) async {
-        if let bundleID = payload.targetBundleID,
-           let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first {
-            app.activate()
-            let deadline = ContinuousClock.now + .milliseconds(800)
-            while NSWorkspace.shared.frontmostApplication?.bundleIdentifier != bundleID, ContinuousClock.now < deadline {
-                try? await Task.sleep(for: .milliseconds(20))
-            }
-            try? await Task.sleep(for: .milliseconds(80))
+        var activated = true
+        if payload.targetBundleID != nil || payload.targetPID != nil {
+            activated = await DictationTargetTracker.shared.activateAndRestoreFocus(
+                bundleID: payload.targetBundleID,
+                pid: payload.targetPID,
+                restoreOriginFocus: payload.restoreOriginFocus
+            )
         }
         let pasteboard = NSPasteboard.general
+        if !activated {
+            // Target app closed: keep non-transient copy on clipboard so nothing is lost.
+            pasteboard.clearContents()
+            pasteboard.writeObjects([Self.dictationItem(plain: payload.plain, rtf: payload.rtf, transient: false)])
+            pasteboardLogger.notice("Dictation box target app unavailable; kept text on clipboard.")
+            return
+        }
         let snapshot = PasteboardSnapshot(pasteboard: pasteboard)
         let before = pasteboard.changeCount
         pasteboard.clearContents()
@@ -271,6 +286,14 @@ struct PasteboardClientLive {
         let pasteSucceeded = await performPaste(payload.plain)
         guard !hexSettings.copyToClipboard else { return }
         await Self.scheduleRestore(snapshot, dictationChangeCount: dictationChangeCount, pasteSucceeded: pasteSucceeded)
+    }
+
+    /// Writes plain (and optional RTF) directly to the user's clipboard without pasting.
+    @MainActor
+    func copyRich(_ payload: RichPastePayload) async {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.writeObjects([Self.dictationItem(plain: payload.plain, rtf: payload.rtf, transient: false)])
     }
 
     @MainActor

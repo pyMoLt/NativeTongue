@@ -874,6 +874,9 @@ private extension TranscriptionFeature {
 
     let sourceAppBundleID = state.sourceAppBundleID
     let sourceAppName = state.sourceAppName
+    let smartInlineContext = state.sessionSettings.textProcessing.smartInlineContext
+    let isScratchpad = state.isRemappingScratchpadFocused
+    let outputLanguage = state.sessionSettings.outputLanguage ?? "de"
     let transcriptionHistory = state.$transcriptionHistory
     let saveTranscriptionHistory = state.hexSettings.saveTranscriptionHistory
     let maxHistoryEntries = state.hexSettings.maxHistoryEntries
@@ -907,6 +910,9 @@ private extension TranscriptionFeature {
       }
       if let continuation {
         finalText = ContextAnalyzer.adaptInsertion(finalText, hints: continuation)
+      } else if smartInlineContext && !isRecovery && !isScratchpad && !isTesting {
+        let beforeCursor = await MainActor.run { LiveTyper.textBeforeCursor(count: 40) }
+        finalText = InsertionContextAdapter.adapt(finalText, beforeCursor: beforeCursor, language: outputLanguage)
       }
       do {
         try await finalizeRecordingAndStoreTranscript(
@@ -1100,8 +1106,8 @@ extension TranscriptionFeature {
     state.error = nil
     state.recordingStartTime = wallClock.now()
     var sessionSettings = state.sessionSettings
-    let intoBox = sessionSettings.dictationMode == .literal
-    if intoBox {
+    let intoBox = sessionSettings.dictationBoxEnabled(for: sessionSettings.dictationMode)
+    if intoBox && sessionSettings.dictationMode == .literal {
       // Literal in the box: spoken punctuation decides, the model's does not.
       sessionSettings.streaming.punctuationMode = .literal
     }

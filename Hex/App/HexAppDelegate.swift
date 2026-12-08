@@ -24,6 +24,8 @@ class HexAppDelegate: NSObject, NSApplicationDelegate {
 		}
 
 		DiagnosticsLogging.bootstrapIfNeeded()
+		// Clean up any orphaned temporary Tape/Box audio from an earlier crash.
+		TapeAudioStorageCleaner.sweepOrphanedTempAudio()
 		resolveLiveDependenciesEagerly()
 		// Ensure Parakeet/FluidAudio caches live under Application Support, not ~/.cache
 		configureLocalCaches()
@@ -215,7 +217,10 @@ class HexAppDelegate: NSObject, NSApplicationDelegate {
 	func applicationWillTerminate(_: Notification) {
 		MainActor.assumeIsolated {
 			statusItemController?.stop()
+			TapeAudioPlayer.shared.stopAndRelease()
+			TapeSessionAudioStore.shared.clear()
 		}
+		TapeAudioStorageCleaner.sweepOrphanedTempAudio()
 		// Wait for audio teardown before the process exits: a fire-and-forget Task here
 		// raced process exit, crashing inside AVAudioEngine teardown while tap callbacks
 		// were still in flight (#245). Pump the main run loop while waiting instead of

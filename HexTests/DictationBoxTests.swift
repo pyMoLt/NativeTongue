@@ -83,15 +83,18 @@ final class DictationBoxFeatureTests: XCTestCase {
 
   private func makeStore(
     pasted: LockIsolated<[RichPastePayload]> = .init([]),
+    copied: LockIsolated<[RichPastePayload]> = .init([]),
     learned: LockIsolated<[LexiconEntry]> = .init([]),
     counted: [LearnedCorrection] = [],
     recorded: LockIsolated<[[LearnedCorrection]]> = .init([]),
-    resolved: LockIsolated<[([LearnedCorrection], [LearnedCorrection])]> = .init([])
+    resolved: LockIsolated<[([LearnedCorrection], [LearnedCorrection])]> = .init([]),
+    settings: HexSettings = HexSettings()
   ) -> TestStoreOf<DictationBoxFeature> {
-    let store = TestStore(initialState: DictationBoxFeature.State(hexSettings: Shared(value: HexSettings()))) {
+    let store = TestStore(initialState: DictationBoxFeature.State(hexSettings: Shared(value: settings))) {
       DictationBoxFeature()
     } withDependencies: {
       $0.pasteboard.pasteRich = { payload in pasted.withValue { $0.append(payload) } }
+      $0.pasteboard.copyRich = { payload in copied.withValue { $0.append(payload) } }
       $0.lexicon.addUserEntries = { entries in learned.withValue { $0 += entries } }
       $0.lexicon.userLexicon = { UserLexicon(learnedCorrections: counted) }
       $0.lexicon.recordCorrections = { pairs in recorded.withValue { $0.append(pairs) }; return pairs }
@@ -395,5 +398,169 @@ extension DictationBoxFeatureTests {
     try await Task.sleep(for: .milliseconds(1_500))
     await store.skipReceivedActions(strict: false)
     XCTAssertTrue(store.state.isPresented, "a box cleared by hand to dictate again stays open")
+  }
+}
+
+/// R2: destination switching, copy button, Escape behavior, snapshot undo/redo, pin toggle.
+extension DictationBoxFeatureTests {
+  private func withBoxConfig(_ update: (inout DictationBoxConfig) -> Void, body: () async throws -> Void) async rethrows {
+    @Shared(.hexSettings) var shared: HexSettings
+    let previous = shared.dictationBoxConfig
+    $shared.withLock { update(&$0.dictationBoxConfig) }
+    defer { $shared.withLock { $0.dictationBoxConfig = previous } }
+    try await body()
+  }
+
+  func testDestinationSwitchingBetweenOriginFrontmostAndExplicitApp() async throws {
+    let pasted = LockIsolated<[RichPastePayload]>([])
+    let store = makeStore(pasted: pasted)
+    await store.send(.present(targetBundleID: "com.apple.Notes", targetAppName: "Notes", mode: .literal))
+    let origin = ExternalAppTarget(bundleID: "com.apple.Notes", name: "Notes", pid: 101)
+    let safari = ExternalAppTarget(bundleID: "com.apple.Safari", name: "Safari", pid: 202)
+    let mail = ExternalAppTarget(bundleID: "com.apple.mail", name: "Mail", pid: 303)
+
+    await store.send(.originCaptured(origin))
+    XCTAssertEqual(store.state.resolvedDestination.bundleID, "com.apple.Notes")
+    XCTAssertEqual(store.state.resolvedDestination.pid, 101)
+    XCTAssertTrue(store.state.resolvedDestination.restoreOriginFocus)
+    XCTAssertFalse(store.state.hasDistinctFrontmostApp)
+
+    await store.send(.externalAppActivated(safari))
+    XCTAssertTrue(store.state.hasDistinctFrontmostApp)
+    // Default stays on Origin until switched.
+    XCTAssertEqual(store.state.resolvedDestination.bundleID, "com.apple.Notes")
+
+    await store.send(.toggleDestination)
+    XCTAssertEqual(store.state.destination, .frontmost)
+    XCTAssertEqual(store.state.resolvedDestination.bundleID, "com.apple.Safari")
+    XCTAssertEqual(store.state.resolvedDestination.pid, 202)
+    XCTAssertFalse(store.state.resolvedDestination.restoreOriginFocus)
+
+    await store.send(.setDestination(.app(mail)))
+    XCTAssertEqual(store.state.resolvedDestination.bundleID, "com.apple.mail")
+    XCTAssertEqual(store.state.resolvedDestination.pid, 303)
+
+    await store.send(.dictationFinished(output("Hallo Mail Punkt"), try tempAudio()))
+    await store.send(.confirmTapped)
+    await store.receive(\.close)
+    XCTAssertEqual(pasted.value.first?.targetBundleID, "com.apple.mail")
+    XCTAssertEqual(pasted.value.first?.targetPID, 303)
+    XCTAssertEqual(pasted.value.first?.restoreOriginFocus, false)
+  }
+
+  func testCopyButtonKeepsBoxOpenByDefaultAndCanCloseWhenConfigured() async throws {
+    try await withBoxConfig({ $0.copyClosesBox = false }) {
+      let copied = LockIsolated<[RichPastePayload]>([])
+      let store = makeStore(copied: copied)
+      await store.send(.present(targetBundleID: "com.apple.Notes", targetAppName: "Notes", mode: .literal))
+      await store.send(.dictationFinished(output("Kurztext Punkt"), try tempAudio()))
+      await store.send(.copyTapped)
+      XCTAssertEqual(copied.value.first?.plain, "Kurztext.")
+      XCTAssertTrue(store.state.isPresented, "default copy leaves the box open")
+      XCTAssertEqual(store.state.lastAction, "Copied to clipboard")
+    }
+
+    try await withBoxConfig({ $0.copyClosesBox = true }) {
+      let copied = LockIsolated<[RichPastePayload]>([])
+      let store = makeStore(copied: copied)
+      await store.send(.present(targetBundleID: "com.apple.Notes", targetAppName: "Notes", mode: .literal))
+      await store.send(.dictationFinished(output("Noch ein Text Punkt"), try tempAudio()))
+      await store.send(.copyTapped)
+      XCTAssertEqual(copied.value.first?.plain, "Noch ein Text.")
+      XCTAssertFalse(store.state.isPresented, "copyClosesBox closes the box after copying")
+    }
+  }
+
+  func testEscapeBehaviorEmptyPromptAndPopoversOnly() async throws {
+    try await withBoxConfig({ $0.escapeBehavior = .closeEmptyOrPrompt }) {
+      let store = makeStore()
+      await store.send(.present(targetBundleID: nil, targetAppName: nil, mode: .literal))
+      await store.send(.escapePressed)
+      XCTAssertFalse(store.state.isPresented, "Escape closes an empty box immediately")
+
+      await store.send(.present(targetBundleID: nil, targetAppName: nil, mode: .literal))
+      await store.send(.dictationFinished(output("Wichtiger Inhalt Punkt"), try tempAudio()))
+      await store.send(.escapePressed)
+      XCTAssertTrue(store.state.isPresented)
+      XCTAssertTrue(store.state.isConfirmingDiscard, "Escape prompts before discarding non-empty text")
+    }
+
+    try await withBoxConfig({ $0.escapeBehavior = .popoversOnly }) {
+      let store = makeStore()
+      await store.send(.present(targetBundleID: nil, targetAppName: nil, mode: .literal))
+      await store.send(.escapePressed)
+      XCTAssertTrue(store.state.isPresented, "popoversOnly keeps even an empty box open on Escape")
+    }
+  }
+
+  func testUndoRedoSnapshotsAndPinToggle() async throws {
+    let store = makeStore()
+    await store.send(.present(targetBundleID: nil, targetAppName: nil, mode: .literal))
+    XCTAssertTrue(store.state.isPinned)
+    await store.send(.togglePinned)
+    XCTAssertFalse(store.state.isPinned)
+
+    await store.send(.dictationFinished(output("Erster Satz Punkt"), try tempAudio()))
+    await store.send(.dictationFinished(output("Zweiter Satz Punkt"), try tempAudio()))
+    XCTAssertEqual(store.state.text.string, "Erster Satz. Zweiter Satz.")
+
+    await store.send(.undoSnapshot)
+    XCTAssertEqual(store.state.text.string, "Erster Satz.")
+    await store.send(.redoSnapshot)
+    XCTAssertEqual(store.state.text.string, "Erster Satz. Zweiter Satz.")
+  }
+
+  func testSpokenCommandMarkRevertAndSnippetInsertion() async throws {
+    let store = makeStore()
+    await store.send(.present(targetBundleID: nil, targetAppName: nil, mode: .literal))
+    await store.send(.dictationFinished(output("Befund Doppelpunkt unauffällig Punkt"), try tempAudio()))
+    XCTAssertEqual(store.state.text.string, "Befund: unauffällig.")
+
+    let dotIndex = (store.state.text.string as NSString).range(of: ".").location
+    XCTAssertEqual(
+      store.state.text.value.attribute(.localASRCommandOriginal, at: dotIndex, effectiveRange: nil) as? String,
+      "Punkt"
+    )
+    XCTAssertNil(
+      BoxTextConverter.exportCopy(store.state.text.value).attribute(.localASRCommandOriginal, at: dotIndex, effectiveRange: nil),
+      "export copy must drop command revert metadata"
+    )
+
+    await store.send(.wordHovered(NSRange(location: dotIndex, length: 1)))
+    XCTAssertEqual(store.state.suggestion?.commandOriginal, "Punkt")
+    await store.send(.revertCommandMark)
+    XCTAssertEqual(store.state.text.string, "Befund: unauffällig Punkt")
+
+    let snippet = TextSnippet(trigger: "Gruß", text: "Mit freundlichen Grüßen")
+    await store.send(.insertSnippet(snippet))
+    XCTAssertTrue(store.state.text.string.contains("Mit freundlichen Grüßen"))
+  }
+
+  func testOptInBoxVoiceActionsTriggerCopyAndConfirmWithoutAppendingText() async throws {
+    @Shared(.hexSettings) var shared: HexSettings
+    let previous = shared.boxVoiceActionsEnabled
+    $shared.withLock { $0.boxVoiceActionsEnabled = true }
+    defer { $shared.withLock { $0.boxVoiceActionsEnabled = previous } }
+
+    let pasted = LockIsolated<[RichPastePayload]>([])
+    let copied = LockIsolated<[RichPastePayload]>([])
+    let store = makeStore(pasted: pasted, copied: copied)
+    await store.send(.present(targetBundleID: "com.apple.Notes", targetAppName: "Notes", mode: .literal))
+    await store.send(.dictationFinished(output("Kurzer Bericht Punkt"), try tempAudio()))
+    XCTAssertEqual(store.state.text.string, "Kurzer Bericht.")
+
+    let copyAudio = try tempAudio()
+    await store.send(.dictationFinished(output("Alles kopieren"), copyAudio))
+    await store.receive(\.copyTapped)
+    XCTAssertEqual(copied.value.first?.plain, "Kurzer Bericht.")
+    XCTAssertEqual(store.state.text.string, "Kurzer Bericht.")
+    XCTAssertFalse(FileManager.default.fileExists(atPath: copyAudio.path))
+
+    let confirmAudio = try tempAudio()
+    await store.send(.dictationFinished(output("Diktat einfügen"), confirmAudio))
+    await store.receive(\.confirmTapped)
+    await store.receive(\.close)
+    XCTAssertEqual(pasted.value.first?.plain, "Kurzer Bericht.")
+    XCTAssertFalse(FileManager.default.fileExists(atPath: confirmAudio.path))
   }
 }

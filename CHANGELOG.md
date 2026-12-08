@@ -4,6 +4,14 @@ All notable NativeTongue changes. The app version is set in the Xcode project.
 
 ## 3.5.0
 
+### Added (3.5.0 final)
+
+- **Audio-Tape dictation box** (Appearance → Dictation Box → *Tape*): a fourth, independent style with a waveform deck, playhead, click-to-seek, range selection and re-recording (Insert / Overwrite / From here, clean splice of any length), synchronized text around the playhead, playback at 1×–2× with mute, and *Re-transcribe with…* for any installed model. Audio lives in memory only and is discarded on insert, discard or quit.
+- **Dictation box upgrades**: calmer header without dead space, pin / normal window, remembered target app with Origin / Active switching, Copy button, optional text labels on buttons, configurable shortcuts (`⌘↩`, `Esc`, `⌘⇧C`, `⌘⇧A`, `⌘T`, `⌘P`) and a customizable toolbar.
+- **Literal quality of life**: one-click revert of converted spoken punctuation, a Snippets menu, smart spacing and mid-sentence capitalization at the cursor, optional Streaming into the box and opt-in spoken box actions.
+- **Appearance preview** shows a live miniature of the app, recording pill and mode HUD.
+- Releases now ship as `.zip` and `.dmg` with SHA-256 checksums.
+
 ### Added
 
 - **Native Swift MLX port for Whisper Large v3 Turbo** (`WhisperMLX`): runs on Apple Silicon GPU with lower memory footprint than Core ML, exact Literal punctuation suppression, cross-attention word timestamps, and pipelined decoding in Max speed mode (8-bit standard, FP16 experimental).

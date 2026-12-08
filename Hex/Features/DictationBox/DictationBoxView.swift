@@ -36,17 +36,19 @@ private struct BoxScale: ViewModifier {
 enum DictationBoxMetrics {
   static func defaultSize(_ style: DictationBoxStyle) -> CGSize {
     switch style {
-    case .standard: CGSize(width: 640, height: 360)
-    case .compact: CGSize(width: 520, height: 260)
-    case .minimal: CGSize(width: 460, height: 200)
+    case .standard: CGSize(width: 640, height: 336)
+    case .compact: CGSize(width: 520, height: 240)
+    case .minimal: CGSize(width: 460, height: 190)
+    case .tape: CGSize(width: 720, height: 410)
     }
   }
 
   static func minimumSize(_ style: DictationBoxStyle) -> CGSize {
     switch style {
-    case .standard: CGSize(width: 440, height: 240)
-    case .compact: CGSize(width: 360, height: 180)
-    case .minimal: CGSize(width: 320, height: 130)
+    case .standard: CGSize(width: 440, height: 200)
+    case .compact: CGSize(width: 360, height: 150)
+    case .minimal: CGSize(width: 320, height: 120)
+    case .tape: CGSize(width: 520, height: 250)
     }
   }
 }
@@ -56,8 +58,40 @@ private struct DictationBoxContent: View {
   let transcription: StoreOf<TranscriptionFeature>
   @Environment(\.flowTheme) private var theme
   @State private var isHovering = false
+  /// Natural height of the AI diff text (the panel never reserves more).
+  @State private var diffTextHeight: CGFloat = 0
 
   private var look: DictationBoxAppearance { store.hexSettings.appearance.dictationBox }
+  private var config: DictationBoxConfig { store.hexSettings.dictationBoxConfig }
+  private var showLabels: Bool { config.buttonLabels == .iconsAndLabels }
+  private var hasText: Bool { !store.text.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+  private var dragHandle: some View {
+    Capsule()
+      .fill(Color.primary.opacity(0.14))
+      .frame(width: 34, height: 3.5)
+      .padding(.top, 5)
+      .accessibilityHidden(true)
+  }
+
+  /// Smallest editor / text panel height before the middle area starts to scroll.
+  private var minEditorHeight: CGFloat { 72 * look.clampedScale }
+
+  /// Middle area between the pinned header and footer: fills the box when there
+  /// is room and scrolls (instead of squeezing every part) when the box is small.
+  private func scrollingBody<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+    let body = content()
+    return GeometryReader { geo in
+      ScrollView(.vertical) {
+        body
+          .padding(.top, 2)
+          .frame(maxWidth: .infinity)
+          .frame(minHeight: geo.size.height, idealHeight: geo.size.height, alignment: .top)
+      }
+      .scrollBounceBehavior(.basedOnSize)
+      .scrollIndicators(.automatic)
+    }
+  }
 
   var body: some View {
     let minimum = DictationBoxMetrics.minimumSize(look.style)
@@ -66,6 +100,7 @@ private struct DictationBoxContent: View {
       case .standard: standardLayout
       case .compact: compactLayout
       case .minimal: minimalLayout
+      case .tape: tapeLayout
       }
     }
     .frame(minWidth: minimum.width * look.clampedScale, minHeight: minimum.height * look.clampedScale)
@@ -88,44 +123,57 @@ private struct DictationBoxContent: View {
   // MARK: Layouts
 
   private var standardLayout: some View {
-    VStack(spacing: 8) {
+    VStack(spacing: 6) {
+      dragHandle
       header
       if store.phase == .learning {
         learnView
       } else {
-        if store.isCommandMode {
-          commandBar
+        scrollingBody {
+          VStack(spacing: 8) {
+            if store.isCommandMode {
+              commandBar
+            }
+            if config.toolbar.showFormattingBar {
+              toolbar
+            }
+            if store.isShowingDiff {
+              diffPanel
+            }
+            editor()
+              .flowPanel()
+              .padding(.horizontal, 10)
+              .frame(minHeight: minEditorHeight, maxHeight: .infinity)
+          }
         }
-        toolbar
-        if store.isShowingDiff {
-          diffPanel
-        }
-        editor()
-          .flowPanel()
-          .padding(.horizontal, 10)
         footer
       }
     }
-    .padding(.top, 30)
     .background(FlowBackdrop(variant: store.mode == .literal ? 1 : 0))
   }
 
   /// One control row; formatting, font and output format live in "…".
   private var compactLayout: some View {
     VStack(spacing: 6) {
+      dragHandle
       compactHeader
       if store.phase == .learning {
         learnView
       } else {
-        if store.isCommandMode {
-          commandBar
+        scrollingBody {
+          VStack(spacing: 6) {
+            if store.isCommandMode {
+              commandBar
+            }
+            if store.isShowingDiff {
+              diffPanel
+            }
+            editor()
+              .flowPanel()
+              .padding(.horizontal, 8)
+              .frame(minHeight: minEditorHeight, maxHeight: .infinity)
+          }
         }
-        if store.isShowingDiff {
-          diffPanel
-        }
-        editor()
-          .flowPanel()
-          .padding(.horizontal, 8)
         HStack(spacing: 8) {
           Text(store.lastAction.isEmpty ? " " : store.lastAction)
             .flowFont(.caption)
@@ -133,15 +181,17 @@ private struct DictationBoxContent: View {
             .lineLimit(1)
             .truncationMode(.middle)
           Spacer(minLength: 4)
-          Text("\(store.wordCount) words")
-            .flowFont(.caption2, monospacedDigit: true)
-            .foregroundStyle(.tertiary)
+          destinationMenu(compact: true)
+          if config.toolbar.showWordCount {
+            Text("\(store.wordCount) words")
+              .flowFont(.caption2, monospacedDigit: true)
+              .foregroundStyle(.tertiary)
+          }
         }
         .padding(.horizontal, 14)
         .padding(.bottom, 8)
       }
     }
-    .padding(.top, 26)
     .background(FlowBackdrop(variant: store.mode == .literal ? 1 : 0))
   }
 
@@ -159,8 +209,9 @@ private struct DictationBoxContent: View {
       if store.offersAI || store.isCommandMode {
         aiButton
       }
-      moreMenu(formatting: true, fonts: true, output: true, language: false, ai: false)
-      actionButtons
+      pinButton
+      moreMenu(formatting: true, fonts: true, output: true, language: false, ai: false, includePin: false)
+      actionButtons(compact: true)
     }
     .padding(.horizontal, 12)
   }
@@ -169,6 +220,7 @@ private struct DictationBoxContent: View {
   private var minimalLayout: some View {
     let colors = MinimalBoxColors(look)
     return VStack(spacing: 4) {
+      dragHandle
       HStack(spacing: 8) {
         if transcription.isRecording {
           Circle().fill(theme.accent).frame(width: 8, height: 8).shadow(color: theme.accent.opacity(0.6), radius: 3)
@@ -183,8 +235,9 @@ private struct DictationBoxContent: View {
           if store.aiPhase != .idle || store.isCommandMode {
             aiButton
           }
-          moreMenu(formatting: true, fonts: true, output: true, language: true, ai: store.offersAI)
-          actionButtons
+          destinationMenu(compact: true)
+          moreMenu(formatting: true, fonts: true, output: true, language: true, ai: store.offersAI, includePin: true)
+          actionButtons(compact: true)
         }
       }
       .frame(minHeight: 24)
@@ -192,20 +245,445 @@ private struct DictationBoxContent: View {
       if store.phase == .learning {
         learnView
       } else {
-        if store.isCommandMode {
-          commandBar
+        scrollingBody {
+          VStack(spacing: 4) {
+            if store.isCommandMode {
+              commandBar
+            }
+            if store.isShowingDiff {
+              diffPanel
+            }
+            editor(textColor: colors.text)
+              .padding(.horizontal, 4)
+              .padding(.bottom, 6)
+              .frame(minHeight: minEditorHeight, maxHeight: .infinity)
+          }
         }
-        if store.isShowingDiff {
-          diffPanel
-        }
-        editor(textColor: colors.text)
-          .padding(.horizontal, 4)
-          .padding(.bottom, 6)
       }
     }
-    .padding(.top, 24)
     .background(colors.background ?? Color(nsColor: .textBackgroundColor))
     .modifier(SchemeOverride(scheme: colors.scheme))
+  }
+
+  /// Standalone 4th style: Audio-Tape waveform deck, transport bar, synchronized
+  /// ~30 s text around playhead (or full text editor), AI & direct full-tape insert.
+  private var tapeLayout: some View {
+    VStack(spacing: 6) {
+      dragHandle
+      tapeHeader
+      if store.phase == .learning {
+        learnView
+      } else {
+        scrollingBody {
+          VStack(spacing: 8) {
+            if store.isCommandMode {
+              commandBar
+            }
+            TapeWaveformDeck(
+              store: store,
+              isRecording: transcription.isRecording,
+              recordingLevel: transcription.meter.averagePower,
+              recordingStartTime: transcription.recordingStartTime
+            )
+            .padding(.horizontal, 12)
+
+            tapeTransportBar
+
+            if store.isShowingDiff {
+              diffPanel
+            }
+
+            VStack(spacing: 0) {
+              tapeTextHeader
+              Divider().opacity(0.45)
+              if store.tape.viewMode == .aroundPlayhead {
+                TapeContextTextView(store: store)
+                  .frame(maxWidth: .infinity, maxHeight: .infinity)
+              } else {
+                editor()
+                  .frame(maxWidth: .infinity, maxHeight: .infinity)
+              }
+            }
+            .flowPanel()
+            .padding(.horizontal, 12)
+            .frame(minHeight: minEditorHeight + 24 * look.clampedScale, maxHeight: .infinity)
+          }
+        }
+
+        tapeFooter
+      }
+    }
+    .background(FlowBackdrop(variant: store.mode == .literal ? 1 : 0))
+  }
+
+  private var tapeHeader: some View {
+    HStack(spacing: 8) {
+      Label(store.mode == .literal ? "Literal" : "Normal", systemImage: store.mode == .literal ? "paragraphsign" : "waveform")
+        .flowFont(.callout, weight: .semibold)
+        .labelStyle(.titleAndIcon)
+        .foregroundStyle(theme.accent)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background(theme.accent.opacity(0.14), in: Capsule())
+      Text(store.tape.activeModelName ?? modelName)
+        .flowFont(.callout)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+      languageMenu
+      Spacer(minLength: 6)
+      statusIndicator
+      pinButton
+    }
+    .padding(.horizontal, 16)
+  }
+
+  private var tapeRecordModePill: some View {
+    HStack(spacing: 2) {
+      ForEach(TapeRecordMode.allCases, id: \.self) { mode in
+        let selected = store.tape.recordMode == mode
+        Button {
+          store.send(.tapeSetRecordMode(mode))
+        } label: {
+          Text(mode.displayName)
+            .flowFont(.caption2, weight: selected ? .semibold : .medium)
+            .lineLimit(1)
+            .fixedSize()
+            .foregroundStyle(selected ? Color.white : Color.secondary)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(selected ? AnyShapeStyle(theme.accent) : AnyShapeStyle(Color.clear), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(mode.helpText)
+      }
+    }
+    .padding(2)
+    .background(Color.primary.opacity(0.06), in: Capsule())
+    .fixedSize()
+  }
+
+  private var tapeRecordModeMenu: some View {
+    Menu {
+      ForEach(TapeRecordMode.allCases, id: \.self) { mode in
+        Button {
+          store.send(.tapeSetRecordMode(mode))
+        } label: {
+          if store.tape.recordMode == mode {
+            Label(mode.displayName, systemImage: "checkmark")
+          } else {
+            Text(mode.displayName)
+          }
+        }
+        .help(mode.helpText)
+      }
+    } label: {
+      HStack(spacing: 3) {
+        Text(store.tape.recordMode.displayName)
+          .flowFont(.caption2, weight: .semibold)
+          .lineLimit(1)
+        Image(systemName: "chevron.down")
+          .flowFont(size: 8, weight: .semibold)
+      }
+      .foregroundStyle(theme.accent)
+      .padding(.horizontal, 8)
+      .padding(.vertical, 4)
+      .background(theme.accent.opacity(0.14), in: Capsule())
+      .fixedSize()
+    }
+    .menuStyle(.button)
+    .menuIndicator(.hidden)
+    .buttonStyle(.plain)
+    .fixedSize()
+    .help("Recording mode at the playhead")
+    .accessibilityLabel("Recording mode: \(store.tape.recordMode.displayName)")
+  }
+
+  private var tapeTransportBar: some View {
+    HStack(spacing: 6) {
+      // Transport controls (strictly SF Symbols)
+      HStack(spacing: 2) {
+        tapeIconButton("backward.end.fill", "Jump to start (⌘←)", disabled: !store.tape.hasAudio) {
+          store.send(.tapeJumpStart)
+        }
+        tapeIconButton("gobackward.5", "Back 5 seconds (←)", disabled: !store.tape.hasAudio) {
+          store.send(.tapeStep(-5))
+        }
+        Button {
+          store.send(.tapeTogglePlay)
+        } label: {
+          Image(systemName: store.tape.isPlaying ? "pause.fill" : "play.fill")
+            .flowFont(size: 12, weight: .semibold)
+            .frame(width: 28, height: 24)
+            .foregroundStyle(store.tape.isPlaying ? Color.white : (store.tape.hasAudio ? theme.accent : Color.secondary))
+            .background(
+              store.tape.isPlaying
+                ? AnyShapeStyle(theme.accent)
+                : AnyShapeStyle(theme.accent.opacity(store.tape.hasAudio ? 0.14 : 0.06)),
+              in: Capsule()
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(!store.tape.hasAudio)
+        .help(store.tape.isPlaying ? "Pause (Space)" : "Play (Space)")
+        .accessibilityLabel(store.tape.isPlaying ? "Pause" : "Play")
+
+        tapeIconButton("goforward.5", "Forward 5 seconds (→)", disabled: !store.tape.hasAudio) {
+          store.send(.tapeStep(5))
+        }
+        tapeIconButton("forward.end.fill", "Jump to end (⌘→)", disabled: !store.tape.hasAudio) {
+          store.send(.tapeJumpEnd)
+        }
+      }
+
+      Text("\(DictationBoxFeature.formatTapeTime(store.tape.playheadSec)) / \(DictationBoxFeature.formatTapeTime(store.tape.durationSec))")
+        .flowFont(.caption, monospacedDigit: true)
+        .foregroundStyle(.secondary)
+        .fixedSize()
+        .padding(.horizontal, 4)
+
+      tapeIconButton(
+        store.tape.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+        store.tape.isMuted ? "Unmute tape audio (M)" : "Mute tape audio (M)",
+        active: store.tape.isMuted
+      ) {
+        store.send(.tapeToggleMute)
+      }
+
+      Spacer(minLength: 4)
+
+      // Selection indicator OR record mode segmented pill
+      if let sel = store.tape.selectionSec, store.tape.hasSelection {
+        HStack(spacing: 5) {
+          Image(systemName: "mic.fill")
+            .flowFont(size: 10, weight: .semibold)
+          ViewThatFits(in: .horizontal) {
+            Text("Replace \(DictationBoxFeature.formatTapeTime(sel.lowerBound))–\(DictationBoxFeature.formatTapeTime(sel.upperBound))")
+              .fixedSize()
+            Text("\(DictationBoxFeature.formatTapeTime(sel.lowerBound))–\(DictationBoxFeature.formatTapeTime(sel.upperBound))")
+              .fixedSize()
+          }
+          .flowFont(.caption, weight: .medium, monospacedDigit: true)
+          .help("The marked range is replaced by the next dictation")
+          Button {
+            store.send(.tapeSelectRange(nil))
+          } label: {
+            Image(systemName: "xmark")
+              .flowFont(size: 9, weight: .bold)
+              .padding(3)
+          }
+          .buttonStyle(.plain)
+          .help("Clear selection")
+        }
+        .foregroundStyle(theme.accent)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(theme.accent.opacity(0.14), in: Capsule())
+      } else {
+        // Full segmented pill when there is room, otherwise a compact menu
+        // (narrow boxes must never wrap the mode names).
+        ViewThatFits(in: .horizontal) {
+          tapeRecordModePill
+          tapeRecordModeMenu
+        }
+      }
+
+      Button {
+        store.send(.tapeCycleRate)
+      } label: {
+        Text(String(format: "%.2g×", store.tape.playbackRate))
+          .flowFont(.caption, weight: .medium, monospacedDigit: true)
+          .foregroundStyle(.secondary)
+          .padding(.horizontal, 6)
+          .padding(.vertical, 3)
+          .background(Color.primary.opacity(0.06), in: Capsule())
+      }
+      .buttonStyle(.plain)
+      .help("Playback speed")
+
+      HStack(spacing: 1) {
+        // Zoom out only exists while zoomed in (saves room on narrow boxes).
+        if store.tape.zoom > 1.01 {
+          tapeIconButton("minus.magnifyingglass", "Zoom out") {
+            store.send(.tapeSetZoom(store.tape.zoom / 1.5))
+          }
+        }
+        tapeIconButton("plus.magnifyingglass", "Zoom in", disabled: !store.tape.hasAudio || store.tape.zoom >= 8.0) {
+          store.send(.tapeSetZoom(store.tape.zoom * 1.5))
+        }
+      }
+
+      tapeMoreMenu
+    }
+    .padding(.horizontal, 10)
+    .padding(.vertical, 5)
+    .flowSurface(Capsule())
+    .padding(.horizontal, 12)
+  }
+
+  private func tapeIconButton(
+    _ symbol: String,
+    _ help: String,
+    active: Bool = false,
+    disabled: Bool = false,
+    action: @escaping () -> Void
+  ) -> some View {
+    Button(action: action) {
+      Image(systemName: symbol)
+        .flowFont(size: 11.5, weight: .medium)
+        .frame(width: 24, height: 22)
+        .foregroundStyle(
+          disabled
+            ? Color.secondary.opacity(0.35)
+            : (active ? Color.white : Color.primary)
+        )
+        .background(active ? AnyShapeStyle(theme.accent) : AnyShapeStyle(Color.clear), in: Circle())
+        .contentShape(Circle())
+    }
+    .buttonStyle(.plain)
+    .disabled(disabled)
+    .help(help)
+    .accessibilityLabel(help)
+  }
+
+  private var tapeMoreMenu: some View {
+    Menu {
+      if store.tape.hasSelection {
+        Button(role: .destructive) {
+          store.send(.tapeDeleteSelection)
+        } label: {
+          Label("Delete selection", systemImage: "trash")
+        }
+        Divider()
+      }
+      Section {
+        Button {
+          store.send(.tapeUndo)
+        } label: {
+          Label("Undo tape edit", systemImage: "arrow.uturn.backward")
+        }
+        .disabled(!store.tape.canUndo)
+
+        Button {
+          store.send(.tapeRedo)
+        } label: {
+          Label("Redo tape edit", systemImage: "arrow.uturn.forward")
+        }
+        .disabled(!store.tape.canRedo)
+      }
+      Section {
+        Button {
+          store.send(.tapeRetranscribe(model: nil, windowSec: nil))
+        } label: {
+          Label("Re-transcribe full tape", systemImage: "arrow.clockwise")
+        }
+        .disabled(!store.tape.hasAudio || store.tape.isRetranscribing)
+
+        if !store.tape.installedBatchModels.isEmpty {
+          Menu {
+            ForEach(store.tape.installedBatchModels, id: \.self) { modelID in
+              let title = (try? LocalASRModelCatalog.descriptor(named: modelID))?.displayName ?? modelID
+              Button(title) {
+                store.send(.tapeRetranscribe(model: modelID, windowSec: nil))
+              }
+            }
+          } label: {
+            Label("Re-transcribe with…", systemImage: "cpu")
+          }
+          .disabled(!store.tape.hasAudio || store.tape.isRetranscribing)
+        }
+      }
+      if !store.snippets.isEmpty {
+        Section {
+          Menu {
+            ForEach(store.snippets) { snippet in
+              Button(snippet.trigger) { store.send(.insertSnippet(snippet)) }
+            }
+          } label: {
+            Label("Snippets", systemImage: "text.badge.plus")
+          }
+        }
+      }
+      Section {
+        Picker("Insert as", selection: outputFormatBinding) { outputFormatOptions }
+        Menu("Font: \(fontTitle)") { fontItems }
+        Menu("Size: \(Int(store.hexSettings.boxFontSize)) pt") { sizeItems }
+      }
+    } label: {
+      Image(systemName: "ellipsis.circle")
+        .flowFont(size: 13, weight: .medium)
+        .foregroundStyle(.secondary)
+    }
+    .menuStyle(.borderlessButton)
+    .menuIndicator(.hidden)
+    .fixedSize()
+    .help("More tape actions")
+    .accessibilityLabel("More tape actions")
+  }
+
+  private var tapeTextHeader: some View {
+    HStack(spacing: 8) {
+      HStack(spacing: 2) {
+        ForEach(TapeTextViewMode.allCases, id: \.self) { mode in
+          let selected = store.tape.viewMode == mode
+          Button {
+            store.send(.tapeSetViewMode(mode))
+          } label: {
+            Text(mode.displayName)
+              .flowFont(.caption2, weight: selected ? .semibold : .medium)
+              .foregroundStyle(selected ? Color.white : Color.secondary)
+              .padding(.horizontal, 8)
+              .padding(.vertical, 3)
+              .background(selected ? AnyShapeStyle(theme.accent) : AnyShapeStyle(Color.clear), in: Capsule())
+          }
+          .buttonStyle(.plain)
+        }
+      }
+      .padding(2)
+      .background(Color.primary.opacity(0.06), in: Capsule())
+
+      if store.tape.viewMode == .aroundPlayhead, store.tape.hasAudio {
+        Text("±15 s window · click word to seek")
+          .flowFont(.caption2)
+          .foregroundStyle(.tertiary)
+          .lineLimit(1)
+      }
+
+      Spacer(minLength: 4)
+
+      if store.offersAI || store.isCommandMode {
+        aiButton
+      }
+    }
+    .padding(.horizontal, 10)
+    .padding(.vertical, 6)
+  }
+
+  private var tapeFooter: some View {
+    HStack(spacing: 8) {
+      let summary: String = {
+        if !store.lastAction.isEmpty { return store.lastAction }
+        if store.tape.hasAudio {
+          return "Full tape · \(DictationBoxFeature.formatTapeTime(store.tape.durationSec))"
+        }
+        return "Tape ready · audio is cleared after insert"
+      }()
+      Text(summary)
+        .flowFont(.callout)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .truncationMode(.middle)
+      Spacer(minLength: 4)
+      if config.toolbar.showWordCount {
+        Text("\(store.wordCount) words")
+          .flowFont(.caption, monospacedDigit: true)
+          .foregroundStyle(.tertiary)
+          .fixedSize()
+      }
+      destinationMenu(compact: false)
+      actionButtons(compact: false)
+    }
+    .padding(.horizontal, 16)
+    .padding(.bottom, 12)
   }
 
   /// The editor with its placeholder; `textColor` only in Minimal with an own colour.
@@ -234,7 +712,7 @@ private struct DictationBoxContent: View {
   // MARK: Header
 
   private var header: some View {
-    HStack(spacing: 10) {
+    HStack(spacing: 8) {
       Label(store.mode == .literal ? "Literal" : "Normal", systemImage: store.mode == .literal ? "paragraphsign" : "waveform")
         .flowFont(.callout, weight: .semibold)
         .labelStyle(.titleAndIcon)
@@ -247,10 +725,33 @@ private struct DictationBoxContent: View {
         .foregroundStyle(.secondary)
         .lineLimit(1)
       languageMenu
-      Spacer()
+      Spacer(minLength: 6)
       statusIndicator
+      if !config.toolbar.showFormattingBar {
+        if store.offersAI || store.isCommandMode {
+          aiButton
+        }
+        moreMenu(formatting: true, fonts: true, output: true, language: false, ai: false, includePin: false)
+      }
+      pinButton
     }
     .padding(.horizontal, 16)
+  }
+
+  private var pinButton: some View {
+    Button {
+      store.send(.togglePinned)
+    } label: {
+      Image(systemName: store.isPinned ? "pin.fill" : "pin")
+        .flowFont(size: 11, weight: .semibold)
+        .foregroundStyle(store.isPinned ? theme.accent : Color.secondary)
+        .frame(width: 24, height: 22)
+        .background(store.isPinned ? theme.accent.opacity(0.14) : Color.clear, in: Circle())
+        .contentShape(Circle())
+    }
+    .buttonStyle(.plain)
+    .help(store.isPinned ? "Pinned on top — click for normal window (⌘P)" : "Normal window — click to keep on top (⌘P)")
+    .accessibilityLabel(store.isPinned ? "Unpin dictation box" : "Pin dictation box on top")
   }
 
   private var languageMenu: some View {
@@ -331,20 +832,29 @@ private struct DictationBoxContent: View {
   /// Full row when it fits; otherwise font, size and output format move into
   /// "…", and at the narrowest the formatting buttons too (nothing is clipped).
   private var toolbar: some View {
-    ViewThatFits(in: .horizontal) {
+    let showFonts = config.toolbar.showFontControls
+    let showSpell = config.toolbar.showSpellingButton
+    return ViewThatFits(in: .horizontal) {
       HStack(spacing: 6) {
-        fontMenus
-        separator
-        formattingButtons
+        if showFonts {
+          fontMenus
+          separator
+        }
+        formattingButtons(includeSpelling: showSpell)
+        if config.toolbar.showSnippetsButton, !store.snippets.isEmpty { snippetsMenu }
         if store.offersAI || store.isCommandMode { aiButton }
         Spacer(minLength: 6)
+        if !showFonts || !showSpell {
+          moreMenu(formatting: false, fonts: !showFonts, output: false, language: false, ai: false, includePin: false)
+        }
         outputFormatPicker
       }
       HStack(spacing: 6) {
-        formattingButtons
+        formattingButtons(includeSpelling: showSpell)
+        if config.toolbar.showSnippetsButton, !store.snippets.isEmpty { snippetsMenu }
         if store.offersAI || store.isCommandMode { aiButton }
         Spacer(minLength: 6)
-        moreMenu(formatting: false, fonts: true, output: true, language: false, ai: false)
+        moreMenu(formatting: false, fonts: true, output: true, language: false, ai: false, includePin: false)
       }
       HStack(spacing: 6) {
         toolButton("bold", "Bold") { store.send(.toggleBold) }
@@ -352,7 +862,7 @@ private struct DictationBoxContent: View {
         toolButton("list.bullet", "Bullets") { store.send(.toggleBullets) }
         if store.offersAI || store.isCommandMode { aiButton }
         Spacer(minLength: 6)
-        moreMenu(formatting: true, fonts: true, output: true, language: false, ai: false)
+        moreMenu(formatting: true, fonts: true, output: true, language: false, ai: false, includePin: false)
       }
     }
     .padding(.horizontal, 10)
@@ -406,15 +916,32 @@ private struct DictationBoxContent: View {
   }
 
   @ViewBuilder
-  private var formattingButtons: some View {
+  private func formattingButtons(includeSpelling: Bool) -> some View {
     toolButton("bold", "Bold") { store.send(.toggleBold) }
     toolButton("italic", "Italic") { store.send(.toggleItalic) }
     toolButton("textformat.size.larger", "Heading") { store.send(.toggleHeading) }
     toolButton("list.bullet", "Bullets") { store.send(.toggleBullets) }
     toolButton("quote.opening", "Wrap selection in quotes") { store.send(.quoteSelection) }
     toolButton("textformat", "Toggle case") { store.send(.cycleCase) }
-    toolButton("character.cursor.ibeam", "Spelling mode: next dictation as letters", active: store.spellingMode) {
-      store.send(.toggleSpellingMode)
+    if includeSpelling {
+      if showLabels {
+        Button {
+          store.send(.toggleSpellingMode)
+        } label: {
+          Label("Spell", systemImage: "character.cursor.ibeam")
+            .flowFont(.caption, weight: .medium)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .foregroundStyle(store.spellingMode ? Color.white : Color.primary)
+            .background(store.spellingMode ? AnyShapeStyle(theme.accent) : AnyShapeStyle(Color.primary.opacity(0.06)), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .help("Spelling mode: next dictation as letters")
+      } else {
+        toolButton("character.cursor.ibeam", "Spelling mode: next dictation as letters", active: store.spellingMode) {
+          store.send(.toggleSpellingMode)
+        }
+      }
     }
   }
 
@@ -439,8 +966,15 @@ private struct DictationBoxContent: View {
   }
 
   /// Everything a style does not show directly; the same actions as the buttons.
-  private func moreMenu(formatting: Bool, fonts: Bool, output: Bool, language: Bool, ai: Bool) -> some View {
+  private func moreMenu(formatting: Bool, fonts: Bool, output: Bool, language: Bool, ai: Bool, includePin: Bool) -> some View {
     Menu {
+      if includePin {
+        Button {
+          store.send(.togglePinned)
+        } label: {
+          Label(store.isPinned ? "Normal window (unpin)" : "Keep on top (pin)", systemImage: store.isPinned ? "pin.slash" : "pin")
+        }
+      }
       if language {
         Menu("Language") { languageItems }
       }
@@ -478,6 +1012,25 @@ private struct DictationBoxContent: View {
       if output {
         Picker("Insert as", selection: outputFormatBinding) { outputFormatOptions }
       }
+      if !store.snippets.isEmpty {
+        Section {
+          Menu {
+            ForEach(store.snippets) { snippet in
+              Button(snippet.trigger) { store.send(.insertSnippet(snippet)) }
+            }
+          } label: {
+            Label("Snippets", systemImage: "text.badge.plus")
+          }
+        }
+      }
+      if !store.snapshots.isEmpty || !store.redoSnapshots.isEmpty {
+        Section {
+          Button("Undo") { store.send(.undoSnapshot) }
+            .disabled(store.snapshots.isEmpty)
+          Button("Redo") { store.send(.redoSnapshot) }
+            .disabled(store.redoSnapshots.isEmpty)
+        }
+      }
     } label: {
       Image(systemName: "ellipsis.circle")
     }
@@ -488,15 +1041,124 @@ private struct DictationBoxContent: View {
     .accessibilityLabel("More box functions")
   }
 
-  /// ✕ and ✓ (footer in Standard, header row in Compact and Minimal).
-  private var actionButtons: some View {
+  private var snippetsMenu: some View {
+    Menu {
+      ForEach(store.snippets) { snippet in
+        Button(snippet.trigger) {
+          store.send(.insertSnippet(snippet))
+        }
+      }
+    } label: {
+      if showLabels {
+        Label("Snippets", systemImage: "text.badge.plus")
+          .flowFont(.caption, weight: .medium)
+      } else {
+        Image(systemName: "text.badge.plus")
+          .flowFont(size: 12, weight: .medium)
+          .frame(width: 24, height: 22)
+      }
+    }
+    .menuStyle(.borderlessButton)
+    .menuIndicator(.hidden)
+    .fixedSize()
+    .help("Insert a text snippet")
+    .accessibilityLabel("Insert text snippet")
+  }
+
+  /// Target selector pill: Origin app, most recent frontmost app, or any open app.
+  private func destinationMenu(compact: Bool) -> some View {
+    let iconName: String = switch store.destination {
+    case .origin: "arrow.uturn.left"
+    case .frontmost: "arrow.up.forward.app"
+    case .app: "macwindow"
+    }
+    return Menu {
+      if let origin = store.originApp {
+        Button {
+          store.send(.setDestination(.origin))
+        } label: {
+          let label = "Original: \(origin.name)"
+          if store.destination == .origin {
+            Label(label, systemImage: "checkmark")
+          } else {
+            Label(label, systemImage: "arrow.uturn.left")
+          }
+        }
+      }
+      if let front = store.frontmostApp, store.hasDistinctFrontmostApp {
+        Button {
+          store.send(.setDestination(.frontmost))
+        } label: {
+          let label = "Active: \(front.name)"
+          if store.destination == .frontmost {
+            Label(label, systemImage: "checkmark")
+          } else {
+            Label(label, systemImage: "arrow.up.forward.app")
+          }
+        }
+      }
+      let openApps = DictationTargetTracker.shared.runningExternalApps()
+      if !openApps.isEmpty {
+        Divider()
+        Menu("Other open app") {
+          ForEach(openApps) { app in
+            Button(app.name) {
+              store.send(.setDestination(.app(app)))
+            }
+          }
+        }
+      }
+    } label: {
+      HStack(spacing: 4) {
+        Image(systemName: iconName)
+          .flowFont(size: compact ? 10 : 11, weight: .semibold)
+        Text(store.destinationShortName)
+          .flowFont(compact ? .caption2 : .caption, weight: .medium)
+          .lineLimit(1)
+      }
+      .foregroundStyle(.secondary)
+      .padding(.horizontal, compact ? 6 : 8)
+      .padding(.vertical, compact ? 3 : 4)
+      .background(Color.primary.opacity(0.06), in: Capsule())
+    }
+    .menuStyle(.borderlessButton)
+    .menuIndicator(.hidden)
+    .fixedSize()
+    .help("Insert target: \(store.destinationShortName) (⌘T to switch Original / Active)")
+    .accessibilityLabel("Insert target: \(store.destinationShortName)")
+  }
+
+  private func copyButton(compact: Bool) -> some View {
+    Button {
+      store.send(.copyTapped)
+    } label: {
+      if showLabels && !compact {
+        Label("Copy", systemImage: "doc.on.doc")
+          .flowFont(.callout, weight: .medium)
+      } else {
+        Image(systemName: "doc.on.doc")
+          .flowFont(.callout, weight: .medium)
+          .frame(width: compact ? 22 : 24, height: compact ? 18 : 20)
+      }
+    }
+    .buttonStyle(.flow)
+    .fixedSize()
+    .help(config.copyClosesBox ? "Copy to clipboard and close (⌘⇧C)" : "Copy to clipboard (⌘⇧C)")
+    .accessibilityLabel("Copy to clipboard")
+    .disabled(!hasText)
+  }
+
+  /// Copy, Discard (✕) and Insert (✓) controls.
+  private func actionButtons(compact: Bool) -> some View {
     HStack(spacing: 6) {
+      copyButton(compact: compact)
+
       Button {
         store.send(.discardTapped)
       } label: {
         Image(systemName: "xmark")
           .flowFont(.body, weight: .semibold)
-          .frame(width: 22, height: 18)
+          .frame(width: compact ? 22 : 24, height: compact ? 18 : 20)
       }
       .buttonStyle(.flow)
       .help("Discard")
@@ -505,20 +1167,34 @@ private struct DictationBoxContent: View {
       Button {
         store.send(.confirmTapped)
       } label: {
-        Image(systemName: "checkmark")
-          .flowFont(.body, weight: .semibold)
-          .frame(width: 30, height: 18)
+        if showLabels && !compact {
+          Label("Insert", systemImage: "checkmark")
+            .flowFont(.callout, weight: .semibold)
+        } else {
+          Image(systemName: "checkmark")
+            .flowFont(.body, weight: .semibold)
+            .frame(width: compact ? 30 : 34, height: compact ? 18 : 20)
+        }
       }
       .buttonStyle(.flowPrimary)
-      .help(store.targetAppName.map { "Insert into \($0)" } ?? "Insert")
+      .fixedSize()
+      .help("Insert into \(store.destinationShortName)\(confirmHintSuffix)")
       .accessibilityLabel("Insert")
-      .disabled(store.text.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+      .disabled(!hasText)
+    }
+  }
+
+  private var confirmHintSuffix: String {
+    switch config.confirmKey {
+    case .commandReturn: " (⌘↩)"
+    case .returnKey: " (↩)"
+    case .buttonOnly: ""
     }
   }
 
   // MARK: AI
 
-  /// ✨ runs the AI (menu picks the mode); after a run it turns into ⇄ (diff).
+  /// AI post-processing control (SF Symbol `sparkles`; turns into `arrow.left.arrow.right` diff toggle).
   @ViewBuilder
   private var aiButton: some View {
     switch store.aiPhase {
@@ -532,14 +1208,19 @@ private struct DictationBoxContent: View {
           }
         }
       } label: {
-        Image(systemName: "sparkles")
+        if showLabels {
+          Label(store.targetSettings.postProcessing.boxStyle.name, systemImage: "sparkles")
+            .flowFont(.caption, weight: .medium)
+        } else {
+          Image(systemName: "sparkles")
+        }
       } primaryAction: {
         store.send(.aiTapped(store.targetSettings.postProcessing.boxStyleID))
       }
       .menuStyle(.button)
       .buttonStyle(.flowCompact)
       .fixedSize()
-      .help("AI: \(store.targetSettings.postProcessing.boxStyle.name) (click) or choose a style")
+      .help("AI: \(store.targetSettings.postProcessing.boxStyle.name) (click or ⌘⇧A) or choose a style")
       .accessibilityLabel("AI post-processing")
     case .running:
       Button {
@@ -547,19 +1228,27 @@ private struct DictationBoxContent: View {
       } label: {
         HStack(spacing: 4) {
           ProgressView().controlSize(.mini)
-          Image(systemName: "xmark")
+          if showLabels {
+            Text("Cancel").flowFont(.caption, weight: .medium)
+          } else {
+            Image(systemName: "xmark")
+          }
         }
         .frame(height: 16)
       }
       .buttonStyle(.flowCompact)
+      .fixedSize()
       .help("Cancel AI post-processing")
       .accessibilityLabel("Cancel AI post-processing")
     case .done:
       Button {
         store.send(.diffToggled)
       } label: {
-        HStack(spacing: 3) {
+        HStack(spacing: 4) {
           Image(systemName: "arrow.left.arrow.right")
+          if showLabels {
+            Text("Changes").flowFont(.caption, weight: .medium)
+          }
           if !store.aiIssues.isEmpty {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
           }
@@ -567,36 +1256,61 @@ private struct DictationBoxContent: View {
         .frame(height: 16)
       }
       .buttonStyle(FlowButtonStyle(kind: store.isShowingDiff ? .primary : .secondary, compact: true))
+      .fixedSize()
       .help("Show what the AI changed")
       .accessibilityLabel("Show AI changes")
     }
   }
 
+  /// AI changes: as tall as the diff needs (one line stays one line) and
+  /// scrolling only beyond a few lines; restore sits in the slim title row.
   private var diffPanel: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      ScrollView {
-        Text(diffText)
-          .flowFont(.callout)
-          .textSelection(.enabled)
-          .frame(maxWidth: .infinity, alignment: .leading)
-      }
-      .frame(maxHeight: 150)
-      HStack(spacing: 10) {
+    VStack(alignment: .leading, spacing: 4) {
+      HStack(spacing: 8) {
+        Label("AI changes", systemImage: "arrow.left.arrow.right")
+          .flowFont(.caption, weight: .semibold)
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+          .fixedSize()
         if let issue = store.aiIssues.first {
           Label(issue.explanation, systemImage: "exclamationmark.triangle.fill")
             .flowFont(.caption)
             .foregroundStyle(.orange)
             .lineLimit(1)
+            .truncationMode(.tail)
+            .help(issue.explanation)
         }
-        Spacer()
-        Button("Restore original") { store.send(.aiRevertTapped) }
-          .buttonStyle(.flowCompact)
+        Spacer(minLength: 4)
+        Button {
+          store.send(.aiRevertTapped)
+        } label: {
+          Label("Restore original", systemImage: "arrow.uturn.backward")
+            .labelStyle(.titleAndIcon)
+            .lineLimit(1)
+        }
+        .buttonStyle(.flowQuiet)
+        .fixedSize()
+        .help("Restore the text from before the AI run")
       }
+      ScrollView {
+        diffTextView
+          .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { diffTextHeight = $0 }
+      }
+      .scrollBounceBehavior(.basedOnSize)
+      .frame(height: min(max(diffTextHeight, 14), 88 * look.clampedScale))
     }
-    .padding(.horizontal, 16)
-    .padding(.vertical, 10)
+    .padding(.horizontal, 12)
+    .padding(.vertical, 8)
     .flowSurface(RoundedRectangle(cornerRadius: FlowMetrics.panelRadius, style: .continuous), highlighted: true)
     .padding(.horizontal, 10)
+  }
+
+  private var diffTextView: some View {
+    Text(diffText)
+      .flowFont(.callout)
+      .textSelection(.enabled)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .fixedSize(horizontal: false, vertical: true)
   }
 
   private var diffText: AttributedString {
@@ -635,38 +1349,21 @@ private struct DictationBoxContent: View {
   // MARK: Footer
 
   private var footer: some View {
-    HStack(spacing: 10) {
+    HStack(spacing: 8) {
       Text(store.lastAction.isEmpty ? " " : store.lastAction)
         .flowFont(.callout)
         .foregroundStyle(.secondary)
         .lineLimit(1)
         .truncationMode(.middle)
-      Spacer()
-      Text("\(store.wordCount) words")
-        .flowFont(.caption, monospacedDigit: true)
-        .foregroundStyle(.tertiary)
-      Button {
-        store.send(.discardTapped)
-      } label: {
-        Image(systemName: "xmark")
-          .flowFont(.body, weight: .semibold)
-          .frame(width: 26, height: 20)
+      Spacer(minLength: 4)
+      if config.toolbar.showWordCount {
+        Text("\(store.wordCount) words")
+          .flowFont(.caption, monospacedDigit: true)
+          .foregroundStyle(.tertiary)
+          .fixedSize()
       }
-      .buttonStyle(.flow)
-      .help("Discard")
-      .accessibilityLabel("Discard")
-
-      Button {
-        store.send(.confirmTapped)
-      } label: {
-        Image(systemName: "checkmark")
-          .flowFont(.body, weight: .semibold)
-          .frame(width: 34, height: 20)
-      }
-      .buttonStyle(.flowPrimary)
-      .help(store.targetAppName.map { "Insert into \($0)" } ?? "Insert")
-      .accessibilityLabel("Insert")
-      .disabled(store.text.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+      destinationMenu(compact: false)
+      actionButtons(compact: false)
     }
     .padding(.horizontal, 16)
     .padding(.bottom, 12)

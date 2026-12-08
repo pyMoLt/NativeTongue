@@ -57,7 +57,8 @@ struct AppearancePageView: View {
           FlowOption(DictationBoxStyle.standard, "Standard"),
           FlowOption(.compact, "Compact"),
           FlowOption(.minimal, "Minimal"),
-        ])
+          FlowOption(.tape, "Tape"),
+        ], width: 316)
         .flowRow("Style", caption: styleCaption)
       }
 
@@ -152,6 +153,7 @@ struct AppearancePageView: View {
     case .standard: "Header, formatting toolbar, editor and footer at a glance."
     case .compact: "One compact control row; formatting lives in the “…” menu."
     case .minimal: "Plain writing surface; controls appear on hover or once there is text."
+    case .tape: "Audio waveform deck with playback, scrubbing, range re-recording and synchronized text."
     }
   }
 
@@ -181,13 +183,219 @@ struct AppearancePageView: View {
     }
   }
 
-  /// Live preview of the current choice.
+  /// Live miniature preview of NativeTongue responding to theme, accent, glass, colour field and text size.
   private var preview: some View {
     FlowGroup("Preview", grouped: false) {
-      ModeSwitch(mode: .normal) { _ in }
-        .allowsHitTesting(false)
+      AppearanceLiveAppPreview()
     }
     .accessibilityHidden(true)
+  }
+}
+
+/// Live non-interactive miniature preview of the app window, recording pill and mode HUD.
+private struct AppearanceLiveAppPreview: View {
+  @Environment(\.flowTheme) private var theme
+  @Environment(\.colorScheme) private var scheme
+
+  var body: some View {
+    let dark = scheme == .dark
+    VStack(spacing: 10) {
+      // Mini macOS Flow window
+      VStack(spacing: 0) {
+        // Window bar
+        HStack(spacing: 6) {
+          ForEach(0 ..< 3, id: \.self) { idx in
+            Circle()
+              .fill(Color.primary.opacity(dark ? 0.16 : 0.14))
+              .frame(width: 8, height: 8)
+          }
+          Spacer()
+          HStack(spacing: 5) {
+            Image(systemName: "waveform")
+              .font(.system(size: 10, weight: .semibold))
+              .foregroundStyle(theme.accent)
+            Text("NativeTongue")
+              .flowFont(.caption2, weight: .semibold)
+              .foregroundStyle(.secondary)
+          }
+          Spacer()
+          // Visual balance for the 3 dots on the left
+          Color.clear.frame(width: 36, height: 8)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+
+        HStack(alignment: .top, spacing: 10) {
+          // Mini Flow sidebar
+          VStack(alignment: .leading, spacing: 4) {
+            sidebarRow("Overview", symbol: "mic.fill", active: true)
+            sidebarRow("Models", symbol: "square.stack.3d.up", active: false)
+            sidebarRow("AI", symbol: "sparkles", active: false)
+            sidebarRow("Files", symbol: "doc.text", active: false)
+          }
+          .padding(6)
+          .frame(width: 112)
+          .flowSurface(RoundedRectangle(cornerRadius: 11, style: .continuous))
+
+          // Mini content column
+          VStack(spacing: 8) {
+            // Compact mode strip
+            HStack(spacing: 6) {
+              miniModeChip("Normal", symbol: "waveform", active: true)
+              miniModeChip("Literal", symbol: "paragraphsign", active: false)
+              miniModeChip("Streaming", symbol: "dot.radiowaves.left.and.right", active: false)
+            }
+            .padding(4)
+            .flowSurface(RoundedRectangle(cornerRadius: 11, style: .continuous))
+
+            // Grouped card with accent switch, segmented control & primary button
+            VStack(spacing: 0) {
+              HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 1) {
+                  Text("Cohere Transcribe 2")
+                    .flowFont(.caption, weight: .semibold)
+                    .lineLimit(1)
+                  Text("Local · Ready")
+                    .flowFont(.caption2)
+                    .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 4)
+                // Mini active accent switch
+                Capsule()
+                  .fill(theme.accent)
+                  .frame(width: 28, height: 16)
+                  .overlay(alignment: .trailing) {
+                    Circle()
+                      .fill(.white)
+                      .frame(width: 12, height: 12)
+                      .padding(2)
+                  }
+              }
+              .padding(.horizontal, 10)
+              .padding(.vertical, 8)
+
+              Divider().opacity(0.5)
+
+              HStack(spacing: 8) {
+                HStack(spacing: 2) {
+                  Text("Balanced")
+                    .flowFont(.caption2, weight: .medium)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                  Text("Auto")
+                    .flowFont(.caption2, weight: .semibold)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(theme.accent, in: Capsule())
+                  Text("Max")
+                    .flowFont(.caption2, weight: .medium)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                }
+                .padding(2)
+                .background(Color.primary.opacity(dark ? 0.08 : 0.06), in: Capsule())
+
+                Spacer(minLength: 4)
+
+                HStack(spacing: 4) {
+                  Image(systemName: "checkmark")
+                    .font(.system(size: 9, weight: .bold))
+                  Text("Insert")
+                    .flowFont(.caption2, weight: .semibold)
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(theme.accent, in: Capsule())
+              }
+              .padding(.horizontal, 10)
+              .padding(.vertical, 7)
+            }
+            .flowCard()
+          }
+        }
+        .padding(.horizontal, 10)
+        .padding(.bottom, 10)
+      }
+      .background { FlowBackdrop(variant: 0) }
+      .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+      .overlay(
+        RoundedRectangle(cornerRadius: 14, style: .continuous)
+          .strokeBorder(Color.primary.opacity(dark ? 0.14 : 0.10), lineWidth: 1)
+      )
+
+      // Bottom strip: Mini Recording Pill & Mode HUD Pill
+      HStack(spacing: 10) {
+        HStack(spacing: 7) {
+          Circle()
+            .fill(theme.accent)
+            .frame(width: 7, height: 7)
+          LevelBars(level: 0.045)
+            .tint(theme.accent)
+            .scaleEffect(0.8)
+          Text("0:12")
+            .flowFont(.caption2, weight: .medium, monospacedDigit: true)
+            .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .flowSurface(Capsule())
+
+        HStack(spacing: 7) {
+          Image(systemName: "paragraphsign")
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(theme.accent)
+          Text("Literal")
+            .flowFont(.caption2, weight: .semibold)
+          Rectangle()
+            .fill(Color.primary.opacity(0.18))
+            .frame(width: 1, height: 10)
+          Text("Whisper Turbo")
+            .flowFont(.caption2)
+            .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 6)
+        .flowSurface(Capsule())
+
+        Spacer(minLength: 0)
+      }
+    }
+    .allowsHitTesting(false)
+  }
+
+  private func sidebarRow(_ title: String, symbol: String, active: Bool) -> some View {
+    HStack(spacing: 6) {
+      Image(systemName: symbol)
+        .font(.system(size: 10, weight: .semibold))
+        .foregroundStyle(active ? theme.accent : .secondary)
+        .frame(width: 13)
+      Text(title)
+        .flowFont(.caption2, weight: active ? .semibold : .regular)
+        .foregroundStyle(active ? .primary : .secondary)
+        .lineLimit(1)
+      Spacer(minLength: 0)
+    }
+    .padding(.horizontal, 7)
+    .padding(.vertical, 5)
+    .background(active ? theme.accent.opacity(0.16) : .clear, in: Capsule())
+  }
+
+  private func miniModeChip(_ title: String, symbol: String, active: Bool) -> some View {
+    HStack(spacing: 4) {
+      Image(systemName: symbol)
+        .font(.system(size: 10, weight: .semibold))
+      Text(title)
+        .flowFont(.caption2, weight: active ? .semibold : .medium)
+        .lineLimit(1)
+    }
+    .foregroundStyle(active ? .white : .secondary)
+    .frame(maxWidth: .infinity)
+    .padding(.vertical, 5)
+    .background(active ? theme.accent : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
   }
 }
 
@@ -319,10 +527,37 @@ private struct DictationBoxStylePreview: View {
           }
           sampleText
             .foregroundStyle(colors.text.map { Color(nsColor: $0) } ?? Color.primary)
+        case .tape:
+          HStack(spacing: 6) {
+            pill("Tape")
+            Text("00:42 / 01:18").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+            Spacer()
+            Image(systemName: "play.fill").font(.caption2).foregroundStyle(accent)
+            Image(systemName: "speaker.wave.2.fill").font(.caption2).foregroundStyle(.secondary)
+            buttons
+          }
+          ZStack {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+              .fill(Color.secondary.opacity(0.1))
+            HStack(spacing: 2) {
+              ForEach([6, 12, 18, 10, 22, 16, 8, 20, 24, 14, 18, 12, 6, 16, 20, 10, 14, 8, 18, 12, 16, 22, 10, 8].indices, id: \.self) { i in
+                let heights: [CGFloat] = [6, 12, 18, 10, 22, 16, 8, 20, 24, 14, 18, 12, 6, 16, 20, 10, 14, 8, 18, 12, 16, 22, 10, 8]
+                Capsule()
+                  .fill(i < 13 ? accent.opacity(0.85) : accent.opacity(0.35))
+                  .frame(width: 3, height: heights[i])
+              }
+            }
+            Rectangle()
+              .fill(Color.primary.opacity(0.85))
+              .frame(width: 1.2, height: 28)
+              .offset(x: 8)
+          }
+          .frame(height: 30)
+          sampleText.padding(7).background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
         }
       }
       .padding(10)
-      .frame(width: look.style == .standard ? 300 : look.style == .compact ? 250 : 220)
+      .frame(width: (look.style == .standard || look.style == .tape) ? 300 : look.style == .compact ? 250 : 220)
       .background(previewBackground(colors), in: RoundedRectangle(cornerRadius: 12))
       .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.secondary.opacity(0.22)))
       .modifier(PreviewScheme(scheme: (look.style == .minimal ? colors.scheme : nil) ?? ownScheme))

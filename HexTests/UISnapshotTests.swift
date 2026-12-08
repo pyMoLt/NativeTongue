@@ -505,12 +505,102 @@ final class UISnapshotTests: XCTestCase {
     try render(box(boxStore(.minimal, colors: ("#1E2A38", "#F2E9D8"))), name: "box-minimal-eigene-farben", size: NSSize(width: 460, height: 200))
     try render(box(boxStore(.standard, ownLook: true)), name: "box-standard-eigenes-aussehen", size: NSSize(width: 640, height: 360))
     try render(box(boxStore(.standard)), name: "box-standard-wie-app", size: NSSize(width: 640, height: 360))
+    do {
+      var state = appState(tab: .dictation)
+      var settings = HexSettings()
+      settings.selectedModel = "openai_whisper-large-v3-v20240930_turbo"
+      settings.postProcessing.enabled = true
+      settings.appearance.glass = .solid
+      settings.appearance.accent = .ocean
+      settings.dictationBoxConfig.buttonLabels = .iconsAndLabels
+      state.dictationBox = DictationBoxFeature.State(hexSettings: Shared(value: settings))
+      state.dictationBox.isPresented = true
+      state.dictationBox.isVisible = true
+      state.dictationBox.mode = .literal
+      state.dictationBox.targetAppName = "Pages"
+      state.dictationBox.originApp = ExternalAppTarget(bundleID: "com.apple.iWork.Pages", name: "Pages", pid: 101)
+      let markdown = "# Besprechung\nDas Update nutzt WhisperKit und Qwen für lokale Transkription."
+      state.dictationBox.text = BoxText(BoxTextConverter.attributed(fromMarkdown: markdown, baseFont: BoxTextStyle.baseFont(name: "", size: 15)))
+      state.dictationBox.revision = 1
+      state.dictationBox.lastAction = "Target: Pages"
+      try render(box(makeStore(state)), name: "box-standard-mit-labels", size: NSSize(width: 680, height: 360))
+    }
+    do {
+      var state = appState(tab: .dictation)
+      var settings = HexSettings()
+      settings.selectedModel = "cohere-transcribe-2-8bit-mlx"
+      settings.postProcessing.enabled = true
+      settings.appearance.glass = .solid
+      settings.appearance.accent = .teal
+      settings.appearance.dictationBox.style = .tape
+      state.dictationBox = DictationBoxFeature.State(hexSettings: Shared(value: settings))
+      state.dictationBox.isPresented = true
+      state.dictationBox.isVisible = true
+      state.dictationBox.mode = .literal
+      state.dictationBox.targetAppName = "Pages"
+      state.dictationBox.originApp = ExternalAppTarget(bundleID: "com.apple.iWork.Pages", name: "Pages", pid: 101)
+      let duration = 42.0
+      let peakCount = Int(duration) * TapeTimeline.peaksPerSecond
+      state.dictationBox.tape.peaks = (0..<peakCount).map { i in
+        let t = Double(i) / Double(TapeTimeline.peaksPerSecond)
+        let envelope = 0.25 + 0.55 * abs(sin(t * 0.9)) * (0.4 + 0.6 * abs(cos(t * 2.7)))
+        let pause = (Int(t) % 9 == 4) ? 0.05 : 1.0
+        let amp = Float(min(0.95, envelope * pause))
+        return TapeWaveformPeak(min: -amp, max: amp)
+      }
+      state.dictationBox.tape.durationSec = duration
+      state.dictationBox.tape.playheadSec = 18.4
+      state.dictationBox.tape.selectionSec = 14.5..<21.0
+      state.dictationBox.tape.words = TapeTimeline.synthesizeWords(
+        from: "Patient stellt sich heute zur Verlaufskontrolle vor. Der klinische Befund zeigt eine deutliche Besserung der Beschwerden unter aktueller Medikation. Keine neuen Nebenwirkungen berichtet. Wiedervorstellung in vier Wochen empfohlen.",
+        in: 4.0..<34.0
+      )
+      state.dictationBox.text = BoxText(BoxTextConverter.attributed(
+        fromMarkdown: TapeTimeline.renderText(from: state.dictationBox.tape.words),
+        baseFont: BoxTextStyle.baseFont(name: "", size: 15)
+      ))
+      state.dictationBox.revision = 1
+      state.dictationBox.lastAction = "Full tape · 00:42"
+      try render(box(makeStore(state)), name: "box-tape-aktiv", size: NSSize(width: 720, height: 430))
+
+      // README showcase: the same tape in English with the showcase accent.
+      state.dictationBox.$hexSettings.withLock { $0.appearance.accent = .ocean }
+      state.dictationBox.mode = .normal
+      state.dictationBox.tape.words = TapeTimeline.synthesizeWords(
+        from: "Thanks for the update on the release. The installer is signed and every automated check passed. Next we refresh the screenshots and review light and dark mode. Then the notes go out tomorrow morning.",
+        in: 4.0..<34.0
+      )
+      state.dictationBox.text = BoxText(BoxTextConverter.attributed(
+        fromMarkdown: TapeTimeline.renderText(from: state.dictationBox.tape.words),
+        baseFont: BoxTextStyle.baseFont(name: "", size: 15)
+      ))
+      state.dictationBox.revision = 2
+      try render(box(makeStore(state)), name: "readme-tape", size: NSSize(width: 720, height: 430))
+
+      // Space check: AI changes open, at the default and the minimum size.
+      state.dictationBox.$hexSettings.withLock { $0.appearance.accent = .teal }
+      state.dictationBox.mode = .literal
+      state.dictationBox.aiPhase = .done
+      state.dictationBox.isShowingDiff = true
+      state.dictationBox.aiOriginalText = "Hallo was ist der Sinn des Lebens"
+      state.dictationBox.aiResultText = "Hallo, was ist der Sinn des Lebens?"
+      state.dictationBox.lastAction = "AI done — ⇄ shows the changes"
+      for style in [DictationBoxStyle.tape, .standard] {
+        state.dictationBox.$hexSettings.withLock { $0.appearance.dictationBox.style = style }
+        let normal = DictationBoxMetrics.defaultSize(style)
+        let minimum = DictationBoxMetrics.minimumSize(style)
+        try render(box(makeStore(state)), name: "box-\(style.rawValue)-ki-diff", size: NSSize(width: normal.width, height: normal.height))
+        try render(box(makeStore(state)), name: "box-\(style.rawValue)-ki-diff-minimum", size: NSSize(width: minimum.width, height: minimum.height))
+      }
+    }
 
     var appearancePage = appState(tab: .appearance)
-    appearancePage.settings.hexSettings.appearance.dictationBox.style = .minimal
+    appearancePage.settings.hexSettings.appearance.glass = .solid
+    appearancePage.settings.hexSettings.appearance.dictationBox.style = .tape
     appearancePage.settings.hexSettings.appearance.dictationBox.followsApp = false
     try render(AppView(store: makeStore(appearancePage)), name: "box-einstellung-darstellung", size: NSSize(width: 1_040, height: 1_300))
     var boxPage = appState(tab: .dictationBox)
+    boxPage.settings.hexSettings.appearance.glass = .solid
     boxPage.settings.hexSettings.boxOpenTiming = .immediately
     try render(AppView(store: makeStore(boxPage)), name: "box-einstellung-verhalten", size: NSSize(width: 1_040, height: 1_100))
   }

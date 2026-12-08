@@ -147,12 +147,14 @@ public enum DictationBoxStyle: String, Codable, CaseIterable, Equatable, Sendabl
 	case standard
 	case compact
 	case minimal
+	case tape
 
 	public var displayName: String {
 		switch self {
 		case .standard: "Standard"
 		case .compact: "Compact"
 		case .minimal: "Minimal"
+		case .tape: "Tape"
 		}
 	}
 }
