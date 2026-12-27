@@ -369,7 +369,7 @@ private struct DictationBoxContent: View {
           store.send(.tapeSetRecordMode(mode))
         } label: {
           if store.tape.recordMode == mode {
-            Label(mode.displayName, systemImage: "checkmark")
+            Label(mode.displayName.uiLocalized, systemImage: "checkmark")
           } else {
             Text(mode.displayName)
           }
@@ -1004,7 +1004,7 @@ private struct DictationBoxContent: View {
             Button {
               store.send(.aiTapped(style.id))
             } label: {
-              Label(style.name, systemImage: style.symbol)
+              Label(style.name.uiLocalized, systemImage: style.symbol)
             }
           }
         }
@@ -1079,9 +1079,9 @@ private struct DictationBoxContent: View {
         } label: {
           let label = "Original: \(origin.name)"
           if store.destination == .origin {
-            Label(label, systemImage: "checkmark")
+            Label(label.uiLocalized, systemImage: "checkmark")
           } else {
-            Label(label, systemImage: "arrow.uturn.left")
+            Label(label.uiLocalized, systemImage: "arrow.uturn.left")
           }
         }
       }
@@ -1091,9 +1091,9 @@ private struct DictationBoxContent: View {
         } label: {
           let label = "Active: \(front.name)"
           if store.destination == .frontmost {
-            Label(label, systemImage: "checkmark")
+            Label(label.uiLocalized, systemImage: "checkmark")
           } else {
-            Label(label, systemImage: "arrow.up.forward.app")
+            Label(label.uiLocalized, systemImage: "arrow.up.forward.app")
           }
         }
       }
@@ -1204,12 +1204,12 @@ private struct DictationBoxContent: View {
           Button {
             store.send(.aiTapped(style.id))
           } label: {
-            Label(style.name, systemImage: style.symbol)
+            Label(style.name.uiLocalized, systemImage: style.symbol)
           }
         }
       } label: {
         if showLabels {
-          Label(store.targetSettings.postProcessing.boxStyle.name, systemImage: "sparkles")
+          Label(store.targetSettings.postProcessing.boxStyle.name.uiLocalized, systemImage: "sparkles")
             .flowFont(.caption, weight: .medium)
         } else {
           Image(systemName: "sparkles")
@@ -1273,7 +1273,7 @@ private struct DictationBoxContent: View {
           .lineLimit(1)
           .fixedSize()
         if let issue = store.aiIssues.first {
-          Label(issue.explanation, systemImage: "exclamationmark.triangle.fill")
+          Label(issue.explanation.uiLocalized, systemImage: "exclamationmark.triangle.fill")
             .flowFont(.caption)
             .foregroundStyle(.orange)
             .lineLimit(1)

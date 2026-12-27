@@ -179,9 +179,9 @@ struct PerformancePageView: View {
     // The chip name already stands on the right; the caption lists the rest.
     var parts = Array(hardware.summary.components(separatedBy: " · ").dropFirst())
     if let workingSet = hardware.recommendedWorkingSetGB {
-      parts.append(String(format: "GPU memory budget %.0f GB", workingSet))
+      parts.append(String(format: "GPU memory budget %.0f GB".uiLocalized, workingSet))
     }
-    if hardware.hasGPUMatrixAccelerators { parts.append("GPU neural accelerators") }
+    if hardware.hasGPUMatrixAccelerators { parts.append("GPU neural accelerators".uiLocalized) }
     return parts.joined(separator: " · ")
   }
 

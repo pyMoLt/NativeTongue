@@ -87,15 +87,15 @@ struct DictationHomeView: View {
     var parts: [String] = []
     if let loaded = store.modelStatus.loadedModel {
       let name = (try? LocalASRModelCatalog.descriptor(named: loaded))?.displayName ?? loaded
-      parts.append("Loaded: \(name)")
+      parts.append(String(localized: "Loaded: \(name)"))
     } else {
-      parts.append("Loads when you press the dictation key")
+      parts.append("Loads when you press the dictation key".uiLocalized)
     }
     if let megabytes = store.modelStatus.footprintMB {
-      parts.append("App memory \(ByteCountFormatter.string(fromByteCount: Int64(megabytes) * 1_048_576, countStyle: .memory))")
+      parts.append(String(localized: "App memory \(ByteCountFormatter.string(fromByteCount: Int64(megabytes) * 1_048_576, countStyle: .memory))"))
     }
     if settings.idleUnloadMinutes > 0 {
-      parts.append("unloads after \(settings.idleUnloadMinutes) min")
+      parts.append(String(localized: "unloads after \(settings.idleUnloadMinutes) min"))
     }
     return parts.joined(separator: " · ")
   }
@@ -182,7 +182,7 @@ struct DictationHomeView: View {
             }
           }
         )) {
-          FlowLabel("Dictation box in \(settings.dictationMode == .literal ? "Literal" : "Normal") mode",
+          FlowLabel(settings.dictationMode == .literal ? "Dictation box in Literal mode" : "Dictation box in Normal mode",
                     caption: "Collect and correct the dictation in the box before inserting it.")
         }
       }

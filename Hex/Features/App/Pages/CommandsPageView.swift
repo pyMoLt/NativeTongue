@@ -82,7 +82,7 @@ struct CommandsPageView: View {
                 }
                 ForEach(rows) { row in
                   GridRow {
-                    Text(row.action).fontWeight(.medium).frame(minWidth: 150, alignment: .leading)
+                    Text(row.action.uiLocalized).fontWeight(.medium).frame(minWidth: 150, alignment: .leading)
                     Text(row.german.map { "„\($0)“" }.joined(separator: ", ")).foregroundStyle(.primary)
                     Text(row.english.joined(separator: ", "))
                       .foregroundStyle(store.hexSettings.englishCommandsEnabled ? .secondary : .tertiary)

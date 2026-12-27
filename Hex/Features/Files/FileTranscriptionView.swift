@@ -170,12 +170,21 @@ struct FileTranscriptionView: View {
   private var optionsFooter: String {
     let active = Self.shortName(store.hexSettings.model(for: store.modeForFiles))
     return store.modelForFiles.isEmpty
-      ? "Applies to next files · Active: \(active)"
+      ? String(localized: "Applies to next files · Active: \(active)")
       : "Applies to next files"
   }
 
   private var options: some View {
     FlowGroup(footer: optionsFooter) {
+      optionRows
+    }
+    // The queue column is narrow: titles wrap instead of pushing the controls out.
+    .environment(\.flowTitleMinimumWidth, 70)
+  }
+
+  @ViewBuilder
+  private var optionRows: some View {
+    Group {
       FlowSegmented(
         selection: $store.modeForFiles,
         options: [FlowOption(DictationMode.normal, "Normal"), FlowOption(DictationMode.literal, "Literal")],
@@ -245,7 +254,7 @@ struct FileTranscriptionView: View {
   }
 
   static func shortName(_ model: String) -> String {
-    guard !model.isEmpty else { return "none" }
+    guard !model.isEmpty else { return "none".uiLocalized }
     return (try? LocalASRModelCatalog.descriptor(named: model))?.displayName.components(separatedBy: " · ").first ?? model
   }
 
@@ -352,7 +361,7 @@ struct FileTranscriptionView: View {
             Button {
               store.send(.aiRun(job.id, styleID: style.id, instruction: ""))
             } label: {
-              Label(style.name, systemImage: style.symbol)
+              Label(style.name.uiLocalized, systemImage: style.symbol)
             }
           }
           Divider()
@@ -590,7 +599,7 @@ struct FileTranscriptionView: View {
   private func aiPanel(_ job: FileTranscriptionFeature.Job, _ ai: FileTranscriptionFeature.AIResult) -> some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 8) {
-        Label(ai.styleName, systemImage: ai.styleSymbol)
+        Label(ai.styleName.uiLocalized, systemImage: ai.styleSymbol)
           .flowFont(.subheadline, weight: .semibold, design: .rounded)
           .foregroundStyle(.tint)
         if ai.isRunning { ProgressView().controlSize(.small) }
@@ -678,7 +687,7 @@ struct FileTranscriptionView: View {
   private func placeholder(_ text: String, symbol: String) -> some View {
     VStack(spacing: 10) {
       Image(systemName: symbol).flowFont(.largeTitle).foregroundStyle(.tertiary)
-      Text(text).foregroundStyle(.secondary).multilineTextAlignment(.center)
+      Text(text.uiLocalized).foregroundStyle(.secondary).multilineTextAlignment(.center)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .padding(30)
@@ -691,7 +700,7 @@ struct FileTranscriptionView: View {
         Text("\(title) \(Int(fraction * 100)) %").foregroundStyle(.secondary)
       } else {
         ProgressView()
-        Text(title).foregroundStyle(.secondary)
+        Text(title.uiLocalized).foregroundStyle(.secondary)
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -706,7 +715,7 @@ private struct JobRow: View {
       statusIcon.frame(width: 18)
       VStack(alignment: .leading, spacing: 2) {
         Text(job.name).lineLimit(1).truncationMode(.middle)
-        Text(detail).flowFont(.caption).foregroundStyle(.secondary)
+        Text(detail.uiLocalized).flowFont(.caption).foregroundStyle(.secondary)
       }
     }
     .padding(.vertical, 2)

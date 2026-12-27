@@ -71,12 +71,12 @@ struct ProfilesPageView: View {
   }
 
   private func summary(_ profile: DictationProfile) -> String {
-    var parts: [String] = [profile.domain.displayName]
+    var parts: [String] = [profile.domain.displayName.uiLocalized]
     if let mode = profile.mode { parts.append(mode.title) }
-    if let style = profile.aiStyleID { parts.append("AI: " + store.hexSettings.postProcessing.style(id: style).name) }
-    if profile.aiAutomatic == false { parts.append("AI off") }
+    if let style = profile.aiStyleID { parts.append("AI: ".uiLocalized + store.hexSettings.postProcessing.style(id: style).name.uiLocalized) }
+    if profile.aiAutomatic == false { parts.append("AI off".uiLocalized) }
     let apps = profile.apps.map(\.name)
-    parts.append(apps.isEmpty ? "no apps" : apps.prefix(3).joined(separator: ", ") + (apps.count > 3 ? " +\(apps.count - 3)" : ""))
+    parts.append(apps.isEmpty ? "no apps".uiLocalized : apps.prefix(3).joined(separator: ", ") + (apps.count > 3 ? " +\(apps.count - 3)" : ""))
     return parts.joined(separator: " · ")
   }
 }

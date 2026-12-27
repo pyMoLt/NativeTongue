@@ -405,7 +405,7 @@ struct SuggestionPopoverView: View {
 
   private func menuButton(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
     Button(action: action) {
-      Label(title, systemImage: symbol)
+      Label(title.uiLocalized, systemImage: symbol)
         .flowFont(.subheadline)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())

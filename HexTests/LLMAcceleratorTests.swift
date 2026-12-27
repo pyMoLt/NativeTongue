@@ -2,7 +2,7 @@ import HexCore
 import XCTest
 @testable import Hex
 
-/// Catalog drafters (model card → Acceleration): offered only where measured, off by default.
+/// Catalog drafters (model card → Acceleration): complete entries, off by default.
 final class LLMAcceleratorTests: XCTestCase {
   func testBundledDraftersAreComplete() {
     let accelerated = LLMModelCatalog.bundled.filter { $0.accelerator != nil }

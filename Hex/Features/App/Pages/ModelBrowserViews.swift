@@ -16,7 +16,7 @@ struct FlowPillBar<Value: Hashable>: View {
         Button {
           withAnimation(theme.animation(.smooth(duration: 0.2))) { selection = option.value }
         } label: {
-          Text(option.title)
+          Text(option.title.uiLocalized)
             .flowFont(.caption, weight: selected ? .semibold : .regular)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)

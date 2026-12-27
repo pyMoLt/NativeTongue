@@ -37,7 +37,7 @@ struct LexiconView: View {
   // MARK: User lexicon
 
   private var userLexiconSection: some View {
-    FlowGroup("Your terms · \(store.userEntries.count)", footer: "Variants are always replaced; similar-sounding words only when “Auto” is on. Select a row and press ⌫ to remove it.", grouped: false) {
+    FlowGroup(String(localized: "Your terms · \(store.userEntries.count)"), footer: "Variants are always replaced; similar-sounding words only when “Auto” is on. Select a row and press ⌫ to remove it.", grouped: false) {
       HStack(spacing: 8) {
         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
         TextField("Search your terms", text: $store.searchText)
@@ -56,7 +56,7 @@ struct LexiconView: View {
             .foregroundStyle(.secondary)
         }
         TableColumn("Profile") { entry in
-          Text(entry.profile.map(Self.profileName) ?? "All")
+          Text((entry.profile.map(Self.profileName) ?? "All").uiLocalized)
             .foregroundStyle(.secondary)
         }
         .width(90)

@@ -396,7 +396,7 @@ struct PostProcessingPageView: View {
     if selected.isEmpty { options.append(FlowOption("", "Choose a model")) }
     if selectedMissing {
       let name = LLMModelCatalog.descriptor(id: selected, settings: post)?.displayName ?? selected
-      options.append(FlowOption(selected, "\(name) (not installed)"))
+      options.append(FlowOption(selected, String(localized: "\(name) (not installed)")))
     }
     options += installed.map { FlowOption($0.id, $0.displayName) }
     return FlowPicker(selection: selection, options: options, fallbackTitle: "Choose a model")
@@ -449,7 +449,7 @@ struct LLMModelRow: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       if let slotTitle {
-        Text(slotTitle.uppercased())
+        Text(slotTitle.uiLocalized.uppercased())
           .flowFont(size: 10, weight: .semibold)
           .foregroundStyle(theme.accent)
           .tracking(0.6)
@@ -825,6 +825,6 @@ private struct StyleEditor: View {
   }
 
   private func placeholder(_ text: String) -> some View {
-    Text(text).flowFont(.callout).foregroundStyle(.tertiary).padding(.horizontal, 15).padding(.vertical, 10).allowsHitTesting(false)
+    Text(text.uiLocalized).flowFont(.callout).foregroundStyle(.tertiary).padding(.horizontal, 15).padding(.vertical, 10).allowsHitTesting(false)
   }
 }

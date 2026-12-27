@@ -59,8 +59,8 @@ struct OnboardingView: View {
     HStack(spacing: 14) {
       FlowOrb(symbol: symbol, size: 42)
       VStack(alignment: .leading, spacing: 3) {
-        Text(text).flowFont(size: 22, weight: .semibold)
-        Text(subtitle).foregroundStyle(.secondary)
+        Text(text.uiLocalized).flowFont(size: 22, weight: .semibold)
+        Text(subtitle.uiLocalized).foregroundStyle(.secondary)
       }
     }
     .padding(.bottom, 16)
@@ -159,7 +159,7 @@ struct OnboardingView: View {
 
   private func bullet(_ symbol: String, _ text: String) -> some View {
     Label {
-      Text(text)
+      Text(text.uiLocalized)
     } icon: {
       Image(systemName: symbol).foregroundStyle(.tint)
     }
@@ -169,7 +169,7 @@ struct OnboardingView: View {
   private func permissionRow(_ title: String, _ reason: String, _ status: PermissionStatus, request: @escaping () -> Void) -> some View {
     HStack {
       VStack(alignment: .leading, spacing: 2) {
-        Text(title).flowFont(.headline)
+        Text(title.uiLocalized).flowFont(.headline)
         Text(reason).flowFont(.caption).foregroundStyle(.secondary)
       }
       Spacer()

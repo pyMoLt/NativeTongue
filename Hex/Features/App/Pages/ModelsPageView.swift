@@ -256,7 +256,7 @@ struct ModelsPageView: View {
     let normal = all.filter { $0.recommendedFor.contains(.normal) }.map(Self.shortName).joined(separator: ", ")
     let literal = all.filter { $0.recommendedFor.contains(.literal) }.map(Self.shortName).joined(separator: ", ")
     let streaming = all.filter(\.recommendedForStreaming).map(Self.shortName).joined(separator: ", ")
-    return "Recommended · Normal: \(normal) · Literal: \(literal) · Streaming: \(streaming)."
+    return String(localized: "Recommended · Normal: \(normal) · Literal: \(literal) · Streaming: \(streaming).")
   }
 
   private func pickerLabel(_ model: LocalASRModelDescriptor, recommended: Bool) -> String {
@@ -561,7 +561,7 @@ private struct ModelCard: View {
 
   private func detailRow(_ title: String, _ value: String) -> some View {
     GridRow {
-      Text(title).foregroundStyle(.secondary)
+      Text(title.uiLocalized).foregroundStyle(.secondary)
       Text(value).textSelection(.enabled).lineLimit(2)
     }
   }
@@ -573,7 +573,7 @@ private struct ModelCard: View {
   private func metric(_ title: String, _ value: String) -> some View {
     VStack(alignment: .leading, spacing: 1) {
       Text(value).flowFont(.callout, weight: .semibold, monospacedDigit: true)
-      Text(title).flowFont(.caption2).foregroundStyle(.secondary)
+      Text(title.uiLocalized).flowFont(.caption2).foregroundStyle(.secondary)
     }
   }
 }

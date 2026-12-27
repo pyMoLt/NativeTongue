@@ -7,10 +7,20 @@ private struct FlowInsideCardKey: EnvironmentKey {
   static let defaultValue = false
 }
 
+private struct FlowTitleMinimumWidthKey: EnvironmentKey {
+  static let defaultValue = FlowMetrics.titleMinimumWidth
+}
+
 extension EnvironmentValues {
   var flowInsideCard: Bool {
     get { self[FlowInsideCardKey.self] }
     set { self[FlowInsideCardKey.self] = newValue }
+  }
+
+  /// Width row titles keep before the control may take space; smaller in narrow side columns.
+  var flowTitleMinimumWidth: CGFloat {
+    get { self[FlowTitleMinimumWidthKey.self] }
+    set { self[FlowTitleMinimumWidthKey.self] = newValue }
   }
 }
 
@@ -302,6 +312,7 @@ struct FlowRowLayout<Trailing: View>: View {
   @ViewBuilder var trailing: Trailing
   @Environment(\.flowTheme) private var theme
   @Environment(\.flowInsideCard) private var insideCard
+  @Environment(\.flowTitleMinimumWidth) private var titleMinimumWidth
 
   var body: some View {
     let row = HStack(alignment: .center, spacing: 14) {
@@ -319,7 +330,7 @@ struct FlowRowLayout<Trailing: View>: View {
             .fixedSize(horizontal: false, vertical: true)
         }
       }
-      .frame(minWidth: FlowMetrics.titleMinimumWidth * max(1, theme.textScale), maxWidth: .infinity, alignment: .leading)
+      .frame(minWidth: titleMinimumWidth * max(1, theme.textScale), maxWidth: .infinity, alignment: .leading)
       trailing
         .layoutPriority(1)
     }

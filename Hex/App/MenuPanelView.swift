@@ -116,7 +116,7 @@ private struct MenuPanelContent: View {
       : store.modelStatus.loadedModel != nil ? ("Ready", .green) : ("Idle", .secondary)
     return HStack(spacing: 5) {
       Circle().fill(color).frame(width: 7, height: 7)
-      Text(text).flowFont(.caption, weight: .medium).foregroundStyle(.secondary)
+      Text(text.uiLocalized).flowFont(.caption, weight: .medium).foregroundStyle(.secondary)
     }
     .padding(.horizontal, 9)
     .padding(.vertical, 4)
@@ -143,7 +143,7 @@ private struct MenuPanelContent: View {
     } label: {
       VStack(spacing: 3) {
         Image(systemName: symbol).flowFont(size: 13, weight: .semibold)
-        Text(title).flowFont(.caption, weight: selected ? .semibold : .regular)
+        Text(title.uiLocalized).flowFont(.caption, weight: selected ? .semibold : .regular)
       }
       .foregroundStyle(selected ? Color.white : Color.primary)
       .frame(maxWidth: .infinity)
@@ -246,7 +246,7 @@ private struct MenuPanelContent: View {
           Button {
             store.send(.selectManualProfile(profile.id))
           } label: {
-            Label(profile.name, systemImage: profile.symbol)
+            Label(profile.name.uiLocalized, systemImage: profile.symbol)
           }
         }
         Divider()

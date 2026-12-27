@@ -166,9 +166,9 @@ private struct CurrentModelSummary: View {
 				.frame(width: 28)
 
 			VStack(alignment: .leading, spacing: 5) {
-				Text(title)
+				Text(title.uiLocalized)
 					.flowFont(.body, weight: .medium)
-				Text(subtitle)
+				Text(subtitle.uiLocalized)
 					.flowFont(.caption)
 					.foregroundStyle(needsDownload ? Color.orange : Color.secondary)
 				if let activeDownloadStatus {
@@ -311,7 +311,7 @@ private struct ModelLibrarySheet: View {
 	@ViewBuilder
 	private func modelSection(title: String, models: [CuratedModelInfo]) -> some View {
 		VStack(alignment: .leading, spacing: 6) {
-			Text(title)
+			Text(title.uiLocalized)
 				.flowFont(.caption, weight: .semibold)
 				.foregroundStyle(.secondary)
 				.padding(.horizontal, 2)

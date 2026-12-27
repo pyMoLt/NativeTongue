@@ -31,7 +31,7 @@ struct HardwareProfile: Equatable, Sendable {
     var parts = [chipName, "\(physicalMemoryGB) GB"]
     let cores = clusters.filter { $0.count > 0 }.map { "\($0.count) \($0.name)" }
     if !cores.isEmpty { parts.append(cores.joined(separator: " + ")) }
-    if let gpuCores { parts.append("\(gpuCores)-core GPU") }
+    if let gpuCores { parts.append(String(localized: "\(gpuCores)-core GPU")) }
     return parts.joined(separator: " · ")
   }
 

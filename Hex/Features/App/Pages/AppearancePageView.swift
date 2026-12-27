@@ -373,7 +373,7 @@ private struct AppearanceLiveAppPreview: View {
         .font(.system(size: 10, weight: .semibold))
         .foregroundStyle(active ? theme.accent : .secondary)
         .frame(width: 13)
-      Text(title)
+      Text(title.uiLocalized)
         .flowFont(.caption2, weight: active ? .semibold : .regular)
         .foregroundStyle(active ? .primary : .secondary)
         .lineLimit(1)
@@ -388,7 +388,7 @@ private struct AppearanceLiveAppPreview: View {
     HStack(spacing: 4) {
       Image(systemName: symbol)
         .font(.system(size: 10, weight: .semibold))
-      Text(title)
+      Text(title.uiLocalized)
         .flowFont(.caption2, weight: active ? .semibold : .medium)
         .lineLimit(1)
     }
@@ -466,7 +466,7 @@ private struct AccentColorDotButton: View {
             Circle()
               .strokeBorder(selected ? color : Color.primary.opacity(0.12), lineWidth: selected ? 1.8 : 0.7)
           )
-        Text(accent.displayName)
+        Text(accent.displayName.uiLocalized)
           .flowFont(.caption2, weight: selected ? .semibold : .regular)
           .foregroundStyle(selected ? .primary : .secondary)
           .lineLimit(1)
@@ -593,7 +593,7 @@ private struct DictationBoxStylePreview: View {
   }
 
   private func pill(_ text: String) -> some View {
-    Text(text).font(.caption2.weight(.semibold)).foregroundStyle(accent)
+    Text(text.uiLocalized).font(.caption2.weight(.semibold)).foregroundStyle(accent)
       .padding(.horizontal, 6).padding(.vertical, 2)
       .background(accent.opacity(0.14), in: Capsule())
   }

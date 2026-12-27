@@ -62,7 +62,7 @@ struct OverviewActivityCard: View {
 
   private func kpi(_ title: String, _ value: String, symbol: String, caption: String? = nil) -> some View {
     VStack(alignment: .leading, spacing: 3) {
-      Label(title, systemImage: symbol)
+      Label(title.uiLocalized, systemImage: symbol)
         .labelStyle(.titleAndIcon)
         .flowFont(.caption2)
         .foregroundStyle(.secondary)
@@ -72,7 +72,7 @@ struct OverviewActivityCard: View {
         .monospacedDigit()
         .contentTransition(.numericText())
       if let caption {
-        Text(caption).flowFont(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+        Text(caption.uiLocalized).flowFont(.caption2).foregroundStyle(.tertiary).lineLimit(1)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -176,8 +176,8 @@ struct OverviewActivityCard: View {
 
   private func chartTitle(_ title: String, detail: String) -> some View {
     VStack(alignment: .leading, spacing: 1) {
-      Text(title).flowFont(.callout, weight: .semibold)
-      Text(detail)
+      Text(title.uiLocalized).flowFont(.callout, weight: .semibold)
+      Text(detail.uiLocalized)
         .flowFont(.caption)
         .foregroundStyle(.secondary)
         .lineLimit(1)
