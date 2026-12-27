@@ -25,9 +25,9 @@ struct ModelTraits: View {
             LevelSegments(level: level)
           }
         }
-        .help(item.help)
+        .help(item.help.uiLocalized)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(item.help)
+        .accessibilityLabel(item.help.uiLocalized)
       }
     }
     .fixedSize()

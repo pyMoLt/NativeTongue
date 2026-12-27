@@ -59,8 +59,8 @@ struct PageHeader: View {
     HStack(alignment: .center, spacing: 14) {
       FlowOrb(symbol: symbol, size: 38)
       VStack(alignment: .leading, spacing: 2) {
-        Text(title).flowFont(size: 22, weight: .semibold)
-        Text(subtitle).flowFont(.callout).foregroundStyle(.secondary)
+        Text(title.uiLocalized).flowFont(size: 22, weight: .semibold)
+        Text(subtitle.uiLocalized).flowFont(.callout).foregroundStyle(.secondary)
           .fixedSize(horizontal: false, vertical: true)
       }
       Spacer(minLength: 0)
@@ -116,7 +116,7 @@ struct FlowGroup<Content: View>: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 7) {
       if let title {
-        Text(title)
+        Text(title.uiLocalized)
           .flowFont(size: 12, weight: .semibold)
           .foregroundStyle(.secondary)
           .padding(.leading, 4)
@@ -182,11 +182,11 @@ struct FlowAdvancedSection<Content: View>: View {
             .foregroundStyle(isExpanded ? theme.accent : .secondary)
             .frame(width: 20)
           VStack(alignment: .leading, spacing: 1) {
-            Text(title)
+            Text(title.uiLocalized)
               .flowFont(.body, weight: .medium)
               .foregroundStyle(.primary)
             if let subtitle, !subtitle.isEmpty {
-              Text(subtitle)
+              Text(subtitle.uiLocalized)
                 .flowFont(.caption)
                 .foregroundStyle(.secondary)
             }
@@ -312,10 +312,10 @@ struct FlowRowLayout<Trailing: View>: View {
           .frame(width: 20)
       }
       VStack(alignment: .leading, spacing: 2) {
-        Text(title)
+        Text(title.uiLocalized)
           .fixedSize(horizontal: false, vertical: true)
         if let caption, !caption.isEmpty {
-          Text(caption).flowFont(.caption).foregroundStyle(.secondary)
+          Text(caption.uiLocalized).flowFont(.caption).foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
         }
       }
@@ -409,10 +409,10 @@ struct FlowLabel: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
-      Text(title)
+      Text(title.uiLocalized)
         .fixedSize(horizontal: false, vertical: true)
       if let caption, !caption.isEmpty {
-        Text(caption).flowFont(.caption).foregroundStyle(.secondary)
+        Text(caption.uiLocalized).flowFont(.caption).foregroundStyle(.secondary)
           .fixedSize(horizontal: false, vertical: true)
       }
     }
@@ -436,7 +436,7 @@ struct FlowNote: View {
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 6) {
       if let systemImage { Image(systemName: systemImage) }
-      Text(text).fixedSize(horizontal: false, vertical: true)
+      Text(text.uiLocalized).fixedSize(horizontal: false, vertical: true)
     }
     .flowFont(.caption)
     .foregroundStyle(tone == .warning ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.secondary))
@@ -533,8 +533,8 @@ struct FlowSegmented<Value: Hashable>: View {
         }
         .buttonStyle(.plain)
         // The full title stays available as tooltip and for VoiceOver when only a short form shows.
-        .help(option.title)
-        .accessibilityLabel(option.title)
+        .help(option.title.uiLocalized)
+        .accessibilityLabel(option.title.uiLocalized)
         .accessibilityAddTraits(selected ? .isSelected : [])
       }
     }
@@ -552,15 +552,15 @@ struct FlowSegmented<Value: Hashable>: View {
         if let symbol = option.systemImage {
           Image(systemName: symbol).flowFont(compact ? .caption2 : .caption, weight: .medium)
         }
-        Text(option.title).lineLimit(1)
+        Text(option.title.uiLocalized).lineLimit(1)
       }
       .fixedSize()
     case .short:
-      Text(option.abbreviation ?? option.title).lineLimit(1).fixedSize()
+      Text((option.abbreviation ?? option.title).uiLocalized).lineLimit(1).fixedSize()
     case .symbol:
       Image(systemName: option.compactSymbol ?? option.systemImage ?? "circle").fixedSize()
     case .truncated:
-      Text(option.abbreviation ?? option.title).lineLimit(1).truncationMode(.tail)
+      Text((option.abbreviation ?? option.title).uiLocalized).lineLimit(1).truncationMode(.tail)
     }
   }
 }
@@ -590,7 +590,7 @@ struct FlowPicker<Value: Hashable>: View {
             if let symbol = option.systemImage {
               Image(systemName: symbol)
             }
-            Text(option.title)
+            Text(option.title.uiLocalized)
             if option.value == selection {
               Spacer()
               Image(systemName: "checkmark")
@@ -617,7 +617,7 @@ struct FlowPicker<Value: Hashable>: View {
         }
         .flowFont(.callout, weight: .medium)
         .foregroundStyle(.primary)
-        .help(selectedOption?.title ?? "")
+        .help(selectedOption?.title.uiLocalized ?? "")
         Spacer(minLength: 4)
         Image(systemName: "chevron.up.chevron.down")
           .flowFont(.caption2, weight: .semibold)
@@ -715,9 +715,9 @@ struct FlowEmptyState: View {
       Image(systemName: symbol)
         .flowFont(size: 26, weight: .light)
         .foregroundStyle(.secondary)
-      Text(title).flowFont(.headline)
+      Text(title.uiLocalized).flowFont(.headline)
       if let message {
-        Text(message).flowFont(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        Text(message.uiLocalized).flowFont(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
       }
     }
     .frame(maxWidth: .infinity)

@@ -27,7 +27,7 @@ struct Badge: View {
   var body: some View {
     HStack(spacing: 4) {
       if let systemImage { Image(systemName: systemImage) }
-      Text(text)
+      Text(text.uiLocalized)
     }
     .flowFont(.caption, weight: .medium)
     .lineLimit(1)
@@ -116,9 +116,9 @@ struct ModeSwitch: View {
           .frame(width: 30 * theme.textScale, height: 30 * theme.textScale)
           .background(selected ? AnyShapeStyle(theme.accent) : AnyShapeStyle(theme.accent.opacity(0.13)), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         VStack(alignment: .leading, spacing: 2) {
-          Text(title).flowFont(.headline)
+          Text(title.uiLocalized).flowFont(.headline)
           // Large text sizes use the short form so the line is never cut off.
-          Text(theme.textScale > 1.18 ? short : subtitle).flowFont(.caption).foregroundStyle(.secondary)
+          Text((theme.textScale > 1.18 ? short : subtitle).uiLocalized).flowFont(.caption).foregroundStyle(.secondary)
             .lineLimit(2, reservesSpace: true)
             .help(subtitle)
         }
