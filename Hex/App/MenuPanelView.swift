@@ -199,6 +199,11 @@ private struct MenuPanelContent: View {
             )
             .flowThemed(settings.appearance)
           }
+          // The shortcut of the Copy button, shown small so it is discoverable.
+          Text("⌘C")
+            .flowFont(size: 10, weight: .medium, design: .rounded)
+            .foregroundStyle(.tertiary)
+            .accessibilityHidden(true)
           Button {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(latest.text, forType: .string)
@@ -206,6 +211,8 @@ private struct MenuPanelContent: View {
             Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
           } label: {
             Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+              .padding(.horizontal, 2)
+              .padding(.vertical, 1)
           }
           .buttonStyle(.flowCompact)
           .fixedSize()
