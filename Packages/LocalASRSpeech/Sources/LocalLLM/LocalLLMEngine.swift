@@ -3,6 +3,7 @@ import Foundation
 import MLX
 import MLXLLM
 import MLXLMCommon
+import MLXVLM
 
 public enum LocalLLMError: Error, LocalizedError {
 	case notLoaded
@@ -30,20 +31,32 @@ public struct LocalLLMGenerationOptions: Equatable, Sendable {
 	/// Keep MLX buffer cache tightly capped (64 MB) and flush after every run (Balanced),
 	/// or retain warm Metal buffers while loaded for lower latency (Max speed).
 	public var lowMemoryMode: Bool
+	/// Tokens per verification round with the loaded drafter (multi-token prediction); 0 = off.
+	/// Takes precedence over prompt lookup when a drafter is loaded.
+	public var drafterBlockSize: Int
 
 	public init(
 		reusePromptPrefix: Bool = true,
 		prefillStepSize: Int? = nil,
 		kvBits: Int? = nil,
 		promptLookupDraftTokens: Int = 0,
-		lowMemoryMode: Bool = true
+		lowMemoryMode: Bool = true,
+		drafterBlockSize: Int = 0
 	) {
 		self.reusePromptPrefix = reusePromptPrefix
 		self.prefillStepSize = prefillStepSize
 		self.kvBits = kvBits
 		self.promptLookupDraftTokens = promptLookupDraftTokens
 		self.lowMemoryMode = lowMemoryMode
+		self.drafterBlockSize = drafterBlockSize
 	}
+}
+
+/// How a model is built: the text model (default) or the vision-language build, whose
+/// shared attention cache the Gemma 4 assistant drafters read.
+public enum LocalLLMArchitecture: Sendable {
+	case text
+	case vision
 }
 
 /// Timings of the last generation (benchmarks and the Activity card).
@@ -91,9 +104,19 @@ public actor LocalLLMEngine {
 		var bytes: Int
 	}
 
+	/// A drafter handed from its own container to generation; it is only read while one
+	/// generation runs at a time inside the actor.
+	private struct Drafter: @unchecked Sendable {
+		var model: any MTPDrafterModel
+		var directory: URL
+		var bytes: Int
+	}
+
 	private var container: ModelContainer?
 	private var prefix: PromptPrefix?
+	private var drafter: Drafter?
 	public private(set) var loadedDirectory: URL?
+	public private(set) var loadedArchitecture: LocalLLMArchitecture = .text
 	public private(set) var lastStats: LocalLLMGenerationStats?
 
 	public init() {}
@@ -113,24 +136,62 @@ public actor LocalLLMEngine {
 	/// and also gave slightly faster latencies than 512 MB in benchmarks.
 	public static let cacheLimitBytes = 64 * 1_024 * 1_024
 
-	/// Loads the model in `directory` unless it is already loaded.
-	public func load(directory: URL) async throws {
-		if container != nil, loadedDirectory == directory { return }
+	/// Loads the model in `directory` unless it is already loaded with the same architecture.
+	public func load(directory: URL, architecture: LocalLLMArchitecture = .text) async throws {
+		if container != nil, loadedDirectory == directory, loadedArchitecture == architecture { return }
 		unload()
 		let config = directory.appendingPathComponent("config.json")
 		guard FileManager.default.fileExists(atPath: config.path) else {
 			throw LocalLLMError.missingWeights(directory)
 		}
 		MLX.Memory.cacheLimit = Self.cacheLimitBytes
-		container = try await loadModelContainer(from: directory, using: LocalTokenizerLoader())
+		// Explicit factories: with the vision module linked, the generic loader would build
+		// Qwen 3.5 and Gemma as vision-language models.
+		switch architecture {
+		case .text:
+			container = try await LLMModelFactory.shared.loadContainer(from: directory, using: LocalTokenizerLoader())
+		case .vision:
+			container = try await VLMModelFactory.shared.loadContainer(from: directory, using: LocalTokenizerLoader())
+		}
 		loadedDirectory = directory
+		loadedArchitecture = architecture
 		MLX.Memory.clearCache()
 		malloc_zone_pressure_relief(nil, 0)
+	}
+
+	/// True when a drafter is loaded next to the model.
+	public var isDrafterLoaded: Bool { drafter != nil }
+
+	/// Memory held by the loaded drafter (Activity).
+	public var drafterBytes: Int { drafter?.bytes ?? 0 }
+
+	/// Loads the drafter in `directory` (multi-token prediction) next to the model, or removes
+	/// it when `directory` is nil. Unknown drafter types throw and leave no drafter loaded.
+	public func setDrafter(directory: URL?) async throws {
+		guard let directory else {
+			if drafter != nil {
+				drafter = nil
+				MLX.Memory.clearCache()
+			}
+			return
+		}
+		if drafter?.directory == directory { return }
+		drafter = nil
+		// Drafter types are registered on first use (Qwen 3.5 MTP, LFM2.5 DSpark, Gemma 4 assistants).
+		await Qwen35TextMTPRegistration.register()
+		await LFM2DSparkRegistration.register()
+		await Gemma4AssistantRegistration.register()
+		let loaded = try await MTPDrafterModelFactory.shared.loadContainer(from: directory, using: LocalTokenizerLoader())
+		drafter = await loaded.perform { context in
+			let bytes = context.model.parameters().flattened().reduce(0) { $0 + $1.1.nbytes }
+			return Drafter(model: context.model, directory: directory, bytes: bytes)
+		}
 	}
 
 	public func unload() {
 		container = nil
 		prefix = nil
+		drafter = nil
 		loadedDirectory = nil
 		MLX.Memory.clearCache()
 		malloc_zone_pressure_relief(nil, 0)
@@ -158,6 +219,7 @@ public actor LocalLLMEngine {
 		if !options.reusePromptPrefix { prefix = nil }
 		MLX.Memory.cacheLimit = Self.cacheLimitBytes
 		let kept = prefix
+		let loadedDrafter = drafter
 		let started = Date()
 		let (output, stats, newPrefix) = try await container.perform { context in
 			let ids = try Self.promptTokens(system: system, user: user, tokenizer: context.tokenizer)
@@ -183,7 +245,8 @@ public actor LocalLLMEngine {
 					reused = nextPrefix.tokens.count
 				}
 			}
-			if options.promptLookupDraftTokens >= 2, options.kvBits == nil {
+			let drafter = options.drafterBlockSize >= 2 && options.kvBits == nil ? loadedDrafter : nil
+			if drafter == nil, options.promptLookupDraftTokens >= 2, options.kvBits == nil {
 				let workingCache = try cache ?? context.model.newCache(parameters: nil)
 				let (result, stats) = try Self.generateWithPromptLookup(
 					input: input,
@@ -204,9 +267,17 @@ public actor LocalLLMEngine {
 			var generated = 0
 			var firstToken: Double?
 			let longestStop = stopSequences.map(\.count).max() ?? 0
-			let stream = try MLXLMCommon.generate(
-				input: LMInput(tokens: MLXArray(input)), cache: cache, parameters: parameters, context: context
-			)
+			let stream: AsyncStream<Generation>
+			if let drafter {
+				stream = try MLXLMCommon.generate(
+					input: LMInput(tokens: MLXArray(input)), cache: cache, parameters: parameters, context: context,
+					mtpDrafter: drafter.model, blockSize: options.drafterBlockSize
+				)
+			} else {
+				stream = try MLXLMCommon.generate(
+					input: LMInput(tokens: MLXArray(input)), cache: cache, parameters: parameters, context: context
+				)
+			}
 			for await item in stream {
 				if Task.isCancelled { break }
 				guard case let .chunk(chunk) = item else { continue }

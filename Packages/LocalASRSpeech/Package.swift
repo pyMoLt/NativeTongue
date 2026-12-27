@@ -108,6 +108,8 @@ let package = Package(
         .product(name: "MLX", package: "mlx-swift"),
         .product(name: "MLXLLM", package: "mlx-swift-lm"),
         .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
+        // Gemma 4 assistant drafters (multi-token prediction) live in the VLM module.
+        .product(name: "MLXVLM", package: "mlx-swift-lm"),
         .product(name: "Hub", package: "swift-transformers"),
         .product(name: "Tokenizers", package: "swift-transformers"),
       ]

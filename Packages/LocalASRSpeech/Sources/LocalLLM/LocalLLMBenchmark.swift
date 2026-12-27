@@ -2,6 +2,7 @@ import Foundation
 import MLX
 import MLXLLM
 import MLXLMCommon
+import MLXVLM
 
 /// Measurement helpers for the acceleration benchmark. The app does not
 /// call them; they answer whether batched or concurrent decoding of several
@@ -110,13 +111,14 @@ extension LocalLLMEngine {
 		case .plain:
 			break
 		case let .mtp(directory, _):
-			// Drafter types (Qwen 3.5 MTP, LFM2.5 DSpark) are registered on request, not at launch.
+			// Drafter types (Qwen 3.5 MTP, LFM2.5 DSpark, Gemma 4 assistants) are registered on request, not at launch.
 			await Qwen35TextMTPRegistration.register()
 			await LFM2DSparkRegistration.register()
+			await Gemma4AssistantRegistration.register()
 			let drafter = try await MTPDrafterModelFactory.shared.loadContainer(from: directory, using: LocalTokenizerLoader())
 			helper = await drafter.perform { ModelBox(model: $0.model) }
 		case let .draftModel(directory, _):
-			let draft = try await loadModelContainer(from: directory, using: LocalTokenizerLoader())
+			let draft = try await LLMModelFactory.shared.loadContainer(from: directory, using: LocalTokenizerLoader())
 			helper = await draft.perform { ModelBox(model: $0.model) }
 		}
 		let box = helper

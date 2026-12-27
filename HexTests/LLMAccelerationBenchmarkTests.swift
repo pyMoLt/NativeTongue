@@ -321,11 +321,13 @@ extension LLMAccelerationBenchmarkTests {
   fileprivate func measureSpeculative(_ directory: URL) async throws {
     let env = ProcessInfo.processInfo.environment
     let engine = LocalLLMEngine()
-    try await engine.load(directory: directory)
+    // LOCAL_ASR_LLM_VISION=1: vision-language build (Gemma 4 assistant drafters), as the app loads it with Acceleration on.
+    try await engine.load(directory: directory, architecture: env["LOCAL_ASR_LLM_VISION"] == "1" ? .vision : .text)
     let users = (Self.realisticASR + Array(Self.paragraphs.prefix(4))).map { PolishPrompt.user($0) }
     var variants: [(String, LocalLLMEngine.SpeculativeVariant)] = [("library: plain greedy", .plain)]
+    let blocks = (env["LOCAL_ASR_LLM_MTP_BLOCKS"] ?? "2,3,4").split(separator: ",").compactMap { Int($0) }
     if let drafter = env["LOCAL_ASR_LLM_MTP_DRAFTER"], !drafter.isEmpty {
-      for block in [2, 3, 4] {
+      for block in blocks {
         variants.append(("library: MTP block \(block)", .mtp(drafterDirectory: URL(fileURLWithPath: drafter, isDirectory: true), blockSize: block)))
       }
     }
@@ -334,6 +336,8 @@ extension LLMAccelerationBenchmarkTests {
         variants.append(("library: draft model, \(tokens) tokens", .draftModel(directory: URL(fileURLWithPath: draft, isDirectory: true), draftTokens: tokens)))
       }
     }
+    // LOCAL_ASR_LLM_STYLES_ONLY=1: only the app path per style (drafter gate).
+    if env["LOCAL_ASR_LLM_STYLES_ONLY"] != "1" {
     report += "### Speculative decoding (\(users.count) texts, Clean up, greedy, 200 tokens max)\n\n"
     report += "| Variant | s | prefill tok/s | decode tok/s | accepted drafts | speedup | same output | J |\n|---|---:|---:|---:|---:|---:|---:|---:|\n"
     // Warm-up: kernels and caches for every path.
@@ -375,6 +379,48 @@ extension LLMAccelerationBenchmarkTests {
       report += "| \(label) | \(energy.seconds.f2) | – | – | – | \(speedup.f2)× | \(same)/\(users.count) | \(energy.totalJoulesText) |\n"
     }
     report += "\n"
+    }
+
+    // The app's path per style: as shipped (prompt lookup, off for translation) against the
+    // loaded drafter (model card → Acceleration), which then takes precedence.
+    if let drafter = env["LOCAL_ASR_LLM_MTP_DRAFTER"], !drafter.isEmpty {
+      let block = blocks.last ?? 4
+      let ids = [AIStyleCatalog.cleanID, AIStyleCatalog.emailID, AIStyleCatalog.messageID, AIStyleCatalog.keyFactsID, AIStyleCatalog.translateID]
+      report += "### App path per style (\(users.count) texts, greedy, 200 tokens max, drafter block \(block))\n\n"
+      report += "| Style | as shipped s | with drafter s | speedup | same output |\n|---|---:|---:|---:|---:|\n"
+      for id in ids {
+        let style = AIStyleCatalog.builtIns.first { $0.id == id }!
+        let system = PolishPrompt.system(for: style, settings: PostProcessingSettings())
+        let lookup = id == AIStyleCatalog.translateID ? 0 : 10
+        func run(_ options: LocalLLMGenerationOptions) async throws -> ([String], Double) {
+          _ = try await engine.generate(system: system, user: users[0], maxTokens: 16, options: options)
+          let started = Date()
+          var texts: [String] = []
+          for user in users {
+            texts.append(try await engine.generate(system: system, user: user, maxTokens: 200, options: options))
+          }
+          return (texts, Date().timeIntervalSince(started))
+        }
+        // As shipped = text build without drafter; with drafter = the build the app loads for it.
+        try await engine.load(directory: directory, architecture: .text)
+        try await engine.setDrafter(directory: nil)
+        let (shipped, shippedSeconds) = try await run(LocalLLMGenerationOptions(promptLookupDraftTokens: lookup, lowMemoryMode: false))
+        try await engine.load(directory: directory, architecture: env["LOCAL_ASR_LLM_VISION"] == "1" ? .vision : .text)
+        try await engine.setDrafter(directory: URL(fileURLWithPath: drafter, isDirectory: true))
+        let (drafted, draftedSeconds) = try await run(LocalLLMGenerationOptions(promptLookupDraftTokens: lookup, lowMemoryMode: false, drafterBlockSize: block))
+        let same = zip(shipped, drafted).filter { $0 == $1 }.count
+        // Fixture texts only: differing pairs go next to the report for a manual quality check.
+        let differing = zip(shipped, drafted).filter { $0 != $1 }.map { "## \(style.name)\n--- as shipped\n\($0)\n--- with drafter\n\($1)\n" }
+        if !differing.isEmpty {
+          let url = URL(fileURLWithPath: "/private/tmp/LocalASR-LLM/drafter-differences.md")
+          let previous = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+          try? (previous + differing.joined(separator: "\n")).write(to: url, atomically: true, encoding: .utf8)
+        }
+        report += "| \(style.name) | \(shippedSeconds.f2) | \(draftedSeconds.f2) | \((shippedSeconds / max(draftedSeconds, 1e-6)).f2)× | \(same)/\(users.count) |\n"
+      }
+      try await engine.setDrafter(directory: nil)
+      report += "\n"
+    }
     await engine.unload()
   }
 }

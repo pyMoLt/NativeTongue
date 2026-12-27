@@ -107,6 +107,24 @@ final class UISnapshotTests: XCTestCase {
     )
   }
 
+  func testRenderAcceleration() throws {
+    let e4b = try XCTUnwrap(LLMModelCatalog.bundled.first { $0.id == "gemma4-e4b-4bit" })
+    let card = LLMModelRow(
+      model: e4b, isInstalled: true, progress: nil, usedFor: ["Automatic"],
+      onInstall: {}, onRemove: {}, onForget: nil, isAccelerated: true
+    )
+    try render(card.padding(24).environment(\.flowTheme, .standard), name: "10b-ai-acceleration", size: NSSize(width: 820, height: 300))
+    try render(card.padding(24).environment(\.flowTheme, .standard), name: "10b-ai-acceleration-narrow", size: NSSize(width: 600, height: 340))
+    let manager = LLMModelManager()
+    manager.acceleratorProgress[e4b.id] = 0.42
+    try render(
+      AcceleratorDownloadSheet(model: e4b, models: manager, onInstalled: {})
+        .background(Color(nsColor: .windowBackgroundColor))
+        .environment(\.flowTheme, .standard),
+      name: "10c-ai-acceleration-download", size: NSSize(width: 420, height: 300)
+    )
+  }
+
   func testRenderPages() throws {
     let pages: [(AppFeature.ActiveTab, String)] = [
       (.dictation, "01-overview"),

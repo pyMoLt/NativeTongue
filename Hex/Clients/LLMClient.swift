@@ -79,6 +79,11 @@ struct LLMClient {
   var isInstalled: @Sendable (_ descriptor: LLMModelDescriptor) -> Bool = { _ in false }
   var install: @Sendable (_ descriptor: LLMModelDescriptor, _ progress: @escaping @Sendable (Double) -> Void) async throws -> Void
   var remove: @Sendable (_ descriptor: LLMModelDescriptor) async throws -> Void
+  /// Drafter of a model (model card → Acceleration).
+  var isAcceleratorInstalled: @Sendable (_ accelerator: LLMAccelerator) -> Bool = { _ in false }
+  var installAccelerator: @Sendable (_ accelerator: LLMAccelerator, _ progress: @escaping @Sendable (Double) -> Void) async throws -> Void
+  /// Loads or drops the drafter of the loaded model after the switch changed.
+  var refreshAccelerator: @Sendable (_ settings: PostProcessingSettings) async -> Void = { _ in }
   var remoteInfo: @Sendable (_ linkOrID: String) async throws -> LLMRemoteInfo
 }
 
@@ -105,7 +110,28 @@ extension LLMClient: DependencyKey {
         if FileManager.default.fileExists(atPath: directory.path) {
           try FileManager.default.removeItem(at: directory)
         }
+        // The drafter goes with the last installed model that uses it.
+        if let accelerator = descriptor.accelerator {
+          let stillUsed = LLMModelCatalog.bundled.contains {
+            $0.id != descriptor.id && $0.accelerator?.repository == accelerator.repository
+              && LLMModelInstaller.isInstalled(repository: $0.repository, baseDirectory: LLMHost.baseDirectory)
+          }
+          let drafter = LLMModelInstaller.localDirectory(repository: accelerator.repository, baseDirectory: LLMHost.baseDirectory)
+          if !stillUsed, FileManager.default.fileExists(atPath: drafter.path) {
+            try FileManager.default.removeItem(at: drafter)
+          }
+        }
       },
+      isAcceleratorInstalled: { LLMModelInstaller.isInstalled(repository: $0.repository, baseDirectory: LLMHost.baseDirectory) },
+      installAccelerator: { accelerator, progress in
+        _ = try await LLMModelInstaller.download(
+          repository: accelerator.repository,
+          revision: accelerator.revision,
+          baseDirectory: LLMHost.baseDirectory,
+          progress: progress
+        )
+      },
+      refreshAccelerator: { await host.refreshAccelerator(settings: $0) },
       remoteInfo: { text in
         let repository = try LLMModelInstaller.repositoryID(from: text)
         return try await LLMModelInstaller.remoteInfo(repository: repository)
@@ -124,6 +150,9 @@ extension LLMClient: DependencyKey {
       isInstalled: { _ in false },
       install: { _, _ in },
       remove: { _ in },
+      isAcceleratorInstalled: { _ in false },
+      installAccelerator: { _, _ in },
+      refreshAccelerator: { _ in },
       remoteInfo: { _ in throw PolishFailure.modelNotInstalled }
     )
   }
@@ -169,7 +198,7 @@ actor LLMHost {
     beginJob()
     defer { endJob(settings, afterPreload: true) }
     do {
-      try await load(descriptor)
+      try await load(descriptor, settings: settings)
     } catch {
       llmLogger.error("AI model preload failed: \(error.localizedDescription, privacy: .private)")
     }
@@ -195,7 +224,7 @@ actor LLMHost {
     beginJob()
     defer { endJob(request.settings, afterPreload: false) }
     do {
-      try await load(descriptor)
+      try await load(descriptor, settings: request.settings)
       let started = Date()
       let ai = try await withTimeout(seconds: request.timeoutSeconds ?? request.settings.timeoutSeconds) { [engine] in
         try await Self.generate(request, engine: engine, onText: onText)
@@ -240,6 +269,11 @@ actor LLMHost {
     if !(request.context ?? "").isEmpty { options.reusePromptPrefix = false }
     // Translation changes language, so input-token lookup cannot match.
     if request.style.id == AIStyleCatalog.translateID { options.promptLookupDraftTokens = 0 }
+    // A loaded drafter takes precedence over prompt lookup (faster in every built-in style).
+    if let descriptor = LLMModelCatalog.descriptor(id: request.modelID, settings: request.settings),
+       LLMModelCatalog.isAccelerated(descriptor, settings: request.settings), let accelerator = descriptor.accelerator {
+      options.drafterBlockSize = accelerator.blockSize
+    }
     // Power limit (GPU power target) only while the model writes.
     let powerJob = GPUPowerTargetController.shared.begin(milliwatts: performance.resolvedGPUTargetMilliwatts(onACPower: PowerSourceMonitor.shared.isOnACPower))
     defer { GPUPowerTargetController.shared.end(powerJob) }
@@ -262,16 +296,51 @@ actor LLMHost {
     return PolishChunker.join(done, separators: separators)
   }
 
-  private func load(_ descriptor: LLMModelDescriptor) async throws {
+  private func load(_ descriptor: LLMModelDescriptor, settings: PostProcessingSettings) async throws {
     let directory = LLMModelInstaller.localDirectory(repository: descriptor.repository, baseDirectory: Self.baseDirectory)
     guard LLMModelInstaller.isInstalled(repository: descriptor.repository, baseDirectory: Self.baseDirectory) else {
       throw PolishFailure.modelNotInstalled
     }
     if loadedModelID != descriptor.id { await engine.unload() }
-    try await engine.load(directory: directory)
+    let drafter = Self.drafterDirectory(for: descriptor, settings: settings)
+    // Gemma assistants read the shared attention cache of the vision-language build.
+    let architecture: LocalLLMArchitecture = drafter != nil && descriptor.accelerator?.kind == .assistant ? .vision : .text
+    try await engine.load(directory: directory, architecture: architecture)
     // Another call may have unloaded the engine while it was loading.
     loadedModelID = await engine.loadedDirectory == directory ? descriptor.id : nil
     guard loadedModelID != nil else { throw LocalLLMError.notLoaded }
+    await applyAccelerator(drafter)
+  }
+
+  /// Loads or drops the drafter of the loaded model after the switch changed. While a job runs
+  /// the change waits for the next load, which happens before every job.
+  func refreshAccelerator(settings: PostProcessingSettings) async {
+    guard activeJobs == 0, let loadedModelID, let descriptor = LLMModelCatalog.descriptor(id: loadedModelID, settings: settings) else { return }
+    beginJob()
+    defer { endJob(settings, afterPreload: true) }
+    do {
+      try await load(descriptor, settings: settings)
+    } catch {
+      llmLogger.error("AI model reload failed: \(error.localizedDescription, privacy: .private)")
+    }
+  }
+
+  /// The installed drafter of `descriptor` when its Acceleration switch is on.
+  private static func drafterDirectory(for descriptor: LLMModelDescriptor, settings: PostProcessingSettings) -> URL? {
+    guard LLMModelCatalog.isAccelerated(descriptor, settings: settings), let accelerator = descriptor.accelerator,
+          LLMModelInstaller.isInstalled(repository: accelerator.repository, baseDirectory: baseDirectory)
+    else { return nil }
+    return LLMModelInstaller.localDirectory(repository: accelerator.repository, baseDirectory: baseDirectory)
+  }
+
+  /// The drafter is loaded and unloaded with its model; without it generation runs as before.
+  private func applyAccelerator(_ directory: URL?) async {
+    do {
+      try await engine.setDrafter(directory: directory)
+    } catch {
+      llmLogger.error("AI model acceleration unavailable: \(error.localizedDescription, privacy: .private)")
+      try? await engine.setDrafter(directory: nil)
+    }
   }
 
   private func beginJob() {

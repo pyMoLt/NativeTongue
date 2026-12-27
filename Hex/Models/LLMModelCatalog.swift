@@ -1,6 +1,24 @@
 import Foundation
 import HexCore
 
+/// A small drafter model that proposes several tokens which the model then checks in one step
+/// (model card → Acceleration). Greedy outputs stay the model's own.
+struct LLMAccelerator: Codable, Equatable, Sendable {
+  enum Kind: String, Codable, Sendable { case mtp, assistant, dspark }
+
+  let kind: Kind
+  let repository: String
+  let revision: String
+  let downloadSize: String
+  /// Extra memory while the model is loaded, in GB.
+  let ramGB: Double
+  /// Tokens per verification step.
+  let blockSize: Int
+  /// Measured speed-up across the built-in styles, e.g. "1.2–1.6×".
+  let speedup: String
+  let license: String
+}
+
 /// A language model for AI post-processing (bundled `llm-models.json` or a
 /// Hugging Face link the user added).
 struct LLMModelDescriptor: Codable, Equatable, Identifiable, Sendable {
@@ -43,6 +61,12 @@ struct LLMModelDescriptor: Codable, Equatable, Identifiable, Sendable {
   var categoryOverride: Category?
   /// One of the curated start recommendations ("compact", "allround", "specialized").
   var featuredSlot: String?
+  /// Optional drafter for faster generation.
+  var accelerator: LLMAccelerator?
+  /// Replaced by a newer variant: still usable and listed while installed, no longer offered.
+  var legacy: Bool?
+
+  var isLegacy: Bool { legacy == true }
 
   var isCustom: Bool { sizeClass == .custom }
 
@@ -56,7 +80,7 @@ struct LLMModelDescriptor: Codable, Equatable, Identifiable, Sendable {
 
   private enum CodingKeys: String, CodingKey {
     case id, displayName, family, repository, revision, variant, downloadSize, license, sizeClass, speed
-    case recommendedFor, experimental, languages, blurb, parameterBillions, ramEstimateGB, featuredSlot
+    case recommendedFor, experimental, languages, blurb, parameterBillions, ramEstimateGB, featuredSlot, accelerator, legacy
     case categoryOverride = "category"
   }
 
@@ -79,6 +103,8 @@ struct LLMModelDescriptor: Codable, Equatable, Identifiable, Sendable {
     ramEstimateGB = model.downloadBytes > 0 ? Double(model.downloadBytes) / 1e9 * 1.1 : nil
     categoryOverride = nil
     featuredSlot = nil
+    accelerator = nil
+    legacy = nil
   }
 }
 
@@ -98,6 +124,11 @@ enum LLMModelCatalog {
 
   static func descriptor(id: String, settings: PostProcessingSettings) -> LLMModelDescriptor? {
     all(settings: settings).first { $0.id == id }
+  }
+
+  /// True when the drafter of `model` is switched on in the settings.
+  static func isAccelerated(_ model: LLMModelDescriptor, settings: PostProcessingSettings) -> Bool {
+    model.accelerator != nil && settings.acceleratedModels.contains(model.id)
   }
 
   /// The curated start recommendations, in slot order.

@@ -155,6 +155,14 @@ final class PolishPromptTests: XCTestCase {
 		XCTAssertEqual(decoded.autoStyle.strictness, .strict)
 		XCTAssertEqual(decoded.style(id: AIStyleCatalog.taskID).strictness, .keyFacts)
 		XCTAssertTrue(decoded.editedStyles.isEmpty)
+		XCTAssertTrue(decoded.acceleratedModels.isEmpty)
+	}
+
+	func testAcceleratedModelsRoundTrip() throws {
+		var settings = PostProcessingSettings()
+		settings.acceleratedModels = ["gemma4-e4b-4bit"]
+		let again = try JSONDecoder().decode(PostProcessingSettings.self, from: JSONEncoder().encode(settings))
+		XCTAssertEqual(again.acceleratedModels, ["gemma4-e4b-4bit"])
 	}
 
 	func testPre26SettingsMoveOntoStyles() throws {

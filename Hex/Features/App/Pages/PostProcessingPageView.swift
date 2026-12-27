@@ -12,6 +12,8 @@ struct PostProcessingPageView: View {
   @State private var models = LLMModelManager()
   @State private var editingStyle: AIStyle?
   @State private var customLink = ""
+  /// Model whose drafter is offered for download (Acceleration switched on, drafter missing).
+  @State private var acceleratorOffer: LLMModelDescriptor?
 
   private var post: PostProcessingSettings { store.hexSettings.postProcessing }
 
@@ -77,6 +79,12 @@ struct PostProcessingPageView: View {
       )
       .flowThemed(store.hexSettings.appearance)
     }
+    .sheet(item: $acceleratorOffer) { model in
+      AcceleratorDownloadSheet(model: model, models: models) {
+        setAccelerated(model, true)
+      }
+      .flowThemed(store.hexSettings.appearance)
+    }
   }
 
   // MARK: Core groups
@@ -118,7 +126,7 @@ struct PostProcessingPageView: View {
   }
 
   private var modelsGroup: some View {
-    let all = LLMModelCatalog.all(settings: post)
+    let all = LLMModelCatalog.all(settings: post).filter { !$0.isLegacy || models.installed.contains($0.id) }
     let featured = LLMModelCatalog.featured(all)
     let featuredIDs = Set(featured.map(\.id))
     let installedOthers = all.filter { models.installed.contains($0.id) && !featuredIDs.contains($0.id) }
@@ -151,8 +159,25 @@ struct PostProcessingPageView: View {
       usedFor: usage(of: model),
       onInstall: { models.install(model, settings: post) { selectIfUnset(model) } },
       onRemove: { models.remove(model, settings: post) },
-      onForget: model.isCustom ? { forgetCustom(model) } : nil
+      onForget: model.isCustom ? { forgetCustom(model) } : nil,
+      isAccelerated: LLMModelCatalog.isAccelerated(model, settings: post),
+      onAccelerate: { on in
+        guard on, let accelerator = model.accelerator, !models.isAcceleratorInstalled(accelerator) else {
+          setAccelerated(model, on)
+          return
+        }
+        acceleratorOffer = model
+      }
     )
+  }
+
+  /// Switches the drafter of `model` and loads or drops it right away if the model is loaded.
+  private func setAccelerated(_ model: LLMModelDescriptor, _ on: Bool) {
+    store.$hexSettings.withLock { settings in
+      settings.postProcessing.acceleratedModels.removeAll { $0 == model.id }
+      if on { settings.postProcessing.acceleratedModels.append(model.id) }
+    }
+    models.refreshAccelerator(settings: post)
   }
 
   static func slotTitle(_ slot: String) -> String {
@@ -402,7 +427,7 @@ struct PostProcessingPageView: View {
 }
 
 /// One language model in the list: description, chips, install state.
-private struct LLMModelRow: View {
+struct LLMModelRow: View {
   let model: LLMModelDescriptor
   var slotTitle: String? = nil
   let isInstalled: Bool
@@ -411,6 +436,8 @@ private struct LLMModelRow: View {
   let onInstall: () -> Void
   let onRemove: () -> Void
   let onForget: (() -> Void)?
+  var isAccelerated = false
+  var onAccelerate: (Bool) -> Void = { _ in }
   @State private var confirmRemove = false
   @Environment(\.flowTheme) private var theme
 
@@ -443,6 +470,9 @@ private struct LLMModelRow: View {
         Badge(text: model.license, systemImage: "doc.text")
         if model.experimental { Badge(text: "Experimental", systemImage: "flask") }
       }
+      if isInstalled, let accelerator = model.accelerator {
+        accelerationRow(accelerator)
+      }
     }
     .padding(16)
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -460,6 +490,10 @@ private struct LLMModelRow: View {
       ProgressView(value: progress).frame(width: 110)
     } else if isInstalled || onForget != nil {
       Menu {
+        if isInstalled, model.accelerator != nil {
+          Toggle(isOn: Binding(get: { isAccelerated }, set: onAccelerate)) { Label("Acceleration", systemImage: "bolt") }
+          Divider()
+        }
         if isInstalled {
           Button(role: .destructive) { confirmRemove = true } label: { Label("Remove model files…", systemImage: "trash") }
         }
@@ -481,6 +515,28 @@ private struct LLMModelRow: View {
       Button { onInstall() } label: { Label("Install · \(model.downloadSize)", systemImage: "arrow.down.circle") }
         .buttonStyle(.flowPrimary)
     }
+  }
+
+  /// Switch for the drafter with its gain, memory cost and downsides in two short lines.
+  private func accelerationRow(_ accelerator: LLMAccelerator) -> some View {
+    HStack(alignment: .center, spacing: 10) {
+      Image(systemName: "bolt.fill").flowFont(.callout).foregroundStyle(isAccelerated ? theme.accent : .secondary)
+      VStack(alignment: .leading, spacing: 2) {
+        Text("Acceleration").flowFont(.callout, weight: .medium)
+        Text(Self.acceleratorGain(accelerator)).flowFont(.caption).foregroundStyle(.secondary)
+        Text("Extra download and memory, a little more GPU work per step; little gain on very short texts.")
+          .flowFont(.caption).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
+      }
+      Spacer(minLength: 8)
+      Toggle("Acceleration", isOn: Binding(get: { isAccelerated }, set: onAccelerate))
+        .toggleStyle(.switch).labelsHidden().controlSize(.small)
+        .accessibilityLabel("Acceleration for \(model.displayName)")
+    }
+    .padding(.top, 4)
+  }
+
+  static func acceleratorGain(_ accelerator: LLMAccelerator) -> String {
+    String(format: "Up to %@ faster · +%.1f GB memory while the model is loaded", accelerator.speedup, accelerator.ramGB)
   }
 
   static func paramsText(_ value: Double) -> String {
@@ -507,11 +563,55 @@ final class LLMModelManager {
   var error: String?
   var isChecking = false
   var checked: LLMRemoteInfo?
+  /// Installed drafters by repository, and download progress by model ID.
+  var installedAccelerators: Set<String> = []
+  var acceleratorProgress: [String: Double] = [:]
+  @ObservationIgnored private var acceleratorDownloads: [String: Task<Void, Never>] = [:]
 
   @ObservationIgnored @Dependency(\.llm) private var llm
 
   func refresh(settings: PostProcessingSettings) {
-    installed = Set(LLMModelCatalog.all(settings: settings).filter { llm.isInstalled($0) }.map(\.id))
+    let all = LLMModelCatalog.all(settings: settings)
+    installed = Set(all.filter { llm.isInstalled($0) }.map(\.id))
+    installedAccelerators = Set(all.compactMap(\.accelerator).filter { llm.isAcceleratorInstalled($0) }.map(\.repository))
+  }
+
+  func isAcceleratorInstalled(_ accelerator: LLMAccelerator) -> Bool {
+    installedAccelerators.contains(accelerator.repository)
+  }
+
+  /// Downloads the drafter of `model` (only after the user confirmed in the download window).
+  func installAccelerator(for model: LLMModelDescriptor, onInstalled: @escaping @MainActor () -> Void) {
+    guard let accelerator = model.accelerator, acceleratorDownloads[model.id] == nil else { return }
+    error = nil
+    acceleratorProgress[model.id] = 0
+    acceleratorDownloads[model.id] = Task {
+      do {
+        try await llm.installAccelerator(accelerator) { value in
+          Task { @MainActor in if self.acceleratorProgress[model.id] != nil { self.acceleratorProgress[model.id] = value } }
+        }
+        try Task.checkCancellation()
+        if llm.isAcceleratorInstalled(accelerator) {
+          installedAccelerators.insert(accelerator.repository)
+          onInstalled()
+        }
+      } catch is CancellationError {
+      } catch {
+        self.error = "Could not download the acceleration for \(model.displayName): \(error.localizedDescription)"
+      }
+      acceleratorProgress[model.id] = nil
+      acceleratorDownloads[model.id] = nil
+    }
+  }
+
+  func cancelAcceleratorDownload(for model: LLMModelDescriptor) {
+    acceleratorDownloads[model.id]?.cancel()
+    acceleratorDownloads[model.id] = nil
+    acceleratorProgress[model.id] = nil
+  }
+
+  func refreshAccelerator(settings: PostProcessingSettings) {
+    Task { await llm.refreshAccelerator(settings) }
   }
 
   func install(_ model: LLMModelDescriptor, settings: PostProcessingSettings, onInstalled: @escaping @MainActor () -> Void = {}) {
@@ -546,6 +646,61 @@ final class LLMModelManager {
       do { checked = try await llm.remoteInfo(link) } catch { self.error = error.localizedDescription }
       isChecking = false
     }
+  }
+}
+
+/// Small download window for a model's drafter: size, license, progress, cancel.
+struct AcceleratorDownloadSheet: View {
+  let model: LLMModelDescriptor
+  let models: LLMModelManager
+  let onInstalled: () -> Void
+  @Environment(\.dismiss) private var dismiss
+  @Environment(\.flowTheme) private var theme
+
+  var body: some View {
+    let accelerator = model.accelerator
+    let progress = models.acceleratorProgress[model.id]
+    VStack(alignment: .leading, spacing: 14) {
+      Label("Acceleration for \(model.displayName)", systemImage: "bolt.fill")
+        .flowFont(.headline)
+      Text("A small drafter model proposes the next words and \(model.displayName) checks them in one step, so the quality stays the same and the text arrives sooner.")
+        .flowFont(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      if let accelerator {
+        FlowLayout {
+          Badge(text: accelerator.downloadSize, systemImage: "arrow.down.circle")
+          Badge(text: String(format: "+%.1f GB RAM", accelerator.ramGB), systemImage: "memorychip")
+          Badge(text: "Up to \(accelerator.speedup)", systemImage: "bolt")
+          Badge(text: accelerator.license, systemImage: "doc.text")
+        }
+      }
+      if let progress {
+        ProgressView(value: progress)
+      }
+      if let error = models.error {
+        FlowNote(error, systemImage: "exclamationmark.triangle.fill", tone: .warning)
+      }
+      HStack {
+        Spacer()
+        Button("Cancel") {
+          models.cancelAcceleratorDownload(for: model)
+          dismiss()
+        }
+        .keyboardShortcut(.cancelAction)
+        Button {
+          models.installAccelerator(for: model) {
+            onInstalled()
+            dismiss()
+          }
+        } label: {
+          Label("Download · \(accelerator?.downloadSize ?? "")", systemImage: "arrow.down.circle")
+        }
+        .buttonStyle(.flowPrimary)
+        .disabled(progress != nil)
+        .keyboardShortcut(.defaultAction)
+      }
+    }
+    .padding(20)
+    .frame(width: 420)
   }
 }
 

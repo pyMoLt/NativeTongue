@@ -109,6 +109,8 @@ public struct PostProcessingSettings: Codable, Equatable, Sendable {
 	public var preloadOnHotkey = true
 
 	public var customModels: [CustomLLMModel] = []
+	/// Models whose drafter (multi-token prediction) is switched on (model card → Acceleration).
+	public var acceleratedModels: [String] = []
 
 	public init() {}
 
@@ -159,7 +161,7 @@ public struct PostProcessingSettings: Codable, Equatable, Sendable {
 		case enabled, autoEnabled, autoScope, autoStyleID, autoModel, minimumWords, timeoutSeconds
 		case boxButtonEnabled, boxStyleID, boxModel, boxShowsDiffAutomatically
 		case guardEnabled, editedStyles, customStyles, personalNote, context, commandModeEnabled
-		case unloadPolicy, idleUnloadMinutes, preloadOnHotkey, customModels
+		case unloadPolicy, idleUnloadMinutes, preloadOnHotkey, customModels, acceleratedModels
 	}
 
 	/// Settings of older versions (fixed modes instead of styles).
@@ -191,6 +193,7 @@ public struct PostProcessingSettings: Codable, Equatable, Sendable {
 		try c.encode(idleUnloadMinutes, forKey: .idleUnloadMinutes)
 		try c.encode(preloadOnHotkey, forKey: .preloadOnHotkey)
 		try c.encode(customModels, forKey: .customModels)
+		try c.encode(acceleratedModels, forKey: .acceleratedModels)
 	}
 
 	/// Every field falls back to its default, so new settings never break old
@@ -220,6 +223,7 @@ public struct PostProcessingSettings: Codable, Equatable, Sendable {
 		idleUnloadMinutes = value(.idleUnloadMinutes, d.idleUnloadMinutes)
 		preloadOnHotkey = value(.preloadOnHotkey, d.preloadOnHotkey)
 		customModels = value(.customModels, d.customModels)
+		acceleratedModels = value(.acceleratedModels, d.acceleratedModels)
 
 		let legacy = try decoder.container(keyedBy: LegacyKeys.self)
 		func legacyMode(_ key: LegacyKeys) -> String? {

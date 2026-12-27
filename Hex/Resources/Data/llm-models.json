@@ -506,7 +506,17 @@
     ],
     "blurb": "The bigger Gemma 4 for the best wording in the dictation box. Needs more memory and time.",
     "parameterBillions": 4.0,
-    "ramEstimateGB": 5.9
+    "ramEstimateGB": 5.9,
+    "accelerator": {
+      "kind": "assistant",
+      "repository": "mlx-community/gemma-4-E4B-it-assistant-bf16",
+      "revision": "844e008e06ef5562bdb89428d851d0634d119dcd",
+      "downloadSize": "0.19 GB",
+      "ramGB": 0.2,
+      "blockSize": 4,
+      "speedup": "1.6×",
+      "license": "Gemma Terms of Use"
+    }
   },
   {
     "id": "medgemma2-e4b-mxfp4",
@@ -529,7 +539,38 @@
     "parameterBillions": 4.0,
     "ramEstimateGB": 4.8,
     "category": "specialized",
-    "featuredSlot": "specialized"
+    "featuredSlot": "specialized",
+    "accelerator": {
+      "kind": "assistant",
+      "repository": "mlx-community/gemma-4-E4B-it-assistant-bf16",
+      "revision": "844e008e06ef5562bdb89428d851d0634d119dcd",
+      "downloadSize": "0.19 GB",
+      "ramGB": 0.2,
+      "blockSize": 4,
+      "speedup": "1.5×",
+      "license": "Gemma Terms of Use"
+    }
+  },
+  {
+    "id": "gemma4-12b-4bit",
+    "displayName": "Gemma 4 12B",
+    "family": "Gemma 4",
+    "repository": "mlx-community/gemma-4-12B-it-4bit",
+    "revision": "73bcf09092aa277861d5a191b989b666f7f32e8f",
+    "variant": "4-bit",
+    "downloadSize": "6.77 GB",
+    "license": "Gemma Terms of Use",
+    "sizeClass": "large",
+    "speed": "slow",
+    "recommendedFor": [],
+    "experimental": true,
+    "languages": [
+      "de",
+      "en"
+    ],
+    "blurb": "For maximum quality: refined phrasing in the dictation box. Needs about 8 GB of memory (recommended on Macs with 16 GB or more) and noticeably more time per sentence.",
+    "parameterBillions": 12.0,
+    "ramEstimateGB": 7.8
   },
   {
     "id": "gemma4-12b-8bit",
@@ -550,7 +591,8 @@
     ],
     "blurb": "For maximum quality: the largest model in the catalog, suited to refined phrasing in the dictation box. Requires about 13 GB of memory (recommended on Macs with 32 GB or more) and noticeably more time per sentence.",
     "parameterBillions": 12.0,
-    "ramEstimateGB": 14.2
+    "ramEstimateGB": 14.2,
+    "legacy": true
   },
   {
     "id": "lfm25-8b-a1b-4bit",
