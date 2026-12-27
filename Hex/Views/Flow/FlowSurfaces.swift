@@ -129,6 +129,10 @@ enum FlowMetrics {
   static let rowMinHeight: CGFloat = 44
   static let rowInsets = EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 14)
   static let controlWidth: CGFloat = 252
+  /// Narrowest a picker, segmented control or slider gets in a tight row (labels shorten first).
+  static let controlMinimumWidth: CGFloat = 132
+  /// Room a row title keeps before its control starts to shrink.
+  static let titleMinimumWidth: CGFloat = 150
   static let controlHeight: CGFloat = 28
   static let valueWidth: CGFloat = 52
   static let sliderWidth: CGFloat = controlWidth - valueWidth - 10

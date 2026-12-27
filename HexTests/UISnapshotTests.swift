@@ -67,6 +67,46 @@ final class UISnapshotTests: XCTestCase {
     }
   }
 
+  /// Settings pages at the smallest window width for the largest text size: controls must
+  /// shorten their labels (short forms, symbols) instead of cutting words off.
+  func testRenderMinimumWidthLargeText() throws {
+    for (tab, name) in [(AppFeature.ActiveTab.dictation, "40-min-overview"), (.performance, "40-min-performance"),
+                        (.dictationBox, "40-min-dictation-box"), (.postProcessing, "40-min-ai"), (.streaming, "40-min-streaming"),
+                        (.recording, "40-min-recording"), (.appearance, "40-min-appearance"), (.settings, "40-min-general")] {
+      var state = appState(tab: tab)
+      state.$hexSettings.withLock {
+        $0.appearance.textSize = .xxLarge
+        $0.appearance.glass = .solid
+        $0.postProcessing.enabled = true
+      }
+      // 1,150 pt is the window's minimum width at XXL text (sidebar 307 + page 840).
+      try render(AppView(store: makeStore(state)), name: name, size: NSSize(width: 1_150, height: 1_600))
+    }
+    var state = appState(tab: .performance)
+    state.$hexSettings.withLock { $0.appearance.textSize = .xxLarge; $0.appearance.glass = .solid }
+    let theme = FlowTheme(settings: state.hexSettings.appearance, reduceTransparency: false, reduceMotion: true)
+    try render(
+      ScrollView { PerformancePageView(store: makeStore(state), advancedInitiallyExpanded: true) }
+        .environment(\.flowTheme, theme),
+      name: "40-min-performance-advanced", size: NSSize(width: 840, height: 3_400)
+    )
+  }
+
+  /// Performance page with Advanced open, gauges and macOS Low Power Mode active.
+  func testRenderPerformanceVariants() throws {
+    var state = appState(tab: .performance)
+    state.$hexSettings.withLock {
+      $0.performance.mode = .maxSpeed
+      $0.performance.liveSystemStyle = .gauges
+      $0.performance.maxTuning.asrWorkers = 6
+    }
+    state.performanceEnvironment = PerformanceEnvironment(systemLowPower: true, physicalMemoryGB: 48)
+    try render(
+      PerformancePageView(store: makeStore(state), advancedInitiallyExpanded: true).environment(\.flowTheme, .standard),
+      name: "13c-performance-advanced", size: NSSize(width: 1_040, height: 2_800)
+    )
+  }
+
   func testRenderPages() throws {
     let pages: [(AppFeature.ActiveTab, String)] = [
       (.dictation, "01-overview"),
@@ -82,6 +122,7 @@ final class UISnapshotTests: XCTestCase {
       (.files, "11-files"),
       (.history, "12-history"),
       (.settings, "13-general"),
+      (.performance, "13b-performance"),
       (.appearance, "14-appearance"),
       (.about, "15-about"),
     ]
@@ -423,7 +464,7 @@ final class UISnapshotTests: XCTestCase {
     try render(AppView(store: makeStore(state)), name: "35-overview", size: NSSize(width: 1_040, height: 1_500))
     let expanded = makeStore(state)
     try render(
-      DictationHomeView(store: expanded, activityInitiallyExpanded: true).environment(\.flowTheme, .standard),
+      DictationHomeView(store: expanded).environment(\.flowTheme, .standard),
       name: "35-overview-live", size: NSSize(width: 760, height: 1_700)
     )
   }

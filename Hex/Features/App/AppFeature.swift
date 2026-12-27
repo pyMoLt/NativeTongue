@@ -24,6 +24,7 @@ struct AppFeature {
     case files
     case history
     case settings
+    case performance
     case remappings
     case appearance
     case about
@@ -54,6 +55,8 @@ struct AppFeature {
 		var activity = ActivityStatus()
 		/// Power adapter (true) or battery; updated by IOKit notifications, not polling.
 		var isOnACPower = true
+		/// Low Power Mode, heat and the "ignore this time" choice, mirrored from `PowerSourceMonitor`.
+		var performanceEnvironment = PerformanceEnvironment.current
 		var isOnboardingPresented = false
 		@Shared(.hexSettings) var hexSettings: HexSettings
 		@Shared(.modelBootstrapState) var modelBootstrapState: ModelBootstrapState
@@ -85,6 +88,8 @@ struct AppFeature {
     case unloadLanguageModel
     case resetUsageStats
     case powerSourceChanged(Bool)
+    case performanceEnvironmentChanged(PerformanceEnvironment)
+    case ignoreSystemLowPower(Bool)
     case presentOnboarding(Bool)
     case finishOnboarding
     case lexiconMigrated
@@ -387,6 +392,15 @@ struct AppFeature {
         state.isOnACPower = onAC
         return .none
 
+      case let .performanceEnvironmentChanged(environment):
+        state.performanceEnvironment = environment
+        return .none
+
+      case let .ignoreSystemLowPower(ignores):
+        PowerSourceMonitor.shared.setIgnoresSystemLowPower(ignores)
+        state.performanceEnvironment = PerformanceEnvironment.current
+        return .none
+
       case let .presentOnboarding(presented):
         state.isOnboardingPresented = presented
         return .none
@@ -485,8 +499,16 @@ struct AppFeature {
     return .run { send in
       let monitor = PowerSourceMonitor.shared
       await send(.powerSourceChanged(monitor.isOnACPower))
-      for await onAC in monitor.changes() {
-        await send(.powerSourceChanged(onAC))
+      await send(.performanceEnvironmentChanged(monitor.environment))
+      @Shared(.hexSettings) var hexSettings: HexSettings
+      await LowEnergySpeechModel.refresh(hexSettings.performance.lowEnergyASRModel)
+      await withTaskGroup(of: Void.self) { group in
+        group.addTask {
+          for await onAC in monitor.changes() { await send(.powerSourceChanged(onAC)) }
+        }
+        group.addTask {
+          for await environment in monitor.environmentChanges() { await send(.performanceEnvironmentChanged(environment)) }
+        }
       }
     }
   }

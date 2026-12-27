@@ -126,7 +126,8 @@ struct TranscriptionFeature {
 
     /// Settings of this dictation: the global settings with the target app's
     /// profile laid over them (nothing is stored).
-    var sessionSettings: HexSettings { hexSettings.effective(forApp: sessionAppBundleID) }
+    /// Settings for this dictation: per-app profile, plus the Low Energy speech model while Low Energy is in effect.
+    var sessionSettings: HexSettings { LowEnergySpeechModel.applied(to: hexSettings.effective(forApp: sessionAppBundleID)) }
     var sessionProfile: DictationProfile { hexSettings.profiles.profile(forApp: sessionAppBundleID) }
     @Shared(.modelBootstrapState) var modelBootstrapState: ModelBootstrapState
     @Shared(.transcriptionHistory) var transcriptionHistory: TranscriptionHistory

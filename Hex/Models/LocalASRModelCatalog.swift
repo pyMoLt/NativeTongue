@@ -20,6 +20,14 @@ public enum LocalASRBackend: String, Codable, Equatable, Sendable {
 	case nemotronStreamingCoreML
 	case voxtralRealtimeMLX
 
+	/// Engines whose inference runs on the GPU (MLX); the power limit applies to them.
+	public var runsOnGPU: Bool {
+		switch self {
+		case .qwen3MLX, .cohereMLX, .whisperMLX, .voxtralRealtimeMLX: true
+		default: false
+		}
+	}
+
 	public var displayName: String {
 		switch self {
 		case .whisperKitCoreML: "WhisperKit / Core ML"

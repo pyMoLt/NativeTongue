@@ -5,8 +5,6 @@ import SwiftUI
 /// Start page "Overview": mode, model, profile, language, performance, shortcut and activity.
 struct DictationHomeView: View {
   @Bindable var store: StoreOf<AppFeature>
-  /// Snapshot tests render the Activity card expanded.
-  var activityInitiallyExpanded = false
   @Environment(\.flowTheme) private var theme
 
   private var settings: HexSettings { store.hexSettings }
@@ -19,8 +17,7 @@ struct DictationHomeView: View {
       modelGroup
       profileGroup
       shortcutGroup
-      OverviewActivityCard(store: store, initiallyExpanded: activityInitiallyExpanded)
-      OverviewAccelerationSection(store: store)
+      OverviewActivityCard(store: store)
     }
     .task { store.send(.refreshModelStatus) }
   }
@@ -137,7 +134,7 @@ struct DictationHomeView: View {
             get: { settings.performance.mode },
             set: { value in store.$hexSettings.withLock { $0.performance.mode = value } }
           ),
-          options: PerformanceMode.allCases.map { FlowOption($0, $0.displayName) }
+          options: PerformanceMode.flowOptions
         )
         .flowRow("Performance", caption: performanceCaption)
       }
@@ -148,12 +145,19 @@ struct DictationHomeView: View {
   }
 
   private var performanceCaption: String {
-    switch settings.performance.mode {
-    case .balanced: "Low memory and power use; one worker."
-    case .maxSpeed: "Fastest dictation and AI post-processing; more memory and power."
-    case .autoPower: store.isOnACPower
-      ? "On power adapter — running at maximum speed."
-      : "On battery — balanced."
+    let resolution = settings.performance.resolution(onACPower: store.isOnACPower, environment: store.performanceEnvironment)
+    let mode = resolution.mode.displayName
+    switch resolution.reason {
+    case .systemLowPower: return "macOS Low Power Mode — \(mode)."
+    case .heat: return "Mac is hot — \(mode) until it cools down."
+    case .powerAdapter: return "On power adapter — \(mode)."
+    case .battery: return "On battery — \(mode)."
+    case .manual:
+      switch resolution.mode {
+      case .lowEnergy: return "Lowest energy use; power limit and efficient cores."
+      case .balanced: return "Fast at the best performance per watt."
+      case .maxSpeed: return "Fastest dictation and AI post-processing; more memory and power."
+      }
     }
   }
 

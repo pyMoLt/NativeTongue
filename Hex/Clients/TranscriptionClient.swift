@@ -685,6 +685,11 @@ actor TranscriptionClientLive {
     try await loadInstalledModel(variant: model) { _ in }
 
     let result: EngineResult
+    // Power limit (GPU power target) only while a GPU engine runs.
+    let powerJob = descriptor.backend.runsOnGPU
+      ? GPUPowerTargetController.shared.begin(milliwatts: Self.performance(for: options).resolvedGPUTargetMilliwatts(onACPower: PowerSourceMonitor.shared.isOnACPower))
+      : nil
+    defer { GPUPowerTargetController.shared.end(powerJob) }
     switch descriptor.backend {
     case .parakeetFluidAudioCoreML:
       result = try await parakeet.transcribe(samples: samples, options: options)

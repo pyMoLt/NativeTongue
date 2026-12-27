@@ -240,6 +240,9 @@ actor LLMHost {
     if !(request.context ?? "").isEmpty { options.reusePromptPrefix = false }
     // Translation changes language, so input-token lookup cannot match.
     if request.style.id == AIStyleCatalog.translateID { options.promptLookupDraftTokens = 0 }
+    // Power limit (GPU power target) only while the model writes.
+    let powerJob = GPUPowerTargetController.shared.begin(milliwatts: performance.resolvedGPUTargetMilliwatts(onACPower: PowerSourceMonitor.shared.isOnACPower))
+    defer { GPUPowerTargetController.shared.end(powerJob) }
     var done: [String] = []
     for part in split.chunks {
       let prefix = PolishChunker.join(done, separators: separators)

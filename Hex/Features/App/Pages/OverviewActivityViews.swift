@@ -6,25 +6,16 @@ import SwiftUI
 // MARK: - Activity
 
 /// Overview → Activity, always visible below the controls: today's numbers, two
-/// 14-day charts and the loaded models. Nothing here polls: the data refreshes
-/// when the page appears and when a dictation ends. Only the optional "Live
-/// system" part samples the process (every 2 s, only while it is open and the
-/// page is on screen), so the idle app keeps zero wakeups.
+/// 14-day charts, the loaded models and the live system values. The numbers and
+/// charts refresh when the page appears and when a dictation ends. The live part
+/// samples on its own (`LiveSystemPanel`, only while a window is visible) without
+/// rebuilding this card, so the idle app keeps zero wakeups.
 struct OverviewActivityCard: View {
   @Bindable var store: StoreOf<AppFeature>
-  @State private var showsLiveSystem: Bool
-  @State private var sampler = ProcessMetricsSampler()
-  @State private var samples: [LiveSample] = []
   @State private var selectedDay: String?
   @State private var selectedSpokenDay: String?
   @Environment(\.flowTheme) private var theme
   @Environment(\.colorScheme) private var colorScheme
-
-  /// Snapshot tests open the live part.
-  init(store: StoreOf<AppFeature>, initiallyExpanded: Bool = false) {
-    self.store = store
-    _showsLiveSystem = State(initialValue: initiallyExpanded)
-  }
 
   private var activity: AppFeature.ActivityStatus { store.activity }
   private static let chartDays = 14
@@ -42,7 +33,8 @@ struct OverviewActivityCard: View {
           .padding(.horizontal, 16)
           .padding(.vertical, 12)
         Divider().opacity(0.45)
-        liveSystem
+        LiveSystemPanel(store: store)
+          .padding(16)
       }
       .flowCard()
     }
@@ -52,20 +44,6 @@ struct OverviewActivityCard: View {
     }
     .onChange(of: store.transcription.isStreaming) { _, running in
       if !running { store.send(.refreshActivity) }
-    }
-    .task(id: showsLiveSystem) {
-      guard showsLiveSystem else {
-        samples = []
-        return
-      }
-      while !Task.isCancelled {
-        if let metrics = sampler.sample() {
-          samples.append(LiveSample(date: Date(), metrics: metrics))
-          if samples.count > 60 { samples.removeFirst(samples.count - 60) }
-        }
-        store.send(.refreshActivity)
-        do { try await Task.sleep(for: .seconds(2)) } catch { return }
-      }
     }
   }
 
@@ -295,110 +273,6 @@ struct OverviewActivityCard: View {
     }
   }
 
-  // MARK: Live system
-
-  private struct LiveSample: Identifiable {
-    let date: Date
-    let metrics: ProcessMetrics
-    var id: Date { date }
-  }
-
-  private var liveSystem: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      Button {
-        withAnimation(theme.animation(.smooth(duration: 0.22))) { showsLiveSystem.toggle() }
-      } label: {
-        HStack(spacing: 10) {
-          Image(systemName: "cpu")
-            .foregroundStyle(showsLiveSystem ? theme.accent : .secondary)
-            .frame(width: 18)
-          Text("Live system")
-            .flowFont(.callout, weight: .medium)
-            .foregroundStyle(.primary)
-          Spacer(minLength: 8)
-          Text(liveSummary)
-            .flowFont(.caption)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-            .monospacedDigit()
-          Image(systemName: "chevron.right")
-            .flowFont(.caption, weight: .semibold)
-            .foregroundStyle(.tertiary)
-            .rotationEffect(.degrees(showsLiveSystem ? 90 : 0))
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 11)
-        .contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      .accessibilityLabel(showsLiveSystem ? "Hide live system values" : "Show live system values")
-
-      if showsLiveSystem {
-        VStack(alignment: .leading, spacing: 10) {
-          HStack(alignment: .top, spacing: 18) {
-            sparkline("App memory", unit: "MB", color: modeColors[0]) { $0.physFootprintMB }
-            sparkline("App CPU", unit: "%", color: modeColors[2]) { $0.cpuPercent ?? 0 }
-          }
-          if let last = samples.last?.metrics {
-            Text(systemLine(last))
-              .flowFont(.caption)
-              .foregroundStyle(.secondary)
-              .monospacedDigit()
-          }
-          Text("Measured every 2 seconds only while this section is open. Counts and durations stay on this Mac; no text is stored.")
-            .flowFont(.caption2)
-            .foregroundStyle(.tertiary)
-        }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 14)
-        .transition(.opacity)
-      }
-    }
-  }
-
-  private var liveSummary: String {
-    guard showsLiveSystem, let last = samples.last?.metrics else {
-      return store.isOnACPower ? "Power adapter" : "Battery"
-    }
-    return "\(Self.megabytes(last.physFootprintMB)) · CPU \(String(format: "%.1f", last.cpuPercent ?? 0)) %"
-  }
-
-  private func sparkline(_ title: String, unit: String, color: Color, value: @escaping (ProcessMetrics) -> Double) -> some View {
-    VStack(alignment: .leading, spacing: 4) {
-      HStack(alignment: .firstTextBaseline) {
-        Text(title).flowFont(.caption, weight: .medium).foregroundStyle(.secondary)
-        Spacer()
-        if let last = samples.last?.metrics {
-          Text(String(format: unit == "%" ? "%.1f %@" : "%.0f %@", value(last), unit))
-            .flowFont(.caption, weight: .semibold)
-            .monospacedDigit()
-        }
-      }
-      Chart(samples) { sample in
-        AreaMark(x: .value("Time", sample.date), y: .value(title, value(sample.metrics)))
-          .foregroundStyle(LinearGradient(colors: [color.opacity(0.25), color.opacity(0.02)], startPoint: .top, endPoint: .bottom))
-        LineMark(x: .value("Time", sample.date), y: .value(title, value(sample.metrics)))
-          .foregroundStyle(color)
-          .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round))
-      }
-      .chartXAxis(.hidden)
-      .chartYAxis { quietYAxis() }
-      .frame(height: 56)
-    }
-    .frame(maxWidth: .infinity)
-  }
-
-  private func systemLine(_ m: ProcessMetrics) -> String {
-    var parts: [String] = []
-    if m.mlxActiveMB > 1 || m.mlxPeakMB > 1 {
-      parts.append("MLX \(Self.megabytes(m.mlxActiveMB)) (peak \(Self.megabytes(m.mlxPeakMB)))")
-    }
-    if let wakeups = m.idleWakeupsPerMinute { parts.append(String(format: "%.0f wakeups/min", wakeups)) }
-    parts.append(m.isOnACPower ? "Power adapter" : "Battery")
-    parts.append("Thermal: \(Self.thermal(m.thermalState))")
-    return parts.joined(separator: " · ")
-  }
-
   // MARK: Formatting
 
   static func asrName(_ id: String) -> String {
@@ -420,18 +294,27 @@ struct OverviewActivityCard: View {
     value >= 1024 ? String(format: "%.1f GB", value / 1024) : String(format: "%.0f MB", value)
   }
 
-  private static func date(_ key: String) -> Date? {
+  /// Formatters are created once: the charts format every day label on each update.
+  private static let dayParser: DateFormatter = {
     let parser = DateFormatter()
     parser.calendar = Calendar(identifier: .gregorian)
     parser.dateFormat = "yyyy-MM-dd"
-    return parser.date(from: key)
+    return parser
+  }()
+
+  private static let weekdayFormatter: DateFormatter = {
+    let formatter = DateFormatter()
+    formatter.setLocalizedDateFormatFromTemplate("EEEEEE")
+    return formatter
+  }()
+
+  private static func date(_ key: String) -> Date? {
+    dayParser.date(from: key)
   }
 
   static func weekday(_ key: String) -> String {
     guard let date = date(key) else { return "" }
-    let formatter = DateFormatter()
-    formatter.setLocalizedDateFormatFromTemplate("EEEEEE")
-    return formatter.string(from: date)
+    return weekdayFormatter.string(from: date)
   }
 
   static func dayLabel(_ key: String) -> String {
@@ -462,76 +345,3 @@ private extension Color {
   }
 }
 
-// MARK: - Acceleration
-
-/// Overview → Advanced · Acceleration. Every control writes `HexSettings.performance`.
-struct OverviewAccelerationSection: View {
-  @Bindable var store: StoreOf<AppFeature>
-
-  private var performance: PerformanceSettings { store.hexSettings.performance }
-
-  private func binding<Value>(_ keyPath: WritableKeyPath<PerformanceSettings, Value>) -> Binding<Value> {
-    Binding(
-      get: { store.hexSettings.performance[keyPath: keyPath] },
-      set: { value in store.$hexSettings.withLock { $0.performance[keyPath: keyPath] = value } }
-    )
-  }
-
-  var body: some View {
-    FlowAdvancedSection("Advanced · Acceleration", subtitle: "Fine-tune speed against memory and power") {
-      FlowGroup("AI post-processing") {
-        FlowSegmented(
-          selection: binding(\.llmOverride),
-          options: LLMPerformanceOverride.allCases.map { FlowOption($0, $0.displayName) }
-        )
-        .flowRow("AI performance", caption: "Follow the Performance setting or choose separately.")
-
-        Toggle(isOn: binding(\.llmPromptKVCache)) {
-          FlowLabel("Reuse system-prompt cache", caption: "Keeps the style instructions prepared between dictations for a faster first word.")
-        }
-
-        Toggle(isOn: binding(\.llmFastDecode)) {
-          FlowLabel("Fast editing decode", caption: "Max speed only: predicts unchanged words from your dictation for faster clean-up; no extra memory.")
-        }
-
-        FlowPicker(
-          selection: binding(\.llmPrefillStepSize),
-          options: PerformanceSettings.prefillStepSizes.map { FlowOption($0, $0 == 0 ? "Auto" : "\($0)") }
-        )
-        .flowRow("Prefill step size", caption: "Tokens read per step. Auto (512) was fastest for dictations; larger steps use more memory.")
-
-        FlowSegmented(
-          selection: binding(\.llmQuantizedKVCache),
-          options: [
-            FlowOption(TriStatePreference.automatic, "Auto"),
-            FlowOption(.enabled, "8-bit"),
-            FlowOption(.disabled, "FP16"),
-          ]
-        )
-        .flowRow("KV cache precision", caption: "Auto keeps full precision. 8-bit is slower and only saves memory on very long texts.")
-      }
-
-      FlowGroup("Speech recognition") {
-        FlowPicker(
-          selection: binding(\.asrParallelWorkers),
-          options: WorkerCountPreference.allCases.map { FlowOption($0, $0.displayName) }
-        )
-        .flowRow("Parallel workers", caption: "For long recordings and files with Whisper, Parakeet and Cohere.")
-
-        FlowSegmented(
-          selection: binding(\.whisperGPUMel),
-          options: [
-            FlowOption(TriStatePreference.automatic, "Auto"),
-            FlowOption(.enabled, "On"),
-            FlowOption(.disabled, "Off"),
-          ]
-        )
-        .flowRow("Whisper audio features on GPU", caption: "Auto keeps them on the CPU; the GPU is rarely faster.")
-
-        Toggle(isOn: binding(\.cohereFastDecode)) {
-          FlowLabel("Fast decode (MLX)", caption: "Max speed only: Cohere and Whisper MLX prepare the next word while the current one is read; no extra memory.")
-        }
-      }
-    }
-  }
-}

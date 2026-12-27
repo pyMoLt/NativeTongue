@@ -36,6 +36,7 @@ struct AppView: View {
     ]),
     ("App", [
       Item(tab: .settings, title: "General", symbol: "gearshape"),
+      Item(tab: .performance, title: "Performance", symbol: "gauge.with.dots.needle.67percent"),
       Item(tab: .appearance, title: "Appearance", symbol: "paintpalette"),
       Item(tab: .about, title: "About", symbol: "info.circle"),
     ]),
@@ -120,6 +121,8 @@ struct AppView: View {
         accessibilityPermission: store.accessibilityPermission,
         inputMonitoringPermission: store.inputMonitoringPermission
       )
+    case .performance:
+      PerformancePageView(store: store)
     case .appearance:
       AppearancePageView(store: store.scope(state: \.settings, action: \.settings))
     case .remappings:
