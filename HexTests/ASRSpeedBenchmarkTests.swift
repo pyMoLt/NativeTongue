@@ -114,11 +114,14 @@ final class ASRSpeedBenchmarkTests: XCTestCase {
 		var whisperPlan: WhisperComputePlan?
 		var parakeetEncoder: MLComputeUnits?
 		var mode: PerformanceMode = .balanced
+		/// Worker override in Max (Advanced).
+		var modeWorkers: Int?
 	}
 
 	private static let mlxVariants = [
 		ClientVariant(name: "balanced (synchronous)", workers: .automatic),
 		ClientVariant(name: "max speed (pipelined)", workers: .automatic, mode: .maxSpeed),
+		ClientVariant(name: "low energy", workers: .automatic, mode: .lowEnergy),
 	]
 
 	private static let whisperVariants = [
@@ -133,6 +136,8 @@ final class ASRSpeedBenchmarkTests: XCTestCase {
 		ClientVariant(name: "ANE encoder (current)", workers: .one),
 		ClientVariant(name: "ANE encoder, 4 workers", workers: .four),
 		ClientVariant(name: "GPU encoder", workers: .one, parakeetEncoder: .cpuAndGPU),
+		ClientVariant(name: "max speed, 6 workers", workers: .automatic, mode: .maxSpeed, modeWorkers: 6),
+		ClientVariant(name: "max speed, 8 workers", workers: .automatic, mode: .maxSpeed, modeWorkers: 8),
 	]
 
 	private func clientSection(model: String, title: String, variants: [ClientVariant], clips: [[Float]], utterances: [[Float]]) async throws {
@@ -156,6 +161,7 @@ final class ASRSpeedBenchmarkTests: XCTestCase {
 			var performance = PerformanceSettings()
 			performance.mode = variant.mode
 			performance.asrParallelWorkers = variant.workers
+			if let modeWorkers = variant.modeWorkers { performance.maxTuning.asrWorkers = modeWorkers }
 			var options = RequestOptions(language: "de", punctuation: .natural)
 			options.performance = performance
 			let loadStart = Date()

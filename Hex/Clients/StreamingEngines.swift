@@ -1,4 +1,5 @@
 import AVFoundation
+import ComposableArchitecture
 import FluidAudio
 import Foundation
 import HexCore
@@ -146,6 +147,8 @@ actor VoxtralStreamingEngine: StreamingEngine {
 
   private var model: VoxtralRealtimeModel?
   private var session: VoxtralRealtimeStreamSession?
+  /// Power limit (GPU power target) of the mode while a session runs.
+  private var powerJob: GPUPowerTargetController.Job?
 
   static var baseDirectory: URL {
     ((try? URL.hexModelsDirectory) ?? URL.hexModelsDirectoryPath).appendingPathComponent("voxtral", isDirectory: true)
@@ -186,6 +189,11 @@ actor VoxtralStreamingEngine: StreamingEngine {
   func begin(language: String?) async throws {
     guard let model else { throw NSError(domain: "Streaming", code: 2, userInfo: [NSLocalizedDescriptionKey: "Streaming model not loaded."]) }
     session = model.makeStreamSession(temperature: 0, transcriptionDelayMs: delayMs)
+    @Shared(.hexSettings) var hexSettings: HexSettings
+    GPUPowerTargetController.shared.end(powerJob)
+    powerJob = GPUPowerTargetController.shared.begin(
+      milliwatts: hexSettings.performance.resolvedGPUTargetMilliwatts(onACPower: PowerSourceMonitor.shared.isOnACPower)
+    )
   }
 
   private var steps = 0
@@ -210,11 +218,15 @@ actor VoxtralStreamingEngine: StreamingEngine {
     guard let session else { return StreamingUpdate() }
     let delta = session.finish()
     self.session = nil
+    GPUPowerTargetController.shared.end(powerJob)
+    powerJob = nil
     return StreamingUpdate(committed: delta.text)
   }
 
   func unload() async {
     session = nil
+    GPUPowerTargetController.shared.end(powerJob)
+    powerJob = nil
     model = nil
     MLX.Memory.clearCache()
   }

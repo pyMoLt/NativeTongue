@@ -282,6 +282,8 @@ struct FileTranscriptionFeature {
         let url = Self.resolvedURL(job)
         let diarize = job.diarize
         let diarizationOptions = Self.diarizationOptions(job.expectedSpeakers, settings: settings)
+        // Speaker separation (CPU and Neural Engine) next to the transcription (Max, or set in Advanced).
+        let overlap = settings.performance.resolvedOverlapFiles(onACPower: PowerSourceMonitor.shared.isOnACPower)
         return .run { [transcription, lexicon, diarization] send in
           let accessing = url.startAccessingSecurityScopedResource()
           defer { if accessing { url.stopAccessingSecurityScopedResource() } }
@@ -290,12 +292,26 @@ struct FileTranscriptionFeature {
             if biasingEnabled { request.biasTerms = await lexicon.biasTerms(request.profile) }
             await send(.jobStatus(job.id, .transcribing(0)))
             let runner = FileTranscriptionRunner(transcribeSamples: transcription.transcribeSamples, corrector: lexicon.corrector)
-            var segments = try await runner.run(samples: samples, request: request) { fraction in
-              await send(.jobStatus(job.id, .transcribing(fraction)))
+            let overlappedTurns: Task<[SpeakerTurn], Error>? = diarize && overlap
+              ? Task { try await diarization.diarize(samples, diarizationOptions) }
+              : nil
+            var segments: [TranscriptSegment]
+            do {
+              segments = try await runner.run(samples: samples, request: request) { fraction in
+                await send(.jobStatus(job.id, .transcribing(fraction)))
+              }
+            } catch {
+              overlappedTurns?.cancel()
+              throw error
             }
             if diarize {
               await send(.jobStatus(job.id, .diarizing))
-              let turns = try await diarization.diarize(samples, diarizationOptions)
+              let turns: [SpeakerTurn]
+              if let overlappedTurns {
+                turns = try await withTaskCancellationHandler { try await overlappedTurns.value } onCancel: { overlappedTurns.cancel() }
+              } else {
+                turns = try await diarization.diarize(samples, diarizationOptions)
+              }
               segments = SpeakerAssigner.normalizeOrder(SpeakerAssigner.assign(segments, turns: turns))
             }
             await send(.jobFinished(job.id, segments))

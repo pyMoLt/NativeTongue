@@ -34,6 +34,8 @@ public struct LocalLLMGenerationOptions: Equatable, Sendable {
 	/// Tokens per verification round with the loaded drafter (multi-token prediction); 0 = off.
 	/// Takes precedence over prompt lookup when a drafter is loaded.
 	public var drafterBlockSize: Int
+	/// MLX buffer cache limit while generating (Performance mode).
+	public var cacheLimitBytes: Int
 
 	public init(
 		reusePromptPrefix: Bool = true,
@@ -41,7 +43,8 @@ public struct LocalLLMGenerationOptions: Equatable, Sendable {
 		kvBits: Int? = nil,
 		promptLookupDraftTokens: Int = 0,
 		lowMemoryMode: Bool = true,
-		drafterBlockSize: Int = 0
+		drafterBlockSize: Int = 0,
+		cacheLimitBytes: Int = 64 * 1_048_576
 	) {
 		self.reusePromptPrefix = reusePromptPrefix
 		self.prefillStepSize = prefillStepSize
@@ -49,6 +52,7 @@ public struct LocalLLMGenerationOptions: Equatable, Sendable {
 		self.promptLookupDraftTokens = promptLookupDraftTokens
 		self.lowMemoryMode = lowMemoryMode
 		self.drafterBlockSize = drafterBlockSize
+		self.cacheLimitBytes = cacheLimitBytes
 	}
 }
 
@@ -147,6 +151,7 @@ public actor LocalLLMEngine {
 		MLX.Memory.cacheLimit = Self.cacheLimitBytes
 		// Explicit factories: with the vision module linked, the generic loader would build
 		// Qwen 3.5 and Gemma as vision-language models.
+		await MiniCPM5MoERegistration.register()
 		switch architecture {
 		case .text:
 			container = try await LLMModelFactory.shared.loadContainer(from: directory, using: LocalTokenizerLoader())
@@ -217,7 +222,7 @@ public actor LocalLLMEngine {
 	) async throws -> String {
 		guard let container else { throw LocalLLMError.notLoaded }
 		if !options.reusePromptPrefix { prefix = nil }
-		MLX.Memory.cacheLimit = Self.cacheLimitBytes
+		MLX.Memory.cacheLimit = options.cacheLimitBytes
 		let kept = prefix
 		let loadedDrafter = drafter
 		let started = Date()

@@ -51,10 +51,11 @@ final class PerformanceSettingsTests: XCTestCase {
 		XCTAssertTrue(decoded.llmPromptKVCache)
 	}
 
-	func testUnusedChunkSettingCarriesOverAsBatchedChunks() throws {
+	func testUnusedChunkSettingIsDropped() throws {
 		let old = #"{"performance":{"mode":"maxSpeed","llmChunkAcceleration":"batched"}}"#.data(using: .utf8)!
 		let decoded = try JSONDecoder().decode(HexSettings.self, from: old).performance
-		XCTAssertEqual(decoded.maxTuning.batchedChunks, true)
+		XCTAssertEqual(decoded.mode, .maxSpeed)
+		XCTAssertTrue(decoded.maxTuning.isAutomatic)
 		let encoded = String(decoding: try JSONEncoder().encode(decoded), as: UTF8.self)
 		XCTAssertFalse(encoded.contains("llmChunkAcceleration"))
 	}
@@ -180,23 +181,21 @@ final class PerformanceSettingsTests: XCTestCase {
 		XCTAssertEqual(p.resolvedASRWorkers(onACPower: true, environment: PerformanceEnvironment(physicalMemoryGB: 8)), 2)
 		XCTAssertEqual(p.resolvedASRWorkers(onACPower: true, environment: PerformanceEnvironment(physicalMemoryGB: 18)), 3)
 		XCTAssertEqual(p.resolvedASRWorkers(onACPower: true, environment: PerformanceEnvironment(physicalMemoryGB: 48)), 4)
+		XCTAssertEqual(p.resolvedASRWorkers(onACPower: true, environment: PerformanceEnvironment(physicalMemoryGB: 128)), 6)
+		XCTAssertEqual(p.resolvedASRWorkers(onACPower: true, environment: PerformanceEnvironment(physicalMemoryGB: 192, chipDies: 2)), 12)
+		p.mode = .balanced
+		XCTAssertEqual(p.resolvedASRWorkers(onACPower: true, environment: PerformanceEnvironment(physicalMemoryGB: 192, chipDies: 2)), 4)
+		p.mode = .maxSpeed
 		p.memoryClassOverride = 16
 		XCTAssertEqual(p.resolvedASRWorkers(onACPower: true, environment: PerformanceEnvironment(physicalMemoryGB: 48)), 3)
-		p.maxTuning.asrWorkers = 8
-		XCTAssertEqual(p.resolvedASRWorkers(onACPower: true), 8)
+		p.maxTuning.asrWorkers = 16
+		XCTAssertEqual(p.resolvedASRWorkers(onACPower: true), 16)
 	}
 
-	func testWiredMemoryOnlyInMaxOnLargeMacs() {
-		var p = PerformanceSettings()
-		p.mode = .maxSpeed
-		let weights = 6 * 1_073_741_824
-		XCTAssertEqual(p.resolvedWiredBytes(onACPower: true, activeWeightsBytes: weights, environment: PerformanceEnvironment(physicalMemoryGB: 48)), weights)
-		XCTAssertNil(p.resolvedWiredBytes(onACPower: true, activeWeightsBytes: weights, environment: PerformanceEnvironment(physicalMemoryGB: 16)))
-		p.maxTuning.wiredMemoryGB = 0
-		XCTAssertNil(p.resolvedWiredBytes(onACPower: true, activeWeightsBytes: weights, environment: PerformanceEnvironment(physicalMemoryGB: 48)))
-		p.mode = .balanced
-		p.balancedTuning.wiredMemoryGB = 2
-		XCTAssertEqual(p.resolvedWiredBytes(onACPower: true, activeWeightsBytes: weights), 2 * 1_073_741_824)
+	func testUltraChipsCountTwoDies() {
+		XCTAssertEqual(PerformanceEnvironment.dies(forChipName: "Apple M3 Ultra"), 2)
+		XCTAssertEqual(PerformanceEnvironment.dies(forChipName: "Apple M5 Pro"), 1)
+		XCTAssertEqual(PerformanceEnvironment.dies(forChipName: ""), 1)
 	}
 
 	func testMemoryClassMapping() {

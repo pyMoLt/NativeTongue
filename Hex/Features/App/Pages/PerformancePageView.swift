@@ -184,6 +184,17 @@ struct PerformancePageView: View {
     var text = "\(speech) with \(language)"
     text += recommendation.keepBothLoadedInMax ? "; both stay loaded in Max." : "; the AI model unloads after use."
     if recommendation.largeModelsFit { text += " The large 26B models fit." }
+    // Auto worker counts for this Mac; Advanced can set more on faster chips.
+    var auto = performance
+    auto.asrParallelWorkers = .automatic
+    auto.lowEnergyTuning = ModeTuning()
+    auto.balancedTuning = ModeTuning()
+    auto.maxTuning = ModeTuning()
+    let workers = [EffectivePerformance.balanced, .maxSpeed].map { mode -> Int in
+      auto.mode = mode == .maxSpeed ? .maxSpeed : .balanced
+      return auto.resolvedASRWorkers(onACPower: true, environment: store.performanceEnvironment)
+    }
+    text += " Speech workers: \(workers[0]) in Balanced, \(workers[1]) in Max (more can be set in Advanced)."
     return text
   }
 
@@ -239,17 +250,10 @@ struct PerformancePageView: View {
           .flowRow("Fast decode (MLX)", caption: "Prepares the next word while the current one is read.")
         FlowSegmented(selection: tuning(\.promptLookup), options: Self.triState)
           .flowRow("Fast editing decode", caption: "Predicts unchanged words for AI clean-up; faster and lower energy.")
-        FlowSegmented(selection: tuning(\.decodeWhileSpeaking), options: Self.triState)
-          .flowRow("Decode while speaking", caption: "Long dictations: only the last part is left after you stop.")
-        FlowSegmented(selection: tuning(\.batchedChunks), options: Self.triState)
-          .flowRow("Batch long recordings", caption: "Several parts of a long recording at once.")
         FlowSegmented(selection: tuning(\.overlapFiles), options: Self.triState)
-          .flowRow("Overlap file steps", caption: "Transcription, speaker separation and AI run side by side.")
+          .flowRow("Overlap file steps", caption: "Speaker separation runs next to the transcription.")
         FlowPicker(selection: tuning(\.mlxCacheMB), options: Self.optionalInts(ModeTuning.mlxCacheOptions, unit: " MB"))
           .flowRow("MLX cache", caption: "GPU buffer memory kept between steps. Larger is not always faster.")
-        FlowPicker(selection: tuning(\.wiredMemoryGB), options: [FlowOption<Int?>(nil, "Auto"), FlowOption(Optional(0), "Off")]
-          + [2, 4, 6, 8, 12].map { FlowOption(Optional($0), "\($0) GB") })
-          .flowRow("Wired model memory", caption: "Keeps model weights in memory so the first dictation after a pause stays fast.")
         FlowPicker(selection: tuning(\.gpuTargetWatts), options: [FlowOption<Int?>(nil, "Auto"), FlowOption(Optional(0), "Off")]
           + [10, 15, 20, 25, 30].map { FlowOption(Optional($0), "\($0) W") })
           .flowRow("GPU power target")

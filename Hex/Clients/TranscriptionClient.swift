@@ -684,12 +684,24 @@ actor TranscriptionClientLive {
     let descriptor = try LocalASRModelCatalog.descriptor(named: model)
     try await loadInstalledModel(variant: model) { _ in }
 
-    let result: EngineResult
-    // Power limit (GPU power target) only while a GPU engine runs.
+    let performance = Self.performance(for: options)
+    let onACPower = PowerSourceMonitor.shared.isOnACPower
+    // Power limit (GPU power target) and the mode's MLX buffer cache only while a GPU engine runs.
     let powerJob = descriptor.backend.runsOnGPU
-      ? GPUPowerTargetController.shared.begin(milliwatts: Self.performance(for: options).resolvedGPUTargetMilliwatts(onACPower: PowerSourceMonitor.shared.isOnACPower))
+      ? GPUPowerTargetController.shared.begin(milliwatts: performance.resolvedGPUTargetMilliwatts(onACPower: onACPower))
       : nil
     defer { GPUPowerTargetController.shared.end(powerJob) }
+    if descriptor.backend.runsOnGPU {
+      MLXMemoryControl.setCacheLimit(performance.resolvedMLXCacheBytes(onACPower: onACPower))
+    }
+    let result = try await EnginePriority.run(performance.resolvedPriority(onACPower: onACPower)) { [self] in
+      try await runEngine(descriptor, model: model, samples: samples, options: options)
+    }
+    return EngineResultNormalizer.apply(result, punctuation: options.punctuation)
+  }
+
+  private func runEngine(_ descriptor: LocalASRModelDescriptor, model: String, samples: [Float], options: RequestOptions) async throws -> EngineResult {
+    let result: EngineResult
     switch descriptor.backend {
     case .parakeetFluidAudioCoreML:
       result = try await parakeet.transcribe(samples: samples, options: options)
@@ -722,7 +734,7 @@ actor TranscriptionClientLive {
     case .whisperKitCoreML:
       result = try await transcribeWhisper(samples: samples, model: model, options: options)
     }
-    return EngineResultNormalizer.apply(result, punctuation: options.punctuation)
+    return result
   }
 
   private func transcribeWhisper(samples: [Float], model: String, options: RequestOptions) async throws -> EngineResult {

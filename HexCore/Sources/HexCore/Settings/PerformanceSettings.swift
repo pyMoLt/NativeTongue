@@ -98,18 +98,12 @@ public struct ModeTuning: Codable, Equatable, Sendable {
 	public var asrWorkers: Int?
 	/// MLX speech engines prepare the next token while the current one is read.
 	public var fastDecode: Bool?
-	/// Several audio chunks of a long recording in one batch.
-	public var batchedChunks: Bool?
-	/// Completed utterances are decoded while the user is still speaking.
-	public var decodeWhileSpeaking: Bool?
-	/// Files: transcription, speaker separation and AI post-processing overlap.
+	/// Files: speaker separation runs next to the transcription.
 	public var overlapFiles: Bool?
 	/// Prompt lookup speculative decoding for AI editing styles.
 	public var promptLookup: Bool?
 	/// MLX buffer cache limit in MB.
 	public var mlxCacheMB: Int?
-	/// Wired memory for model weights in GB; 0 = off.
-	public var wiredMemoryGB: Int?
 	/// GPU power target in watts; 0 = off.
 	public var gpuTargetWatts: Int?
 	/// Minutes until the AI model is unloaded; 0 = never.
@@ -120,7 +114,7 @@ public struct ModeTuning: Codable, Equatable, Sendable {
 	/// Allowed MLX cache sizes in the picker (MB).
 	public static let mlxCacheOptions = [32, 64, 128, 256, 512]
 	/// Allowed worker counts in the picker.
-	public static let workerOptions = [1, 2, 3, 4, 6, 8]
+	public static let workerOptions = [1, 2, 3, 4, 6, 8, 12, 16]
 
 	public var isAutomatic: Bool { self == ModeTuning() }
 }
@@ -233,8 +227,9 @@ public struct PerformanceSettings: Codable, Equatable, Sendable {
 		}
 	}
 
-	/// Workers for chunked speech recognition: global explicit value, per-mode override,
-	/// else 1 (Low Energy), 2 (Balanced) or by memory class (Max).
+	/// Workers for chunked speech recognition: global explicit value, per-mode override, else
+	/// a recommendation for this Mac: 1 (Low Energy), 2 (Balanced) or by memory class (Max),
+	/// doubled on chips with two dies (Ultra: two Neural Engines and twice the GPU).
 	public func resolvedASRWorkers(onACPower: Bool, environment: PerformanceEnvironment = .current) -> Int {
 		if asrParallelWorkers != .automatic { return asrParallelWorkers.rawValue }
 		let mode = effectiveASRMode(onACPower: onACPower, environment: environment)
@@ -242,13 +237,16 @@ public struct PerformanceSettings: Codable, Equatable, Sendable {
 		switch mode {
 		case .lowEnergy: return 1
 		// Measured: Parakeet with 2–4 workers needs the same energy per minute of audio and is faster.
-		case .balanced: return 2
+		case .balanced: return 2 * environment.chipDies
 		case .maxSpeed:
-			switch environment.memoryClassGB(override: memoryClassOverride) {
-			case ..<12: return 2
-			case ..<20: return 3
-			default: return 4
+			// One Neural Engine was saturated at 4 workers on a 48 GB Pro chip; larger chips get more.
+			let perDie = switch environment.memoryClassGB(override: memoryClassOverride) {
+			case ..<12: 2
+			case ..<20: 3
+			case ..<64: 4
+			default: 6
 			}
+			return perDie * environment.chipDies
 		}
 	}
 
@@ -300,17 +298,6 @@ public struct PerformanceSettings: Codable, Equatable, Sendable {
 		return max(16, megabytes) * 1_048_576
 	}
 
-	/// Wired memory for model weights in bytes, nil when off. Automatic: only in Max on Macs
-	/// with at least 24 GB, sized from the loaded weights by the caller (`activeWeightsBytes`).
-	public func resolvedWiredBytes(onACPower: Bool, activeWeightsBytes: Int, environment: PerformanceEnvironment = .current) -> Int? {
-		let mode = effectiveASRMode(onACPower: onACPower, environment: environment)
-		if let gigabytes = tuning(for: mode).wiredMemoryGB {
-			return gigabytes > 0 ? gigabytes * 1_073_741_824 : nil
-		}
-		guard mode == .maxSpeed, environment.memoryClassGB(override: memoryClassOverride) >= 24, activeWeightsBytes > 0 else { return nil }
-		return activeWeightsBytes
-	}
-
 	/// GPU power target in milliwatts while the app's own jobs run, nil when off.
 	public func resolvedGPUTargetMilliwatts(onACPower: Bool) -> Int? {
 		let mode = effectiveASRMode(onACPower: onACPower)
@@ -339,20 +326,10 @@ public struct PerformanceSettings: Codable, Equatable, Sendable {
 		}
 	}
 
-	/// Files: transcription, speaker separation and AI overlap (on in Max).
+	/// Files: speaker separation next to the transcription (on in Max).
 	public func resolvedOverlapFiles(onACPower: Bool) -> Bool {
 		let mode = effectiveASRMode(onACPower: onACPower)
 		return tuning(for: mode).overlapFiles ?? (mode == .maxSpeed)
-	}
-
-	/// Several chunks of a long recording in one batch. Off until the engines support it.
-	public func resolvedBatchedChunks(onACPower: Bool) -> Bool {
-		tuning(for: effectiveASRMode(onACPower: onACPower)).batchedChunks ?? false
-	}
-
-	/// Decoding completed utterances while speaking. Off until it passed the accuracy check.
-	public func resolvedDecodeWhileSpeaking(onACPower: Bool) -> Bool {
-		tuning(for: effectiveASRMode(onACPower: onACPower)).decodeWhileSpeaking ?? false
 	}
 
 	static func clampedPowerLimit(_ watts: Int) -> Int {
@@ -368,8 +345,6 @@ public struct PerformanceSettings: Codable, Equatable, Sendable {
 		case powerLimitEnabled, powerLimitWatts, powerLimitScope
 		case lowEnergyASRModel, liveSystemStyle, memoryClassOverride
 		case lowEnergyTuning, balancedTuning, maxTuning
-		/// Read once from settings written by 3.5 and mapped to batched chunks in Max.
-		case llmChunkAcceleration
 	}
 
 	public init(from decoder: Decoder) throws {
@@ -401,10 +376,6 @@ public struct PerformanceSettings: Codable, Equatable, Sendable {
 		lowEnergyTuning = value(.lowEnergyTuning, d.lowEnergyTuning)
 		balancedTuning = value(.balancedTuning, d.balancedTuning)
 		maxTuning = value(.maxTuning, d.maxTuning)
-		// 3.5 stored an unused chunk setting; "batched" carries over as batched chunks in Max.
-		if !c.contains(.maxTuning), value(.llmChunkAcceleration, "automatic") == "batched" {
-			maxTuning.batchedChunks = true
-		}
 	}
 
 	public func encode(to encoder: Encoder) throws {
@@ -462,12 +433,23 @@ public struct PerformanceEnvironment: Equatable, Sendable {
 	public var thermal: Thermal = .nominal
 	/// Installed unified memory in GB.
 	public var physicalMemoryGB = 16
+	/// Dies of the chip: 2 on Ultra chips (two Neural Engines), else 1.
+	public var chipDies = 1
 
-	public init(systemLowPower: Bool = false, ignoresSystemLowPower: Bool = false, thermal: Thermal = .nominal, physicalMemoryGB: Int = 16) {
+	public init(
+		systemLowPower: Bool = false, ignoresSystemLowPower: Bool = false, thermal: Thermal = .nominal,
+		physicalMemoryGB: Int = 16, chipDies: Int = 1
+	) {
 		self.systemLowPower = systemLowPower
 		self.ignoresSystemLowPower = ignoresSystemLowPower
 		self.thermal = thermal
 		self.physicalMemoryGB = physicalMemoryGB
+		self.chipDies = max(1, chipDies)
+	}
+
+	/// 2 for chips whose name says Ultra (two fused dies), else 1.
+	public static func dies(forChipName name: String) -> Int {
+		name.localizedCaseInsensitiveContains("Ultra") ? 2 : 1
 	}
 
 	/// Memory class in GB: the override, else the installed memory rounded to a class.
@@ -499,8 +481,17 @@ public struct PerformanceEnvironment: Equatable, Sendable {
 private final class SharedEnvironment: @unchecked Sendable {
 	private let lock = NSLock()
 	private var stored = PerformanceEnvironment(
-		physicalMemoryGB: Int((Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824).rounded())
+		physicalMemoryGB: Int((Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824).rounded()),
+		chipDies: PerformanceEnvironment.dies(forChipName: SharedEnvironment.chipName())
 	)
+
+	private static func chipName() -> String {
+		var size = 0
+		guard sysctlbyname("machdep.cpu.brand_string", nil, &size, nil, 0) == 0, size > 0 else { return "" }
+		var buffer = [CChar](repeating: 0, count: size)
+		guard sysctlbyname("machdep.cpu.brand_string", &buffer, &size, nil, 0) == 0 else { return "" }
+		return String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+	}
 
 	var value: PerformanceEnvironment {
 		get { lock.withLock { stored } }

@@ -35,7 +35,8 @@ extension PerformanceSettings {
       prefillStepSize: resolvedPrefillStepSize(onACPower: onACPower),
       kvBits: resolvedQuantizedKVCache(inputCharacters: inputCharacters) ? 8 : nil,
       promptLookupDraftTokens: resolvedLLMFastDecodeDraftTokens(onACPower: onACPower),
-      lowMemoryMode: resolvedLLMLowMemoryMode(onACPower: onACPower)
+      lowMemoryMode: resolvedLLMLowMemoryMode(onACPower: onACPower),
+      cacheLimitBytes: resolvedMLXCacheBytes(onACPower: onACPower)
     )
   }
 }
@@ -226,8 +227,9 @@ actor LLMHost {
     do {
       try await load(descriptor, settings: request.settings)
       let started = Date()
+      let priority = Self.performance(for: request).resolvedPriority(onACPower: PowerSourceMonitor.shared.isOnACPower)
       let ai = try await withTimeout(seconds: request.timeoutSeconds ?? request.settings.timeoutSeconds) { [engine] in
-        try await Self.generate(request, engine: engine, onText: onText)
+        try await EnginePriority.run(priority) { try await Self.generate(request, engine: engine, onText: onText) }
       }
       guard !Task.isCancelled else { return fallback }
       let elapsed = Date().timeIntervalSince(started)
@@ -252,6 +254,13 @@ actor LLMHost {
     }
   }
 
+  /// The request's Performance settings, or the app's current ones.
+  private static func performance(for request: PolishRequest?) -> PerformanceSettings {
+    if let performance = request?.performance { return performance }
+    @Shared(.hexSettings) var hexSettings: HexSettings
+    return hexSettings.performance
+  }
+
   private static func generate(_ request: PolishRequest, engine: LocalLLMEngine, onText: (@Sendable (String) -> Void)?) async throws -> String {
     let system = PolishPrompt.system(for: request.style, settings: request.settings, context: request.context)
     let factor = request.style.outputFactor
@@ -259,10 +268,7 @@ actor LLMHost {
       ? PolishChunker.split(request.text)
       : PolishChunker.Split(chunks: [request.text], separators: [""])
     let separators = split.separators
-    let performance = request.performance ?? {
-      @Shared(.hexSettings) var hexSettings: HexSettings
-      return hexSettings.performance
-    }()
+    let performance = performance(for: request)
     var options = performance.llmOptions(onACPower: PowerSourceMonitor.shared.isOnACPower, inputCharacters: request.text.count)
     // Only the fixed style prompt is cached. Text-field context changes with
     // every dictation, so caching it would only hold memory.
@@ -354,13 +360,19 @@ actor LLMHost {
     activeJobs = max(0, activeJobs - 1)
     guard activeJobs == 0 else { return }
     let delay: Duration
-    switch settings.unloadPolicy {
-    case .never:
+    let modeMinutes = Self.performance(for: nil).resolvedLLMUnloadMinutes(onACPower: PowerSourceMonitor.shared.isOnACPower)
+    switch (settings.unloadPolicy, modeMinutes) {
+    case (_, 0?):
       return
-    case .afterEachTask:
+    case (.afterEachTask, _):
+      // The stricter memory setting wins over the mode's delay.
       if afterPreload { return }
       delay = .zero
-    case .afterIdle:
+    case let (_, minutes?):
+      delay = idleDelayForTesting ?? .seconds(minutes * 60)
+    case (.never, nil):
+      return
+    case (.afterIdle, nil):
       delay = idleDelayForTesting ?? .seconds(max(settings.idleUnloadMinutes, 1) * 60)
     }
     idleTimer.schedule(after: delay) { [weak self] generation in
