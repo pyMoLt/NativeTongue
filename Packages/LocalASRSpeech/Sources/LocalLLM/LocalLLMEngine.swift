@@ -78,6 +78,8 @@ public struct LocalLLMGenerationStats: Equatable, Sendable {
 	public var totalSeconds: Double
 	/// Prompt Lookup Speculative Decoding counters when active.
 	public var speculative: LocalLLMSpeculativeStats?
+	/// Characters of reasoning the library separated from the answer (thinking models).
+	public var reasoningCharacters: Int
 
 	public init(
 		promptTokens: Int,
@@ -85,7 +87,8 @@ public struct LocalLLMGenerationStats: Equatable, Sendable {
 		generatedTokens: Int,
 		timeToFirstToken: Double,
 		totalSeconds: Double,
-		speculative: LocalLLMSpeculativeStats? = nil
+		speculative: LocalLLMSpeculativeStats? = nil,
+		reasoningCharacters: Int = 0
 	) {
 		self.promptTokens = promptTokens
 		self.reusedPromptTokens = reusedPromptTokens
@@ -93,6 +96,7 @@ public struct LocalLLMGenerationStats: Equatable, Sendable {
 		self.timeToFirstToken = timeToFirstToken
 		self.totalSeconds = totalSeconds
 		self.speculative = speculative
+		self.reasoningCharacters = reasoningCharacters
 	}
 }
 
@@ -287,8 +291,11 @@ public actor LocalLLMEngine {
 					input: LMInput(tokens: MLXArray(input)), cache: cache, parameters: parameters, context: context
 				)
 			}
+			var reasoningCharacters = 0
 			for await item in stream {
 				if Task.isCancelled { break }
+				// Reasoning the library recognised arrives apart from the answer and is never returned.
+				if case let .reasoning(text) = item { reasoningCharacters += text.count }
 				guard case let .chunk(chunk) = item else { continue }
 				if firstToken == nil { firstToken = Date().timeIntervalSince(started) }
 				generated += 1
@@ -303,7 +310,7 @@ public actor LocalLLMEngine {
 			let total = Date().timeIntervalSince(started)
 			let stats = LocalLLMGenerationStats(
 				promptTokens: ids.count, reusedPromptTokens: reused, generatedTokens: generated,
-				timeToFirstToken: firstToken ?? total, totalSeconds: total
+				timeToFirstToken: firstToken ?? total, totalSeconds: total, reasoningCharacters: reasoningCharacters
 			)
 			return (result, stats, nextPrefix)
 		}

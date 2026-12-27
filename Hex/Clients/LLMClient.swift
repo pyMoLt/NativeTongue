@@ -317,7 +317,9 @@ actor LLMHost {
     if request.style.id == AIStyleCatalog.translateID { options.promptLookupDraftTokens = 0 }
     // Experimental thinking: reasoning first, so the answer needs a larger token budget.
     options.thinking = request.settings.allowThinking
-    let thinkingBudget = request.settings.allowThinking ? 1_536 : 0
+    let thinkingBudget = request.settings.allowThinking ? 3_072 : 0
+    // Prompt lookup decodes tokens itself and would not keep the reasoning apart.
+    if request.settings.allowThinking { options.promptLookupDraftTokens = 0 }
     // A loaded drafter takes precedence over prompt lookup (faster in every built-in style).
     if let descriptor = LLMModelCatalog.descriptor(id: request.modelID, settings: request.settings),
        LLMModelCatalog.isAccelerated(descriptor, settings: request.settings), let accelerator = descriptor.accelerator {
@@ -360,7 +362,9 @@ actor LLMHost {
       }
       // Reasoning cut off, or nothing but reasoning: the original text is used (marked as failed).
       let reasoning = PolishReasoning.strip(raw)
-      if reasoning.unclosed || (reasoning.found && reasoning.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+      let separatedReasoning = engine != nil ? (await engine?.lastStats?.reasoningCharacters ?? 0) : 0
+      let answerIsEmpty = reasoning.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+      if reasoning.unclosed || ((reasoning.found || separatedReasoning > 0) && answerIsEmpty) {
         llmLogger.notice("AI model returned only reasoning")
         throw PolishFailure.reasoningOnly
       }

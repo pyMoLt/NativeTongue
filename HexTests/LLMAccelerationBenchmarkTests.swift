@@ -440,6 +440,7 @@ extension LLMAccelerationBenchmarkTests {
   /// Reasoning markers in the app path per style: thinking off (all texts) and on (two texts).
   /// Counts outputs with a reasoning block, cut-off blocks and empty answers after filtering.
   fileprivate func measureReasoning(_ directory: URL) async throws {
+    let env = ProcessInfo.processInfo.environment
     let engine = LocalLLMEngine()
     try await engine.load(directory: directory)
     let users = (Self.realisticASR + Array(Self.paragraphs.prefix(4))).map { PolishPrompt.user($0) }
@@ -458,6 +459,12 @@ extension LLMAccelerationBenchmarkTests {
             options: LocalLLMGenerationOptions(promptLookupDraftTokens: 0, lowMemoryMode: false, thinking: thinking)
           )
           let result = PolishReasoning.strip(raw)
+          // Fixture texts only: raw output for a manual look at reasoning formats.
+          if env["LOCAL_ASR_LLM_DUMP_OUTPUTS"] == "1" {
+            let url = URL(fileURLWithPath: "/private/tmp/LocalASR-LLM/reasoning-raw.md")
+            let previous = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+            try? (previous + "## \(style.name), thinking \(thinking)\n\(raw)\n\n").write(to: url, atomically: true, encoding: .utf8)
+          }
           if result.found { found += 1 }
           if result.unclosed { cut += 1 }
           if PolishOutputSanitizer.clean(raw, input: user).isEmpty { empty += 1 }
