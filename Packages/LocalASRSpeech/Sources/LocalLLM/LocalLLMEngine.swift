@@ -36,6 +36,8 @@ public struct LocalLLMGenerationOptions: Equatable, Sendable {
 	public var drafterBlockSize: Int
 	/// MLX buffer cache limit while generating (Performance mode).
 	public var cacheLimitBytes: Int
+	/// Lets models that support it reason before answering (chat template `enable_thinking`).
+	public var thinking: Bool
 
 	public init(
 		reusePromptPrefix: Bool = true,
@@ -44,7 +46,8 @@ public struct LocalLLMGenerationOptions: Equatable, Sendable {
 		promptLookupDraftTokens: Int = 0,
 		lowMemoryMode: Bool = true,
 		drafterBlockSize: Int = 0,
-		cacheLimitBytes: Int = 64 * 1_048_576
+		cacheLimitBytes: Int = 64 * 1_048_576,
+		thinking: Bool = false
 	) {
 		self.reusePromptPrefix = reusePromptPrefix
 		self.prefillStepSize = prefillStepSize
@@ -53,6 +56,7 @@ public struct LocalLLMGenerationOptions: Equatable, Sendable {
 		self.lowMemoryMode = lowMemoryMode
 		self.drafterBlockSize = drafterBlockSize
 		self.cacheLimitBytes = cacheLimitBytes
+		self.thinking = thinking
 	}
 }
 
@@ -227,7 +231,7 @@ public actor LocalLLMEngine {
 		let loadedDrafter = drafter
 		let started = Date()
 		let (output, stats, newPrefix) = try await container.perform { context in
-			let ids = try Self.promptTokens(system: system, user: user, tokenizer: context.tokenizer)
+			let ids = try Self.promptTokens(system: system, user: user, tokenizer: context.tokenizer, thinking: options.thinking)
 			let parameters = GenerateParameters(
 				maxTokens: maxTokens,
 				kvBits: options.kvBits,
@@ -241,7 +245,7 @@ public actor LocalLLMEngine {
 			if options.reusePromptPrefix {
 				if let kept, ids.count > kept.tokens.count, ids.starts(with: kept.tokens) {
 					nextPrefix = kept
-				} else if let built = try Self.buildPrefix(for: ids, system: system, user: user, context: context, stepSize: options.prefillStepSize) {
+				} else if let built = try Self.buildPrefix(for: ids, system: system, user: user, context: context, stepSize: options.prefillStepSize, thinking: options.thinking) {
 					nextPrefix = built
 				}
 				if let nextPrefix {
@@ -322,10 +326,10 @@ public actor LocalLLMEngine {
 	/// placeholder user texts, so no character of a dictation can end up in
 	/// the kept cache, and never beyond where the real prompt diverges.
 	private static func buildPrefix(
-		for ids: [Int], system: String, user: String, context: ModelContext, stepSize: Int?
+		for ids: [Int], system: String, user: String, context: ModelContext, stepSize: Int?, thinking: Bool
 	) throws -> PromptPrefix? {
-		let probeA = try promptTokens(system: system, user: "#", tokenizer: context.tokenizer)
-		let probeB = try promptTokens(system: system, user: "§", tokenizer: context.tokenizer)
+		let probeA = try promptTokens(system: system, user: "#", tokenizer: context.tokenizer, thinking: thinking)
+		let probeB = try promptTokens(system: system, user: "§", tokenizer: context.tokenizer, thinking: thinking)
 		let fixed = zip(probeA, probeB).prefix { $0 == $1 }.count
 		var length = min(fixed, zip(ids, probeA).prefix { $0 == $1 }.count)
 		// Keep at least one token for the generation step.
@@ -354,10 +358,10 @@ public actor LocalLLMEngine {
 			.min { $0.lowerBound < $1.lowerBound }
 	}
 
-	/// Chat template with reasoning ("thinking") disabled; models whose
+	/// Chat template with reasoning ("thinking") disabled unless asked for; models whose
 	/// template rejects a system turn get the instructions inside the user turn.
-	static func promptTokens(system: String, user: String, tokenizer: any MLXLMCommon.Tokenizer) throws -> [Int] {
-		let context: [String: any Sendable] = ["enable_thinking": false]
+	static func promptTokens(system: String, user: String, tokenizer: any MLXLMCommon.Tokenizer, thinking: Bool = false) throws -> [Int] {
+		let context: [String: any Sendable] = ["enable_thinking": thinking]
 		do {
 			return try tokenizer.applyChatTemplate(
 				messages: [["role": "system", "content": system], ["role": "user", "content": user]],

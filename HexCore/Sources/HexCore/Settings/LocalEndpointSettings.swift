@@ -117,7 +117,8 @@ public enum LoopbackAddress {
 public enum LocalEndpointProtocol {
 	/// Request body: greedy, streamed, thinking off for the preset's server.
 	public static func requestBody(
-		preset: LocalEndpointPreset, model: String, system: String, user: String, maxTokens: Int, gpuPowerLimitWatts: Int? = nil
+		preset: LocalEndpointPreset, model: String, system: String, user: String, maxTokens: Int, gpuPowerLimitWatts: Int? = nil,
+		thinking: Bool = false
 	) -> [String: Any] {
 		var body: [String: Any] = [
 			"model": model,
@@ -128,9 +129,9 @@ public enum LocalEndpointProtocol {
 		]
 		switch preset {
 		case .ollama:
-			body["think"] = false
+			body["think"] = thinking
 		case .omlx, .lmStudio, .openAI:
-			body["chat_template_kwargs"] = ["enable_thinking": false]
+			body["chat_template_kwargs"] = ["enable_thinking": thinking]
 		}
 		if preset == .omlx, let gpuPowerLimitWatts { body["gpu_power_limit_w"] = gpuPowerLimitWatts }
 		return body

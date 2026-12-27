@@ -63,6 +63,10 @@ final class LLMAccelerationBenchmarkTests: XCTestCase {
       if sections.contains("batch") { try await measureBatched(directory) }
       if sections.contains("pld") { try await measurePromptLookup(directory) }
       if sections.contains("speculative") { try await measureSpeculative(directory) }
+      if sections.contains("reasoning") { try await measureReasoning(directory) }
+      // Written after every model, so long runs keep what they measured.
+      try FileManager.default.createDirectory(atPath: "/private/tmp/LocalASR-LLM", withIntermediateDirectories: true)
+      try report.write(toFile: "/private/tmp/LocalASR-LLM/acceleration.md", atomically: true, encoding: .utf8)
     }
     try FileManager.default.createDirectory(atPath: "/private/tmp/LocalASR-LLM", withIntermediateDirectories: true)
     try report.write(toFile: "/private/tmp/LocalASR-LLM/acceleration.md", atomically: true, encoding: .utf8)
@@ -428,6 +432,40 @@ extension LLMAccelerationBenchmarkTests {
       try await engine.setDrafter(directory: nil)
       report += "\n"
     }
+    await engine.unload()
+  }
+}
+
+extension LLMAccelerationBenchmarkTests {
+  /// Reasoning markers in the app path per style: thinking off (all texts) and on (two texts).
+  /// Counts outputs with a reasoning block, cut-off blocks and empty answers after filtering.
+  fileprivate func measureReasoning(_ directory: URL) async throws {
+    let engine = LocalLLMEngine()
+    try await engine.load(directory: directory)
+    let users = (Self.realisticASR + Array(Self.paragraphs.prefix(4))).map { PolishPrompt.user($0) }
+    let ids = [AIStyleCatalog.cleanID, AIStyleCatalog.emailID, AIStyleCatalog.messageID, AIStyleCatalog.keyFactsID, AIStyleCatalog.translateID]
+    report += "### Reasoning markers (app path, greedy)\n\n| Thinking | Style | texts | with reasoning | cut off | empty after filter |\n|---|---|---:|---:|---:|---:|\n"
+    for thinking in [false, true] {
+      for id in ids {
+        let style = AIStyleCatalog.builtIns.first { $0.id == id }!
+        let system = PolishPrompt.system(for: style, settings: PostProcessingSettings())
+        let inputs = thinking ? Array(users.prefix(2)) : users
+        var found = 0, cut = 0, empty = 0
+        for user in inputs {
+          let raw = try await engine.generate(
+            system: system, user: user, maxTokens: 200 + (thinking ? 800 : 0),
+            stopSequences: PolishOutputSanitizer.generationStopSequences,
+            options: LocalLLMGenerationOptions(promptLookupDraftTokens: 0, lowMemoryMode: false, thinking: thinking)
+          )
+          let result = PolishReasoning.strip(raw)
+          if result.found { found += 1 }
+          if result.unclosed { cut += 1 }
+          if PolishOutputSanitizer.clean(raw, input: user).isEmpty { empty += 1 }
+        }
+        report += "| \(thinking ? "on" : "off") | \(style.name) | \(inputs.count) | \(found) | \(cut) | \(empty) |\n"
+      }
+    }
+    report += "\n"
     await engine.unload()
   }
 }

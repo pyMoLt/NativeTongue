@@ -111,6 +111,9 @@ public struct PostProcessingSettings: Codable, Equatable, Sendable {
 	public var customModels: [CustomLLMModel] = []
 	/// Models whose drafter (multi-token prediction) is switched on (model card → Acceleration).
 	public var acceleratedModels: [String] = []
+	/// Experimental: models that support it may reason before answering (Advanced); the
+	/// reasoning is removed and never inserted.
+	public var allowThinking = false
 	/// OpenAI-compatible server on this Mac (AI Post-Processing → External endpoint).
 	public var endpoint = LocalEndpointSettings()
 
@@ -163,7 +166,7 @@ public struct PostProcessingSettings: Codable, Equatable, Sendable {
 		case enabled, autoEnabled, autoScope, autoStyleID, autoModel, minimumWords, timeoutSeconds
 		case boxButtonEnabled, boxStyleID, boxModel, boxShowsDiffAutomatically
 		case guardEnabled, editedStyles, customStyles, personalNote, context, commandModeEnabled
-		case unloadPolicy, idleUnloadMinutes, preloadOnHotkey, customModels, acceleratedModels, endpoint
+		case unloadPolicy, idleUnloadMinutes, preloadOnHotkey, customModels, acceleratedModels, endpoint, allowThinking
 	}
 
 	/// Settings of older versions (fixed modes instead of styles).
@@ -197,6 +200,7 @@ public struct PostProcessingSettings: Codable, Equatable, Sendable {
 		try c.encode(customModels, forKey: .customModels)
 		try c.encode(acceleratedModels, forKey: .acceleratedModels)
 		try c.encode(endpoint, forKey: .endpoint)
+		try c.encode(allowThinking, forKey: .allowThinking)
 	}
 
 	/// Every field falls back to its default, so new settings never break old
@@ -228,6 +232,7 @@ public struct PostProcessingSettings: Codable, Equatable, Sendable {
 		customModels = value(.customModels, d.customModels)
 		acceleratedModels = value(.acceleratedModels, d.acceleratedModels)
 		endpoint = value(.endpoint, d.endpoint)
+		allowThinking = value(.allowThinking, d.allowThinking)
 
 		let legacy = try decoder.container(keyedBy: LegacyKeys.self)
 		func legacyMode(_ key: LegacyKeys) -> String? {

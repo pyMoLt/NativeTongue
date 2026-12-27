@@ -57,11 +57,13 @@ struct PolishOutcome: Equatable, Sendable {
 enum PolishFailure: Error, LocalizedError {
   case modelNotInstalled
   case timedOut
+  case reasoningOnly
 
   var errorDescription: String? {
     switch self {
     case .modelNotInstalled: "The selected AI model is not installed."
     case .timedOut: "The AI model took too long."
+    case .reasoningOnly: "The AI model returned only its reasoning."
     }
   }
 }
@@ -313,6 +315,9 @@ actor LLMHost {
     if !(request.context ?? "").isEmpty { options.reusePromptPrefix = false }
     // Translation changes language, so input-token lookup cannot match.
     if request.style.id == AIStyleCatalog.translateID { options.promptLookupDraftTokens = 0 }
+    // Experimental thinking: reasoning first, so the answer needs a larger token budget.
+    options.thinking = request.settings.allowThinking
+    let thinkingBudget = request.settings.allowThinking ? 1_536 : 0
     // A loaded drafter takes precedence over prompt lookup (faster in every built-in style).
     if let descriptor = LLMModelCatalog.descriptor(id: request.modelID, settings: request.settings),
        LLMModelCatalog.isAccelerated(descriptor, settings: request.settings), let accelerator = descriptor.accelerator {
@@ -336,7 +341,7 @@ actor LLMHost {
         raw = try await engine.generate(
           system: system,
           user: PolishPrompt.user(part),
-          maxTokens: PolishPrompt.maxTokens(for: part, factor: factor),
+          maxTokens: PolishPrompt.maxTokens(for: part, factor: factor) + thinkingBudget,
           stopSequences: PolishOutputSanitizer.generationStopSequences,
           options: options,
           onText: stream
@@ -346,11 +351,18 @@ actor LLMHost {
           request.settings.endpoint,
           system: system,
           user: PolishPrompt.user(part),
-          maxTokens: PolishPrompt.maxTokens(for: part, factor: factor),
+          maxTokens: PolishPrompt.maxTokens(for: part, factor: factor) + thinkingBudget,
           stopSequences: PolishOutputSanitizer.generationStopSequences,
           gpuPowerLimitWatts: powerLimitWatts,
+          thinking: request.settings.allowThinking,
           onText: stream
         )
+      }
+      // Reasoning cut off, or nothing but reasoning: the original text is used (marked as failed).
+      let reasoning = PolishReasoning.strip(raw)
+      if reasoning.unclosed || (reasoning.found && reasoning.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+        llmLogger.notice("AI model returned only reasoning")
+        throw PolishFailure.reasoningOnly
       }
       try Task.checkCancellation()
       done.append(PolishOutputSanitizer.clean(raw, input: part))

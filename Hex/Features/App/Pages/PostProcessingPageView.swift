@@ -207,6 +207,10 @@ struct PostProcessingPageView: View {
         value: binding(\.timeoutSeconds),
         range: 3 ... 120
       )
+      switchRow(
+        "Enable thinking (experimental)", \.allowThinking,
+        "Models that support it reason before answering. Slower and uses more energy; the reasoning is never inserted. Off is best for dictation."
+      )
       Toggle(isOn: binding(\.boxShowsDiffAutomatically)) {
         FlowLabel("Show comparison automatically in the box")
       }
