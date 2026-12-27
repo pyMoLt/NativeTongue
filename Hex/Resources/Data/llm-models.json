@@ -485,7 +485,17 @@
     ],
     "blurb": "Google's efficient Gemma 4 with strong multilingual writing. The download includes image and audio parts the app does not use.",
     "parameterBillions": 2.0,
-    "ramEstimateGB": 4.1
+    "ramEstimateGB": 4.1,
+    "accelerator": {
+      "kind": "assistant",
+      "repository": "mlx-community/gemma-4-E2B-it-assistant-bf16",
+      "revision": "a7770799b560135ebdbfae8b7f468947415003bc",
+      "downloadSize": "0.19 GB",
+      "ramGB": 0.2,
+      "blockSize": 4,
+      "speedup": "1.0–1.7×",
+      "license": "Gemma Terms of Use"
+    }
   },
   {
     "id": "gemma4-e4b-4bit",
@@ -514,7 +524,7 @@
       "downloadSize": "0.19 GB",
       "ramGB": 0.2,
       "blockSize": 4,
-      "speedup": "1.6×",
+      "speedup": "1.2–1.5×",
       "license": "Gemma Terms of Use"
     }
   },
@@ -547,9 +557,31 @@
       "downloadSize": "0.19 GB",
       "ramGB": 0.2,
       "blockSize": 4,
-      "speedup": "1.5×",
+      "speedup": "1.2–2.1×",
       "license": "Gemma Terms of Use"
     }
+  },
+  {
+    "id": "medgemma2-26b-a4b-4bit",
+    "displayName": "MedGemma 2 26B-A4B",
+    "family": "MedGemma 2",
+    "repository": "nativ-community/medgemma-2-26B-A4B-it-4bit",
+    "revision": "399439b15050517423968583d61dbaed2d640a5a",
+    "variant": "4-bit",
+    "downloadSize": "15.38 GB",
+    "license": "Health AI Developer Foundations Terms",
+    "sizeClass": "large",
+    "speed": "medium",
+    "recommendedFor": [],
+    "experimental": true,
+    "languages": [
+      "de",
+      "en"
+    ],
+    "blurb": "The large medical Gemma (mixture of experts, about 4B active) for clinical wording and findings. Not a medical device: check every result. Needs about 17 GB of memory (Macs with 32 GB or more).",
+    "parameterBillions": 26.0,
+    "ramEstimateGB": 17.2,
+    "category": "specialized"
   },
   {
     "id": "gemma4-12b-4bit",
@@ -570,7 +602,17 @@
     ],
     "blurb": "For maximum quality: refined phrasing in the dictation box. Needs about 8 GB of memory (recommended on Macs with 16 GB or more) and noticeably more time per sentence.",
     "parameterBillions": 12.0,
-    "ramEstimateGB": 7.8
+    "ramEstimateGB": 7.8,
+    "accelerator": {
+      "kind": "assistant",
+      "repository": "mlx-community/gemma-4-12B-it-assistant-bf16",
+      "revision": "f36a4c8077baaeca534c5eb38a287fc3b2178ad3",
+      "downloadSize": "0.88 GB",
+      "ramGB": 0.9,
+      "blockSize": 4,
+      "speedup": "1.1–1.3×",
+      "license": "Apache 2.0"
+    }
   },
   {
     "id": "gemma4-12b-8bit",
@@ -593,6 +635,38 @@
     "parameterBillions": 12.0,
     "ramEstimateGB": 14.2,
     "legacy": true
+  },
+  {
+    "id": "gemma4-26b-a4b-4bit",
+    "displayName": "Gemma 4 26B-A4B",
+    "family": "Gemma 4",
+    "repository": "mlx-community/gemma-4-26B-A4B-it-qat-4bit",
+    "revision": "0e3cbab38ce568cf6e23543010d08d03b731910c",
+    "variant": "QAT 4-bit",
+    "downloadSize": "15.64 GB",
+    "license": "Gemma Terms of Use",
+    "sizeClass": "large",
+    "speed": "medium",
+    "recommendedFor": [],
+    "experimental": true,
+    "languages": [
+      "de",
+      "en"
+    ],
+    "blurb": "Mixture of experts: 26B parameters, about 4B active per word, so it writes faster than its size suggests. The best wording and world knowledge in the catalog. Needs about 17 GB of memory (Max, Macs with 32 GB or more).",
+    "parameterBillions": 26.0,
+    "ramEstimateGB": 17.5,
+    "category": "large",
+    "accelerator": {
+      "kind": "assistant",
+      "repository": "mlx-community/gemma-4-26B-A4B-it-assistant-bf16",
+      "revision": "cda74908f1dbe7d3dbd3030e66576a7d4094144f",
+      "downloadSize": "0.87 GB",
+      "ramGB": 0.9,
+      "blockSize": 4,
+      "speedup": "0.9–1.2×",
+      "license": "Gemma Terms of Use"
+    }
   },
   {
     "id": "lfm25-8b-a1b-4bit",

@@ -12,6 +12,9 @@ public struct SettingsTransfer: Codable, Equatable, Sendable {
 	public var userLexicon: UserLexicon
 
 	public init(settings: HexSettings, userLexicon: UserLexicon, exportedAt: Date = Date()) {
+		var settings = settings
+		// The endpoint key stays on this Mac.
+		settings.postProcessing.endpoint.obfuscatedKey = ""
 		self.settings = settings
 		self.userLexicon = userLexicon
 		self.exportedAt = exportedAt
@@ -42,6 +45,7 @@ public struct SettingsTransfer: Codable, Equatable, Sendable {
 		result.hasCompletedStorageMigration = current.hasCompletedStorageMigration
 		result.hasMigratedLexicon = true
 		result.selectedMicrophoneID = current.selectedMicrophoneID
+		result.postProcessing.endpoint.obfuscatedKey = current.postProcessing.endpoint.obfuscatedKey
 		return result
 	}
 }

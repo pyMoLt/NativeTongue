@@ -14,7 +14,7 @@ struct LLMAccelerator: Codable, Equatable, Sendable {
   let ramGB: Double
   /// Tokens per verification step.
   let blockSize: Int
-  /// Measured speed-up across the built-in styles, e.g. "1.2–1.6×".
+  /// Measured speed-up range across the built-in styles, e.g. "1.2–1.5×" (varies by Mac).
   let speedup: String
   let license: String
 }
@@ -67,6 +67,8 @@ struct LLMModelDescriptor: Codable, Equatable, Identifiable, Sendable {
   var legacy: Bool?
 
   var isLegacy: Bool { legacy == true }
+  /// The external endpoint (server on this Mac) as a model choice.
+  var isEndpoint: Bool { id == LLMModelCatalog.endpointModelID }
 
   var isCustom: Bool { sizeClass == .custom }
 
@@ -106,6 +108,29 @@ struct LLMModelDescriptor: Codable, Equatable, Identifiable, Sendable {
     accelerator = nil
     legacy = nil
   }
+
+  init(endpoint: LocalEndpointSettings) {
+    id = LLMModelCatalog.endpointModelID
+    displayName = "Local server · \(endpoint.model)"
+    family = endpoint.preset.displayName
+    repository = ""
+    revision = ""
+    variant = endpoint.preset.displayName
+    downloadSize = "–"
+    license = "see server"
+    sizeClass = .custom
+    speed = .unknown
+    recommendedFor = []
+    experimental = true
+    languages = []
+    blurb = "Runs on a local server on this Mac."
+    parameterBillions = nil
+    ramEstimateGB = nil
+    categoryOverride = nil
+    featuredSlot = nil
+    accelerator = nil
+    legacy = nil
+  }
 }
 
 enum LLMModelCatalog {
@@ -118,8 +143,18 @@ enum LLMModelCatalog {
     return (try? JSONDecoder().decode([LLMModelDescriptor].self, from: data)) ?? []
   }()
 
+  /// Model choice for the external endpoint (only while it is usable).
+  static let endpointModelID = "local-endpoint"
+
   static func all(settings: PostProcessingSettings) -> [LLMModelDescriptor] {
     bundled + settings.customModels.map(LLMModelDescriptor.init(custom:))
+      + (settings.endpoint.isUsable ? [LLMModelDescriptor(endpoint: settings.endpoint)] : [])
+  }
+
+  /// An installed built-in model to fall back on when the external endpoint fails.
+  static func endpointFallback(settings: PostProcessingSettings, isInstalled: (LLMModelDescriptor) -> Bool) -> LLMModelDescriptor? {
+    let installed = (bundled + settings.customModels.map(LLMModelDescriptor.init(custom:))).filter(isInstalled)
+    return installed.first { $0.recommendedFor.contains(.auto) } ?? installed.first
   }
 
   static func descriptor(id: String, settings: PostProcessingSettings) -> LLMModelDescriptor? {

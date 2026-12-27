@@ -34,6 +34,11 @@
 	<string>322</string>
 	<key>NSAccessibilityUsageDescription</key>
 	<string>NativeTongue needs accessibility access to detect the global dictation shortcut and insert transcribed text.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSInputMonitoringUsageDescription</key>
 	<string>NativeTongue needs Input Monitoring permission so your global dictation shortcut works in every app.</string>
 </dict>

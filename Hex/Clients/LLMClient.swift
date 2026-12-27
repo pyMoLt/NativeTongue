@@ -96,7 +96,7 @@ extension LLMClient: DependencyKey {
       preload: { await host.preload(modelID: $0, settings: $1) },
       unload: { await host.unload() },
       status: { await host.statusSnapshot() },
-      isInstalled: { LLMModelInstaller.isInstalled(repository: $0.repository, baseDirectory: LLMHost.baseDirectory) },
+      isInstalled: { $0.isEndpoint || LLMModelInstaller.isInstalled(repository: $0.repository, baseDirectory: LLMHost.baseDirectory) },
       install: { descriptor, progress in
         _ = try await LLMModelInstaller.download(
           repository: descriptor.repository,
@@ -192,7 +192,7 @@ actor LLMHost {
   }
 
   func preload(modelID: String, settings: PostProcessingSettings) async {
-    guard let descriptor = LLMModelCatalog.descriptor(id: modelID, settings: settings),
+    guard let descriptor = LLMModelCatalog.descriptor(id: modelID, settings: settings), !descriptor.isEndpoint,
           LLMModelInstaller.isInstalled(repository: descriptor.repository, baseDirectory: Self.baseDirectory)
     else { return }
     guard loadedModelID != descriptor.id else { return }
@@ -221,7 +221,17 @@ actor LLMHost {
     let fallback = PolishOutcome(text: original, original: original, aiText: nil, issues: [], failed: true)
     // Exactly the model the user selected; a missing or uninstalled model
     // fails visibly (original text, ⚠︎) instead of switching models.
-    guard let descriptor = LLMModelCatalog.descriptor(id: request.modelID, settings: request.settings) else { return fallback }
+    guard var descriptor = LLMModelCatalog.descriptor(id: request.modelID, settings: request.settings) else { return fallback }
+    var request = request
+    if descriptor.isEndpoint {
+      if let outcome = await polishWithEndpoint(request, keepAIResultOnIssues: keepAIResultOnIssues, onText: onText) { return outcome }
+      // Failed or timed out: the built-in model, otherwise the original text.
+      guard let local = LLMModelCatalog.endpointFallback(settings: request.settings, isInstalled: {
+        LLMModelInstaller.isInstalled(repository: $0.repository, baseDirectory: Self.baseDirectory)
+      }) else { return fallback }
+      descriptor = local
+      request.modelID = local.id
+    }
     beginJob()
     defer { endJob(request.settings, afterPreload: false) }
     do {
@@ -254,6 +264,33 @@ actor LLMHost {
     }
   }
 
+  /// The external endpoint; nil when it failed (the caller falls back).
+  private func polishWithEndpoint(_ request: PolishRequest, keepAIResultOnIssues: Bool, onText: (@Sendable (String) -> Void)?) async -> PolishOutcome? {
+    let original = request.text
+    do {
+      let started = Date()
+      let ai = try await withTimeout(seconds: request.settings.endpoint.timeoutSeconds) {
+        try await Self.generate(request, engine: nil, onText: onText)
+      }
+      guard !Task.isCancelled else { return nil }
+      @Dependency(\.usageStats) var usageStats
+      await usageStats.recordPolish()
+      await usageStats.recordRun(LastRunMetric(timestamp: Date(), kind: .llm, modelName: LLMModelCatalog.endpointModelID, elapsedSeconds: Date().timeIntervalSince(started)))
+      let issues = request.settings.guardEnabled
+        ? PolishGuard.check(
+          original: original, result: ai, strictness: request.style.strictness,
+          lengthTolerancePercent: request.style.lengthTolerancePercent, protectedTerms: request.protectedTerms
+        )
+        : []
+      llmLogger.notice("AI post-processing finished on the local server; issues=\(issues.count)")
+      let useAI = issues.isEmpty || keepAIResultOnIssues
+      return PolishOutcome(text: useAI ? ai : original, original: original, aiText: ai, issues: issues, failed: false)
+    } catch {
+      llmLogger.error("Local server failed: \(error.localizedDescription, privacy: .private)")
+      return nil
+    }
+  }
+
   /// The request's Performance settings, or the app's current ones.
   private static func performance(for request: PolishRequest?) -> PerformanceSettings {
     if let performance = request?.performance { return performance }
@@ -261,7 +298,8 @@ actor LLMHost {
     return hexSettings.performance
   }
 
-  private static func generate(_ request: PolishRequest, engine: LocalLLMEngine, onText: (@Sendable (String) -> Void)?) async throws -> String {
+  /// Runs the style on the built-in engine, or on the external endpoint when `engine` is nil.
+  private static func generate(_ request: PolishRequest, engine: LocalLLMEngine?, onText: (@Sendable (String) -> Void)?) async throws -> String {
     let system = PolishPrompt.system(for: request.style, settings: request.settings, context: request.context)
     let factor = request.style.outputFactor
     let split = (request.chunked ?? request.style.chunked)
@@ -280,21 +318,39 @@ actor LLMHost {
        LLMModelCatalog.isAccelerated(descriptor, settings: request.settings), let accelerator = descriptor.accelerator {
       options.drafterBlockSize = accelerator.blockSize
     }
-    // Power limit (GPU power target) only while the model writes.
-    let powerJob = GPUPowerTargetController.shared.begin(milliwatts: performance.resolvedGPUTargetMilliwatts(onACPower: PowerSourceMonitor.shared.isOnACPower))
+    // Power limit (GPU power target) only while the model writes; oMLX also gets it per request.
+    let powerMilliwatts = performance.resolvedGPUTargetMilliwatts(onACPower: PowerSourceMonitor.shared.isOnACPower)
+    let powerLimitWatts = powerMilliwatts.map { $0 / 1000 }
+    let powerJob = GPUPowerTargetController.shared.begin(milliwatts: powerMilliwatts)
     defer { GPUPowerTargetController.shared.end(powerJob) }
     var done: [String] = []
     for part in split.chunks {
       let prefix = PolishChunker.join(done, separators: separators)
-      let raw = try await engine.generate(
-        system: system,
-        user: PolishPrompt.user(part),
-        maxTokens: PolishPrompt.maxTokens(for: part, factor: factor),
-        stopSequences: PolishOutputSanitizer.generationStopSequences,
-        options: options
-      ) { partial in
+      let finished = done
+      let stream: @Sendable (String) -> Void = { partial in
         let current = PolishOutputSanitizer.clean(partial, input: part)
-        onText?(prefix.isEmpty ? current : PolishChunker.join(done + [current], separators: separators))
+        onText?(prefix.isEmpty ? current : PolishChunker.join(finished + [current], separators: separators))
+      }
+      let raw: String
+      if let engine {
+        raw = try await engine.generate(
+          system: system,
+          user: PolishPrompt.user(part),
+          maxTokens: PolishPrompt.maxTokens(for: part, factor: factor),
+          stopSequences: PolishOutputSanitizer.generationStopSequences,
+          options: options,
+          onText: stream
+        )
+      } else {
+        raw = try await LocalEndpointClient.generate(
+          request.settings.endpoint,
+          system: system,
+          user: PolishPrompt.user(part),
+          maxTokens: PolishPrompt.maxTokens(for: part, factor: factor),
+          stopSequences: PolishOutputSanitizer.generationStopSequences,
+          gpuPowerLimitWatts: powerLimitWatts,
+          onText: stream
+        )
       }
       try Task.checkCancellation()
       done.append(PolishOutputSanitizer.clean(raw, input: part))

@@ -51,6 +51,7 @@ struct PostProcessingPageView: View {
         automaticGroup
         boxGroup
         modelsGroup
+        LocalEndpointSection(endpoint: binding(\.endpoint)) { models.refresh(settings: post) }
 
         FlowAdvancedSection("Advanced", subtitle: "Limits, safety check, context details, memory, Command Mode and styles") {
           limitsAndSafetyGroup
@@ -126,7 +127,7 @@ struct PostProcessingPageView: View {
   }
 
   private var modelsGroup: some View {
-    let all = LLMModelCatalog.all(settings: post).filter { !$0.isLegacy || models.installed.contains($0.id) }
+    let all = LLMModelCatalog.all(settings: post).filter { !$0.isEndpoint && (!$0.isLegacy || models.installed.contains($0.id)) }
     let featured = LLMModelCatalog.featured(all)
     let featuredIDs = Set(featured.map(\.id))
     let installedOthers = all.filter { models.installed.contains($0.id) && !featuredIDs.contains($0.id) }
@@ -536,7 +537,7 @@ struct LLMModelRow: View {
   }
 
   static func acceleratorGain(_ accelerator: LLMAccelerator) -> String {
-    String(format: "Up to %@ faster · +%.1f GB memory while the model is loaded", accelerator.speedup, accelerator.ramGB)
+    String(format: "Typically %@ faster, depending on the Mac and style · +%.1f GB memory while loaded", accelerator.speedup, accelerator.ramGB)
   }
 
   static func paramsText(_ value: Double) -> String {
@@ -669,7 +670,7 @@ struct AcceleratorDownloadSheet: View {
         FlowLayout {
           Badge(text: accelerator.downloadSize, systemImage: "arrow.down.circle")
           Badge(text: String(format: "+%.1f GB RAM", accelerator.ramGB), systemImage: "memorychip")
-          Badge(text: "Up to \(accelerator.speedup)", systemImage: "bolt")
+          Badge(text: accelerator.speedup, systemImage: "bolt")
           Badge(text: accelerator.license, systemImage: "doc.text")
         }
       }
