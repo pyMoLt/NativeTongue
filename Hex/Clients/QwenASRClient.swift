@@ -204,7 +204,7 @@ actor QwenASRClient {
 
 		let root = try qwenRootDirectory()
 		try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-		let hub = HubApi(downloadBase: root, useOfflineMode: false)
+		let hub = HubApi(downloadBase: root, cache: nil, useOfflineMode: false)
 		let repo = HubApi.Repo(id: descriptor.repository)
 		let directory = try await hub.snapshot(
 			from: repo,
@@ -361,7 +361,7 @@ actor QwenASRClient {
 
 	func modelDirectory(for descriptor: LocalASRModelDescriptor) -> URL {
 		let root = (try? qwenRootDirectory()) ?? URL(fileURLWithPath: NSTemporaryDirectory())
-		return HubApi(downloadBase: root, useOfflineMode: true)
+		return HubApi(downloadBase: root, cache: nil, useOfflineMode: true)
 			.localRepoLocation(HubApi.Repo(id: descriptor.repository))
 	}
 

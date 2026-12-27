@@ -58,7 +58,7 @@ enum CoreAIParakeetStore {
 		let base = try baseDirectory()
 		let downloads = base.appendingPathComponent("download", isDirectory: true)
 		try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
-		let hub = HubApi(downloadBase: downloads, useOfflineMode: false)
+		let hub = HubApi(downloadBase: downloads, cache: nil, useOfflineMode: false)
 		let snapshot = try await hub.snapshot(from: HubApi.Repo(id: repository), revision: revision, matching: [archiveName]) { value in
 			progress(fraction(value.fractionCompleted * 0.9))
 		}

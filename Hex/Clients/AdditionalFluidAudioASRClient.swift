@@ -365,7 +365,7 @@ actor AdditionalFluidAudioASRClient {
 		let hubDirectory = root.appendingPathComponent("omi-med-hub-download", isDirectory: true)
 		try FileManager.default.createDirectory(at: hubDirectory, withIntermediateDirectories: true)
 		defer { try? FileManager.default.removeItem(at: hubDirectory) }
-		let hub = HubApi(downloadBase: hubDirectory, useOfflineMode: false)
+		let hub = HubApi(downloadBase: hubDirectory, cache: nil, useOfflineMode: false)
 		let repo = HubApi.Repo(id: OmiMedicalInstallationValidator.repository)
 		let repoDirectory = try await hub.snapshot(
 			from: repo,

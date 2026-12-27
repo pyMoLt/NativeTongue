@@ -85,7 +85,7 @@ actor WhisperMLXClient {
 	func install(_ variant: Variant, progress: @escaping (Progress) -> Void) async throws {
 		if isInstalled(variant) { return }
 		let base = try Self.downloadBase(variant)
-		let hub = HubApi(downloadBase: base, useOfflineMode: false)
+		let hub = HubApi(downloadBase: base, cache: nil, useOfflineMode: false)
 		let ownFiles = variant.repository == Self.turbo8bit.repository
 			? Self.requiredFiles(variant) : ["config.json", variant.weightFile]
 		let directory = try await hub.snapshot(

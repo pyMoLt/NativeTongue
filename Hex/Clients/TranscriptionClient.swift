@@ -1006,7 +1006,7 @@ actor TranscriptionClientLive {
     }
     try FileManager.default.createDirectory(at: tokenizerRoot, withIntermediateDirectories: true)
 
-    let hub = HubApi(downloadBase: tokenizerRoot, useOfflineMode: false)
+    let hub = HubApi(downloadBase: tokenizerRoot, cache: nil, useOfflineMode: false)
     let repository = whisperTokenizerRepository(for: variant)
     _ = try await hub.snapshot(
       from: HubApi.Repo(id: repository),
@@ -1028,7 +1028,7 @@ actor TranscriptionClientLive {
   /// This guard runs before WhisperKit, whose own loader otherwise falls back to the Hub
   /// when local parsing fails.
   private func validateWhisperTokenizer(in folder: URL) async throws {
-    let offlineHub = HubApi(downloadBase: folder.deletingLastPathComponent(), useOfflineMode: true)
+    let offlineHub = HubApi(downloadBase: folder.deletingLastPathComponent(), cache: nil, useOfflineMode: true)
     let tokenizer = try await AutoTokenizer.from(modelFolder: folder, hubApi: offlineHub, strict: true)
     let requiredTokens = [
       "<|endoftext|>", "<|startoftranscript|>", "<|transcribe|>", "<|notimestamps|>", "<|de|>", "<|en|>",
@@ -1165,7 +1165,7 @@ actor TranscriptionClientLive {
         // (e.g. a fine-tune): the whole repository is the model folder.
         let downloadBase = FileManager.default.temporaryDirectory
           .appendingPathComponent("NativeTongue-WhisperDownload-\(UUID().uuidString)", isDirectory: true)
-        tempFolder = try await HubApi(downloadBase: downloadBase, useOfflineMode: false).snapshot(
+        tempFolder = try await HubApi(downloadBase: downloadBase, cache: nil, useOfflineMode: false).snapshot(
           from: HubApi.Repo(id: repository),
           matching: ["*.mlmodelc/*", "*.mlmodelc/**/*", "config.json", "generation_config.json"]
         ) { progress in

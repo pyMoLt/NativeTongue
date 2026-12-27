@@ -55,7 +55,7 @@ enum CoreAIQwenStore {
 	static func install(progress: @escaping (Progress) -> Void) async throws {
 		guard isSupported else { throw unsupported() }
 		if isInstalled() { return }
-		let hub = HubApi(downloadBase: try downloadBase(), useOfflineMode: false)
+		let hub = HubApi(downloadBase: try downloadBase(), cache: nil, useOfflineMode: false)
 		let directory = try await hub.snapshot(
 			from: HubApi.Repo(id: repository), revision: revision,
 			matching: ["\(decoderPath)/*", "\(encoderPath)/*"]

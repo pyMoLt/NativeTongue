@@ -71,7 +71,7 @@ actor Cohere2MLXClient {
 	/// Explicit install action only; pinned revision, weight size recorded for later checks.
 	func install(_ variant: Variant, progress: @escaping (Progress) -> Void) async throws {
 		if isInstalled(variant) { return }
-		let hub = HubApi(downloadBase: try Self.downloadBase(variant), useOfflineMode: false)
+		let hub = HubApi(downloadBase: try Self.downloadBase(variant), cache: nil, useOfflineMode: false)
 		let directory = try await hub.snapshot(
 			from: HubApi.Repo(id: variant.repository), revision: variant.revision, matching: Self.requiredFiles
 		) { value in

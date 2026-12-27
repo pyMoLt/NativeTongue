@@ -166,7 +166,7 @@ actor VoxtralStreamingEngine: StreamingEngine {
   }
 
   static func install(progress: @escaping @Sendable (Double) -> Void) async throws {
-    let hub = HubApi(downloadBase: baseDirectory, useOfflineMode: false)
+    let hub = HubApi(downloadBase: baseDirectory, cache: nil, useOfflineMode: false)
     _ = try await hub.snapshot(
       from: Hub.Repo(id: repository),
       revision: revision,
