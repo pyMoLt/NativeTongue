@@ -1,3 +1,16 @@
+# NativeTongue 3.6.0
+
+## New in 3.6
+
+- **Performance tab** — Low Energy, Balanced and Max (plus Auto) with a clear view of this Mac, recommended workers and per-mode fine-tuning. macOS Low Power Mode and heat switch to a lower mode automatically.
+- **Power limit (experimental)** — Low Energy keeps the GPU at 10 W while NativeTongue works, then lets go. Adjustable or off.
+- **Live system** — memory, CPU, GPU and power as a timeline or gauges, only while a window is open.
+- **Faster AI models** — optional Acceleration per model (a small helper model, off by default) for the Gemma and MedGemma models, plus the new Gemma 4 26B, MedGemma 2 26B and MiniCPM5 15B.
+- **Local servers** — use oMLX, LM Studio, Ollama or another server on this Mac for AI post-processing. Nothing leaves your Mac.
+- **Faster speech recognition** — quicker Whisper MLX word timestamps and Cohere Transcribe 2, and every mode now tunes all engines.
+- **Model cards at a glance** — speed, accuracy and special fit as small symbols.
+- **NativeTongue speaks German** — the whole interface is available in German.
+
 # NativeTongue 3.5.0
 
 ## New in 3.5

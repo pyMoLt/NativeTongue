@@ -2,6 +2,34 @@
 
 All notable NativeTongue changes. The app version is set in the Xcode project.
 
+## 3.6.0
+
+### Added
+
+- **Performance tab** (App → Performance): *Low Energy*, *Balanced* (default) and *Max* plus *Auto*, the same switch as on Overview. macOS Low Power Mode switches to Low Energy (can be ignored for the moment) and heat steps one mode down. *This Mac* shows the chip, memory class and the recommended speech workers; *Advanced* sets workers (up to 16), fast decode, prompt lookup, file overlap, MLX cache, an optional GPU power target and the AI unload delay per mode.
+- **Power limit** (experimental): Low Energy limits GPU power (10 W by default, adjustable or off) only while NativeTongue transcribes or writes, then removes it. It is hidden where macOS does not allow it.
+- **Live system** is always visible on Overview and compact on the Performance tab: memory, CPU, GPU and power as a timeline or gauges, sampled only while a window is visible.
+- **Acceleration per AI model**: a small drafter model proposes words that the model checks in one step. Off by default, switched on per model on its card or in its menu, with a small download window; available for Gemma 4 E2B, E4B, 12B and 26B and MedGemma 2 E4B and 26B.
+- **New AI models**: Gemma 4 26B-A4B, MedGemma 2 26B-A4B and MiniCPM5 15B-A2.5B; Gemma 4 12B is now offered in 4 bit.
+- **External endpoint** (AI Post-Processing, collapsed): an OpenAI-compatible server on this Mac (oMLX, LM Studio, Ollama or another server) as an extra model choice. Only addresses on this Mac are accepted; if it fails, the built-in model or the original text is used.
+- **Model cards show key facts as symbols**: speed, accuracy or wording quality, medical focus and live streaming, with help texts.
+- **German interface**.
+- **Experimental "Enable thinking"** under AI Post-Processing → Advanced (off by default); reasoning is never inserted.
+
+### Changed
+
+- Faster Whisper MLX word timestamps and a faster Cohere Transcribe 2 encoder with identical results.
+- Every mode now reaches the engines: job priority, MLX buffer cache, power limit (also while streaming with Voxtral) and the AI unload delay follow the mode; speaker separation of files runs next to the transcription in Max.
+- The recording indicator uses a small panel and no longer watches mouse movement.
+- Reasoning blocks of all common model families are removed from AI results.
+- The menu bar panel shows the ⌘C shortcut next to the Copy button.
+- Low Energy suggests a Neural Engine speech model or macOS Low Power Mode for the biggest saving.
+- Row titles in narrow columns no longer push their controls out of view.
+
+### Removed
+
+- The unused chunk setting from 3.5.
+
 ## 3.5.0
 
 ### Added (3.5.0 final)
