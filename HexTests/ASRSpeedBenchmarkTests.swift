@@ -161,6 +161,11 @@ final class ASRSpeedBenchmarkTests: XCTestCase {
 
 	private func clientSection(model: String, title: String, variants: [ClientVariant], clips: [[Float]], utterances: [[Float]]) async throws {
 		let client = TranscriptionClient.liveValue
+		// Only with a separate models folder (LOCAL_ASR_MODELS_DIR): the app installs the model there itself.
+		let env = ProcessInfo.processInfo.environment
+		if !(await client.isModelDownloaded(model)), env["LOCAL_ASR_ASR_INSTALL"] == "1", env["LOCAL_ASR_MODELS_DIR"] != nil {
+			try? await client.downloadModel(model) { _ in }
+		}
 		guard await client.isModelDownloaded(model) else {
 			report += "## \(title)\n\nnot installed\n\n"
 			return
