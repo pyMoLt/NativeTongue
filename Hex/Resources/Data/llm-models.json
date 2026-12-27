@@ -493,8 +493,8 @@
       "downloadSize": "0.19 GB",
       "ramGB": 0.2,
       "blockSize": 4,
-      "speedup": "1.0–1.7×",
-      "license": "Gemma Terms of Use"
+      "license": "Gemma Terms of Use",
+      "gain": 1
     }
   },
   {
@@ -524,8 +524,8 @@
       "downloadSize": "0.19 GB",
       "ramGB": 0.2,
       "blockSize": 4,
-      "speedup": "1.2–1.5×",
-      "license": "Gemma Terms of Use"
+      "license": "Gemma Terms of Use",
+      "gain": 2
     }
   },
   {
@@ -557,8 +557,8 @@
       "downloadSize": "0.19 GB",
       "ramGB": 0.2,
       "blockSize": 4,
-      "speedup": "1.2–2.1×",
-      "license": "Gemma Terms of Use"
+      "license": "Gemma Terms of Use",
+      "gain": 3
     }
   },
   {
@@ -581,7 +581,17 @@
     "blurb": "The large medical Gemma (mixture of experts, about 4B active) for clinical wording and findings. Not a medical device: check every result. Needs about 17 GB of memory (Macs with 32 GB or more).",
     "parameterBillions": 26.0,
     "ramEstimateGB": 17.2,
-    "category": "specialized"
+    "category": "specialized",
+    "accelerator": {
+      "kind": "assistant",
+      "repository": "mlx-community/gemma-4-26B-A4B-it-assistant-bf16",
+      "revision": "cda74908f1dbe7d3dbd3030e66576a7d4094144f",
+      "downloadSize": "0.87 GB",
+      "ramGB": 0.9,
+      "blockSize": 4,
+      "license": "Gemma Terms of Use",
+      "gain": 1
+    }
   },
   {
     "id": "gemma4-12b-4bit",
@@ -610,8 +620,8 @@
       "downloadSize": "0.88 GB",
       "ramGB": 0.9,
       "blockSize": 4,
-      "speedup": "1.1–1.3×",
-      "license": "Apache 2.0"
+      "license": "Apache 2.0",
+      "gain": 1
     }
   },
   {
@@ -664,8 +674,8 @@
       "downloadSize": "0.87 GB",
       "ramGB": 0.9,
       "blockSize": 4,
-      "speedup": "0.9–1.2×",
-      "license": "Gemma Terms of Use"
+      "license": "Gemma Terms of Use",
+      "gain": 1
     }
   },
   {

@@ -12,7 +12,7 @@ final class LLMAcceleratorTests: XCTestCase {
       XCTAssertEqual(accelerator.revision.count, 40, model.id)
       XCTAssertGreaterThanOrEqual(accelerator.blockSize, 2, model.id)
       XCTAssertGreaterThan(accelerator.ramGB, 0, model.id)
-      XCTAssertFalse(accelerator.speedup.isEmpty, model.id)
+      XCTAssertTrue((1 ... 3).contains(accelerator.gain), model.id)
     }
   }
 

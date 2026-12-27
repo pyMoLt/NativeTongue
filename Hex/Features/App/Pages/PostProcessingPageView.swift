@@ -459,7 +459,11 @@ struct LLMModelRow: View {
         Spacer(minLength: 8)
         trailing
       }
-      Text(model.blurb).flowFont(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      HStack(alignment: .top, spacing: 12) {
+        Text(model.blurb).flowFont(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Spacer(minLength: 0)
+        if !traits.isEmpty { ModelTraits(items: traits).padding(.top, 2) }
+      }
       FlowLayout {
         if model.recommendedFor.contains(.auto) { Badge(text: "Best for automatic", systemImage: "star.fill", style: .accent) }
         if model.recommendedFor.contains(.box) { Badge(text: "Best for the box", systemImage: "star.fill", style: .accent) }
@@ -518,26 +522,33 @@ struct LLMModelRow: View {
     }
   }
 
-  /// Switch for the drafter with its gain, memory cost and downsides in two short lines.
+  /// Switch for the drafter; gain and memory cost as symbols, the downsides in the help text.
   private func accelerationRow(_ accelerator: LLMAccelerator) -> some View {
     HStack(alignment: .center, spacing: 10) {
-      Image(systemName: "bolt.fill").flowFont(.callout).foregroundStyle(isAccelerated ? theme.accent : .secondary)
-      VStack(alignment: .leading, spacing: 2) {
-        Text("Acceleration").flowFont(.callout, weight: .medium)
-        Text(Self.acceleratorGain(accelerator)).flowFont(.caption).foregroundStyle(.secondary)
-        Text("Extra download and memory, a little more GPU work per step; little gain on very short texts.")
-          .flowFont(.caption).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
-      }
+      Text("Acceleration").flowFont(.callout, weight: .medium)
+      ModelTraits(items: [.acceleration(accelerator.gain), .extraMemory(accelerator.ramGB)])
       Spacer(minLength: 8)
       Toggle("Acceleration", isOn: Binding(get: { isAccelerated }, set: onAccelerate))
         .toggleStyle(.switch).labelsHidden().controlSize(.small)
         .accessibilityLabel("Acceleration for \(model.displayName)")
     }
     .padding(.top, 4)
+    .help("A small drafter model proposes words that the model checks in one step. Costs an extra download, memory and a little more GPU work per step; little gain on very short texts.")
   }
 
-  static func acceleratorGain(_ accelerator: LLMAccelerator) -> String {
-    String(format: "Typically %@ faster, depending on the Mac and style · +%.1f GB memory while loaded", accelerator.speedup, accelerator.ramGB)
+  /// Speed, wording quality and medical focus as symbols.
+  private var traits: [ModelTraits.Item] {
+    var items: [ModelTraits.Item] = []
+    switch model.speed {
+    case .fastest: items.append(.speed(3))
+    case .fast: items.append(.speed(3))
+    case .medium: items.append(.speed(2))
+    case .slow: items.append(.speed(1))
+    case .unknown: break
+    }
+    if let params = model.parameterBillions { items.append(.quality(params < 1.5 ? 1 : params <= 4.5 ? 2 : 3)) }
+    if model.family.localizedCaseInsensitiveContains("MedGemma") { items.append(.medical) }
+    return items
   }
 
   static func paramsText(_ value: Double) -> String {
@@ -670,7 +681,7 @@ struct AcceleratorDownloadSheet: View {
         FlowLayout {
           Badge(text: accelerator.downloadSize, systemImage: "arrow.down.circle")
           Badge(text: String(format: "+%.1f GB RAM", accelerator.ramGB), systemImage: "memorychip")
-          Badge(text: accelerator.speedup, systemImage: "bolt")
+          ModelTraits(items: [.acceleration(accelerator.gain)])
           Badge(text: accelerator.license, systemImage: "doc.text")
         }
       }

@@ -340,11 +340,15 @@ private struct ModelCard: View {
   var body: some View {
     FlowBlock(padding: 16) {
       header
-      if let blurb = model.blurb {
-        Text(blurb)
-          .flowFont(.callout)
-          .foregroundStyle(.secondary)
-          .fixedSize(horizontal: false, vertical: true)
+      HStack(alignment: .top, spacing: 12) {
+        if let blurb = model.blurb {
+          Text(blurb)
+            .flowFont(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        Spacer(minLength: 0)
+        ModelTraits(items: traits).padding(.top, 2)
       }
       if let benchmark {
         benchmarkStrip(benchmark)
@@ -361,6 +365,36 @@ private struct ModelCard: View {
     } message: {
       Text("Frees \(model.storageSize). You can reinstall it at any time.")
     }
+  }
+
+  /// Speed, accuracy (public word error rates) and special fit as symbols.
+  private var traits: [ModelTraits.Item] {
+    var items: [ModelTraits.Item] = [.speed(Self.speedLevel(model.resolvedSpeedTier))]
+    if let level = Self.accuracyLevel(benchmark) {
+      items.append(.accuracy(level.level, basis: level.basis))
+    }
+    if model.backend == .omiMedicalParakeetCoreML { items.append(.medical) }
+    if model.streaming == .native { items.append(.live) }
+    return items
+  }
+
+  static func speedLevel(_ tier: LocalASRSpeedTier) -> Int {
+    switch tier {
+    case .fastest: 3
+    case .fast: 2
+    case .balanced: 1
+    }
+  }
+
+  /// German FLEURS word error rate where known, else the English Open ASR value.
+  static func accuracyLevel(_ benchmark: PublicModelBenchmark?) -> (level: Int, basis: String)? {
+    if let german = benchmark?.fleursGermanWER {
+      return (german <= 3.0 ? 3 : german <= 4.5 ? 2 : 1, "German word error rate \(wer(german)) %")
+    }
+    if let english = benchmark?.openASRLeaderboardEN {
+      return (english <= 5.5 ? 3 : english <= 7.0 ? 2 : 1, "English word error rate \(wer(english)) %")
+    }
+    return nil
   }
 
   // MARK: Header

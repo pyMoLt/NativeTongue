@@ -113,8 +113,9 @@ final class UISnapshotTests: XCTestCase {
       model: e4b, isInstalled: true, progress: nil, usedFor: ["Automatic"],
       onInstall: {}, onRemove: {}, onForget: nil, isAccelerated: true
     )
-    try render(card.padding(24).environment(\.flowTheme, .standard), name: "10b-ai-acceleration", size: NSSize(width: 820, height: 300))
-    try render(card.padding(24).environment(\.flowTheme, .standard), name: "10b-ai-acceleration-narrow", size: NSSize(width: 600, height: 340))
+    let backed = card.padding(24).background(Color(nsColor: .windowBackgroundColor)).environment(\.flowTheme, .standard)
+    try render(backed, name: "10b-ai-acceleration", size: NSSize(width: 820, height: 300))
+    try render(backed, name: "10b-ai-acceleration-narrow", size: NSSize(width: 600, height: 340))
     let manager = LLMModelManager()
     manager.acceleratorProgress[e4b.id] = 0.42
     try render(

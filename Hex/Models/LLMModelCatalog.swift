@@ -14,8 +14,8 @@ struct LLMAccelerator: Codable, Equatable, Sendable {
   let ramGB: Double
   /// Tokens per verification step.
   let blockSize: Int
-  /// Measured speed-up range across the built-in styles, e.g. "1.2–1.5×" (varies by Mac).
-  let speedup: String
+  /// Estimated speed-up as 1–3 steps (measured across the built-in styles; varies by Mac).
+  let gain: Int
   let license: String
 }
 
