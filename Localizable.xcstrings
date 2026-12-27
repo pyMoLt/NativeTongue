@@ -4304,6 +4304,16 @@
         }
       }
     },
+    "For the biggest saving, choose a Neural Engine model here or turn on Low Power Mode in System Settings → Battery." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Am meisten sparst du mit einem Neural-Engine-Modell hier oder mit dem Stromsparmodus in Systemeinstellungen → Batterie."
+          }
+        }
+      }
+    },
     "Forget %@ → %@" : {
       "localizations" : {
         "de" : {

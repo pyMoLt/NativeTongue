@@ -115,6 +115,13 @@ struct PerformancePageView: View {
       .flowRow("Speech model in Low Energy", caption: lowEnergyModelInstalled == false
         ? "Not installed yet — install it under Models; until then the usual model is used."
         : "Neural Engine models need far less energy than GPU models. Used only when installed.")
+      // Without the power limit the engines save little on the GPU; the model and macOS do most.
+      if resolution.mode == .lowEnergy, performance.lowEnergyASRModel == nil {
+        FlowNote(
+          "For the biggest saving, choose a Neural Engine model here or turn on Low Power Mode in System Settings → Battery.",
+          systemImage: "leaf"
+        )
+      }
     }
   }
 
