@@ -11,7 +11,7 @@ public struct WhisperMLXWord: Sendable, Equatable {
 /// Word timestamps as in `whisper.timing`: cross-attention of the alignment heads,
 /// softmax, z-normalisation over tokens, 7-wide median filter, DTW, word grouping,
 /// punctuation merging.
-enum WhisperMLXAlignment {
+public enum WhisperMLXAlignment {
     static let tokensPerSecond = 50.0
 
     /// `crossQK`: per decoder layer `[1, heads, tokens, 1500]` scores of the forced
@@ -33,27 +33,18 @@ enum WhisperMLXAlignment {
         let mean = weights.mean(axis: -2, keepDims: true)
         let std = sqrt(weights.variance(axis: -2, keepDims: true))
         weights = (weights - mean) / std
-        eval(weights, picked)
-        let heads = weights.dim(0), tokens = weights.dim(1)
-        let raw = weights.asArray(Float.self)
-        let probabilities = picked.asArray(Float.self)
-        // Median filter per head and token row, then mean over heads.
-        var matrix = [Float](repeating: 0, count: tokens * audioFrames)
-        for head in 0 ..< heads {
-            for token in 0 ..< tokens {
-                let base = (head * tokens + token) * audioFrames
-                let filtered = medianFilter(Array(raw[base ..< base + audioFrames]), width: 7)
-                for frame in 0 ..< audioFrames { matrix[token * audioFrames + frame] += filtered[frame] / Float(heads) }
-            }
-        }
+        // Median filter per head and token row, then mean over heads, on the GPU: the
+        // per-element CPU loop took most of the transcription time on long clips.
+        let filtered = audioFrames > 3 ? medianFiltered(weights, width: 7) : weights
+        let matrix = filtered.mean(axis: 0)
         // Rows from the no-timestamps position up to (excluding) the eot position.
         let firstRow = sotLength
         let rows = textTokens.count + 1
-        guard firstRow + rows <= tokens else { return [] }
-        var cost = [Float](repeating: 0, count: rows * audioFrames)
-        for row in 0 ..< rows {
-            for frame in 0 ..< audioFrames { cost[row * audioFrames + frame] = -matrix[(firstRow + row) * audioFrames + frame] }
-        }
+        guard firstRow + rows <= matrix.dim(0) else { return [] }
+        let costArray = -matrix[firstRow ..< (firstRow + rows), 0...]
+        eval(costArray, picked)
+        let cost = costArray.asArray(Float.self)
+        let probabilities = picked.asArray(Float.self)
         let (textIndices, timeIndices) = dtw(cost, rows: rows, columns: audioFrames)
 
         let words = tokenizer.splitToWords(textTokens + [tokenizer.eot], language: language)
@@ -76,8 +67,28 @@ enum WhisperMLXAlignment {
         return mergePunctuation(result)
     }
 
-    /// `np.pad(mode="reflect")` + sliding median, as `whisper.timing.median_filter`.
-    static func medianFilter(_ values: [Float], width: Int) -> [Float] {
+    /// Sliding median along the last axis with reflect padding, as `whisper.timing.median_filter`,
+    /// for a whole `[heads, tokens, frames]` block at once (windows gathered, sorted, middle taken).
+    public static func medianFiltered(_ values: MLXArray, width: Int) -> MLXArray {
+        let pad = width / 2
+        let frames = values.dim(-1)
+        // Reflect padding without repeating the edge: [pad … 1] + values + [frames-2 … frames-1-pad].
+        let padIndices = (1 ... pad).reversed().map { Int32($0) } + (0 ..< frames).map { Int32($0) }
+            + (1 ... pad).map { Int32(frames - 1 - $0) }
+        let padded = take(values, MLXArray(padIndices), axis: -1)
+        var windowIndices = [Int32]()
+        windowIndices.reserveCapacity(frames * width)
+        for frame in 0 ..< frames {
+            for offset in 0 ..< width { windowIndices.append(Int32(frame + offset)) }
+        }
+        var shape = values.shape
+        shape.append(width)
+        let windows = take(padded, MLXArray(windowIndices), axis: -1).reshaped(shape)
+        return sorted(windows, axis: -1)[.ellipsis, pad]
+    }
+
+    /// `np.pad(mode="reflect")` + sliding median, as `whisper.timing.median_filter` (reference for tests).
+    public static func medianFilter(_ values: [Float], width: Int) -> [Float] {
         let pad = width / 2
         guard values.count > pad else { return values }
         let padded = (1 ... pad).reversed().map { values[$0] } + values + (1 ... pad).map { values[values.count - 1 - $0] }

@@ -358,7 +358,9 @@ final class C2Encoder: Module {
             if captureLayers.contains(index) {
                 captured[index] = x
             }
-            eval(x)  // bounded graph per layer, as in the reference
+            // Bounded graph per layer as in the reference, but queued without waiting: the CPU
+            // builds the next layer while the GPU computes this one (it idled between layers).
+            asyncEval(x)
         }
         frames = 0
         return (outNorm(x), valid, captured)
