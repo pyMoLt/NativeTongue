@@ -52,6 +52,22 @@ final class ASRSpeedBenchmarkTests: XCTestCase {
 					variants: Self.mlxVariants, clips: clips.map(\.samples), utterances: utterances)
 			}
 		}
+		// Modes (Balanced, Max, Low Energy with and without power limit) through the app's client.
+		if sections.contains("coheremodes") {
+			for model in ["cohere-transcribe-2-nano-8bit-mlx", "cohere-transcribe-2-8bit-mlx"] {
+				try await clientSection(model: model, title: "\(model) (modes)", variants: Self.mlxVariants, clips: clips.map(\.samples), utterances: utterances)
+			}
+		}
+		if sections.contains("qwen") {
+			for model in ["qwen3-asr-0.6b-8bit-mlx", "qwen3-asr-1.7b-8bit-mlx"] {
+				try await clientSection(model: model, title: "\(model) (modes)", variants: Self.mlxVariants, clips: clips.map(\.samples), utterances: utterances)
+			}
+		}
+		if sections.contains("whisperkit") {
+			for model in ["openai_whisper-base", "openai_whisper-large-v3-v20240930_turbo"] {
+				try await clientSection(model: model, title: "\(model) (WhisperKit, modes)", variants: Self.whisperVariants + Self.mlxVariants, clips: clips.map(\.samples), utterances: utterances)
+			}
+		}
 		if sections.contains("parakeet") {
 			try await clientSection(
 				model: "parakeet-ultra-coreml", title: "Parakeet Ultra (Core ML)",
@@ -116,12 +132,15 @@ final class ASRSpeedBenchmarkTests: XCTestCase {
 		var mode: PerformanceMode = .balanced
 		/// Worker override in Max (Advanced).
 		var modeWorkers: Int?
+		/// Power limit (GPU power target) of Low Energy.
+		var powerLimit = true
 	}
 
 	private static let mlxVariants = [
 		ClientVariant(name: "balanced (synchronous)", workers: .automatic),
 		ClientVariant(name: "max speed (pipelined)", workers: .automatic, mode: .maxSpeed),
 		ClientVariant(name: "low energy", workers: .automatic, mode: .lowEnergy),
+		ClientVariant(name: "low energy, no power limit", workers: .automatic, mode: .lowEnergy, powerLimit: false),
 	]
 
 	private static let whisperVariants = [
@@ -162,6 +181,7 @@ final class ASRSpeedBenchmarkTests: XCTestCase {
 			performance.mode = variant.mode
 			performance.asrParallelWorkers = variant.workers
 			if let modeWorkers = variant.modeWorkers { performance.maxTuning.asrWorkers = modeWorkers }
+			performance.powerLimitEnabled = variant.powerLimit
 			var options = RequestOptions(language: "de", punctuation: .natural)
 			options.performance = performance
 			let loadStart = Date()
