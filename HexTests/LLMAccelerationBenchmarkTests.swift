@@ -355,7 +355,14 @@ extension LLMAccelerationBenchmarkTests {
         report += "| \(label) | not supported: \(String(describing: error).prefix(120)) | | | | | | |\n"
         continue
       }
-      if reference == nil { reference = run }
+      if reference == nil {
+        reference = run
+        // Fixture texts only: the reference outputs for a manual quality check of new models.
+        if env["LOCAL_ASR_LLM_DUMP_OUTPUTS"] == "1" {
+          let dump = zip(users, run.outputs).map { "--- input\n\($0)\n--- output\n\($1)\n" }.joined(separator: "\n")
+          try? dump.write(to: URL(fileURLWithPath: "/private/tmp/LocalASR-LLM/outputs.md"), atomically: true, encoding: .utf8)
+        }
+      }
       guard let reference else { continue }
       let same = zip(reference.outputs, run.outputs).filter { $0 == $1 }.count
       let prefill = Double(run.promptTokens) / max(run.promptSeconds, 1e-6)

@@ -295,6 +295,28 @@
     "ramEstimateGB": 1.8
   },
   {
+    "id": "minicpm5-15b-a2.5b-4bit",
+    "displayName": "MiniCPM5 15B-A2.5B",
+    "family": "MiniCPM5",
+    "repository": "openbmb/MiniCPM5-15B-A2.5B-MLX",
+    "revision": "233b013dd0f63b6797f6df964957da157bc35287",
+    "variant": "4-bit",
+    "downloadSize": "9.22 GB",
+    "license": "Apache 2.0",
+    "sizeClass": "large",
+    "speed": "medium",
+    "recommendedFor": [],
+    "experimental": true,
+    "languages": [
+      "de",
+      "en"
+    ],
+    "blurb": "Mixture of experts with 15B parameters and about 2.5B active per word: broad world knowledge in a mid-size download. Trained mainly for Chinese and English, so German is less tested. Needs about 10 GB of memory (Macs with 24 GB or more).",
+    "parameterBillions": 15.0,
+    "ramEstimateGB": 10.3,
+    "category": "large"
+  },
+  {
     "id": "g9v3-3b-4bit",
     "displayName": "G9v3 3B",
     "family": "G9v3",
