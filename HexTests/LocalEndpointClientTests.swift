@@ -85,6 +85,26 @@ final class LocalEndpointClientTests: XCTestCase {
     XCTAssertEqual(StubProtocol.requests.first?.url?.absoluteString, "http://localhost:1234/v1/models")
   }
 
+  /// Opt-in against a real server on this Mac: `LOCAL_ASR_ENDPOINT_URL` (and optionally `LOCAL_ASR_ENDPOINT_PRESET`).
+  func testRealLocalServerWhenConfigured() async throws {
+    let env = ProcessInfo.processInfo.environment
+    guard let address = env["LOCAL_ASR_ENDPOINT_URL"] else { throw XCTSkip("Set LOCAL_ASR_ENDPOINT_URL to test a running local server") }
+    var endpoint = LocalEndpointSettings()
+    endpoint.enabled = true
+    endpoint.preset = LocalEndpointPreset(rawValue: env["LOCAL_ASR_ENDPOINT_PRESET"] ?? "") ?? .openAI
+    endpoint.address = address
+    let models = try await LocalEndpointClient.models(endpoint)
+    endpoint.model = try XCTUnwrap(env["LOCAL_ASR_ENDPOINT_MODEL"] ?? models.first)
+    let style = AIStyleCatalog.builtIns.first { $0.id == AIStyleCatalog.cleanID }!
+    let text = try await LocalEndpointClient.generate(
+      endpoint, system: PolishPrompt.system(for: style, settings: PostProcessingSettings()),
+      user: PolishPrompt.user("also ich wollte nur kurz sagen dass das meeting morgen um zehn uhr ist"),
+      maxTokens: 80, stopSequences: PolishOutputSanitizer.generationStopSequences, gpuPowerLimitWatts: nil, onText: nil
+    )
+    XCTAssertFalse(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    XCTAssertFalse(text.contains("<think>"))
+  }
+
   func testEndpointAppearsAsModelChoiceOnlyWhenUsable() {
     var post = PostProcessingSettings()
     XCTAssertFalse(LLMModelCatalog.all(settings: post).contains { $0.isEndpoint })
