@@ -1079,6 +1079,9 @@ struct TranscriptionView: View {
       pendingText: store.streamingPending
     )
     .flowThemed(store.hexSettings.appearance)
+    .onChange(of: status == .hidden) { wasHidden, isHidden in
+      if wasHidden, !isHidden { NotificationCenter.default.post(name: .transcriptionIndicatorWillAppear, object: nil) }
+    }
     .task {
       await store.send(.task).finish()
     }
