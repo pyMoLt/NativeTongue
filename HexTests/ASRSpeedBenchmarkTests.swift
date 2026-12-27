@@ -73,7 +73,7 @@ final class ASRSpeedBenchmarkTests: XCTestCase {
 		MLX.Memory.cacheLimit = Cohere2MLXClient.cacheLimitBytes
 		let model = try CohereTranscribe2Model.fromDirectory(directory)
 		defer { MLX.Memory.clearCache() }
-		report += "## \(variant.title)\n\n| Variant | Input | s | x real time | same text |\n|---|---|---|---|---|\n"
+		report += "## \(variant.title)\n\n| Variant | Input | s | x real time | same text | \(EnergyProbe.Reading.columnHeader) |\n|---|---|---|---|---|\(EnergyProbe.Reading.columnSeparator)|\n"
 		let base = CohereDecodingOptions(mode: .clean, punctuationPrompt: true)
 		let literal = CohereDecodingOptions(mode: .verbatim, punctuationPrompt: false, suppressedCharacters: WhisperLiteralTuning.suppressedPunctuation)
 		// Warm-up: kernels, mask cache.
@@ -87,19 +87,20 @@ final class ASRSpeedBenchmarkTests: XCTestCase {
 			] {
 				var options = mask ? literal : base
 				options.pipelinedDecode = pipelined
-				let started = Date()
 				// As in the app: word timestamps on, buffers returned after each call.
-				let texts = try inputs.map {
-					let text = try model.transcribeWithTimestamps(audio: $0, language: "de", options: options, wordTimestamps: model.supportsWordTimestamps).text
-					MLXMemoryControl.releaseUnusedMemory()
-					return text
+				let (texts, energy) = try EnergyProbe.measure {
+					try inputs.map {
+						let text = try model.transcribeWithTimestamps(audio: $0, language: "de", options: options, wordTimestamps: model.supportsWordTimestamps).text
+						MLXMemoryControl.releaseUnusedMemory()
+						return text
+					}
 				}
-				let elapsed = Date().timeIntervalSince(started)
+				let elapsed = energy.seconds
 				let same: String
 				if !pipelined { reference = texts; same = "–" } else {
 					same = "\(zip(reference, texts).filter { $0 == $1 }.count)/\(texts.count)"
 				}
-				report += "| \(name) | \(inputName) | \(String(format: "%.2f", elapsed)) | \(String(format: "%.0f", seconds / max(elapsed, 1e-6))) | \(same) |\n"
+				report += "| \(name) | \(inputName) | \(String(format: "%.2f", elapsed)) | \(String(format: "%.0f", seconds / max(elapsed, 1e-6))) | \(same) | \(energy.columns) |\n"
 			}
 		}
 		report += "\n"
@@ -140,7 +141,7 @@ final class ASRSpeedBenchmarkTests: XCTestCase {
 			report += "## \(title)\n\nnot installed\n\n"
 			return
 		}
-		report += "## \(title)\n\n| Variant | load + first s | short utterances s | whole clips s | x real time (clips) | same text (utt / clips) |\n|---|---|---|---|---|---|\n"
+		report += "## \(title)\n\n| Variant | load + first s | short utterances s | whole clips s | x real time (clips) | same text (utt / clips) | utterances: \(EnergyProbe.Reading.columnHeader) | clips: \(EnergyProbe.Reading.columnHeader) |\n|---|---|---|---|---|---|\(EnergyProbe.Reading.columnSeparator)|\(EnergyProbe.Reading.columnSeparator)|\n"
 		let clipSeconds = clips.map { Double($0.count) / 16_000 }.reduce(0, +)
 		var referenceUtterances: [String] = []
 		var referenceClips: [String] = []
@@ -160,14 +161,18 @@ final class ASRSpeedBenchmarkTests: XCTestCase {
 			let loadStart = Date()
 			_ = try await client.transcribeSamples(utterances.first ?? clips[0], model, options)
 			let load = Date().timeIntervalSince(loadStart)
-			var started = Date()
-			var utteranceTexts: [String] = []
-			for samples in utterances { utteranceTexts.append(try await client.transcribeSamples(samples, model, options).text) }
-			let utteranceTime = Date().timeIntervalSince(started)
-			started = Date()
-			var clipTexts: [String] = []
-			for samples in clips { clipTexts.append(try await client.transcribeSamples(samples, model, options).text) }
-			let clipTime = Date().timeIntervalSince(started)
+			let (utteranceTexts, utteranceEnergy) = try await EnergyProbe.measure {
+				var texts: [String] = []
+				for samples in utterances { texts.append(try await client.transcribeSamples(samples, model, options).text) }
+				return texts
+			}
+			let utteranceTime = utteranceEnergy.seconds
+			let (clipTexts, clipEnergy) = try await EnergyProbe.measure {
+				var texts: [String] = []
+				for samples in clips { texts.append(try await client.transcribeSamples(samples, model, options).text) }
+				return texts
+			}
+			let clipTime = clipEnergy.seconds
 			let same: String
 			if referenceClips.isEmpty {
 				referenceUtterances = utteranceTexts
@@ -178,7 +183,7 @@ final class ASRSpeedBenchmarkTests: XCTestCase {
 				let c = zip(referenceClips, clipTexts).filter { $0 == $1 }.count
 				same = "\(u)/\(utteranceTexts.count) / \(c)/\(clipTexts.count)"
 			}
-			report += "| \(variant.name) | \(String(format: "%.2f", load)) | \(String(format: "%.2f", utteranceTime)) | \(String(format: "%.2f", clipTime)) | \(String(format: "%.0f", clipSeconds / max(clipTime, 1e-6))) | \(same) |\n"
+			report += "| \(variant.name) | \(String(format: "%.2f", load)) | \(String(format: "%.2f", utteranceTime)) | \(String(format: "%.2f", clipTime)) | \(String(format: "%.0f", clipSeconds / max(clipTime, 1e-6))) | \(same) | \(utteranceEnergy.columns) | \(clipEnergy.columns) |\n"
 		}
 		await client.unloadModel()
 		report += "\n"

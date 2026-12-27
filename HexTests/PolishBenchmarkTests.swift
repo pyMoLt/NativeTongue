@@ -92,8 +92,13 @@ final class PolishBenchmarkTests: XCTestCase {
   }
 
   static var appDirectory: URL { LLMHost.baseDirectory }
+  /// Models used only by benchmarks; `LOCAL_ASR_LLM_BENCH_DIR` points to another folder, so
+  /// test downloads can stay outside the app's data folder.
   static var benchDirectory: URL {
-    URL(fileURLWithPath: NSHomeDirectory())
+    if let custom = ProcessInfo.processInfo.environment["LOCAL_ASR_LLM_BENCH_DIR"], !custom.isEmpty {
+      return URL(fileURLWithPath: custom, isDirectory: true)
+    }
+    return URL(fileURLWithPath: NSHomeDirectory())
       .appendingPathComponent("Library/Application Support/com.localasr.LocalASR/bench-models/llm", isDirectory: true)
   }
 
