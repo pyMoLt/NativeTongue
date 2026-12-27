@@ -607,11 +607,11 @@ struct FlowPicker<Value: Hashable>: View {
         }
         // Full title if it fits, else its abbreviation, else truncated.
         ViewThatFits(in: .horizontal) {
-          Text(selectedOption?.title ?? fallbackTitle ?? "—").lineLimit(1).fixedSize()
+          Text((selectedOption?.title ?? fallbackTitle ?? "—").uiLocalized).lineLimit(1).fixedSize()
           if let short = selectedOption?.abbreviation {
-            Text(short).lineLimit(1).fixedSize()
+            Text(short.uiLocalized).lineLimit(1).fixedSize()
           }
-          Text(selectedOption?.abbreviation ?? selectedOption?.title ?? fallbackTitle ?? "—")
+          Text((selectedOption?.abbreviation ?? selectedOption?.title ?? fallbackTitle ?? "—").uiLocalized)
             .lineLimit(1)
             .truncationMode(.tail)
         }

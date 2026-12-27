@@ -128,13 +128,13 @@ struct PerformancePageView: View {
   }
 
   private var modeCaption: String {
-    let mode = resolution.mode.displayName
+    let mode = resolution.mode.displayName.uiLocalized
     switch resolution.reason {
-    case .manual: return "In effect: \(mode)."
-    case .powerAdapter: return "On power adapter — \(mode)."
-    case .battery: return "On battery — \(mode)."
-    case .systemLowPower: return "macOS Low Power Mode — \(mode)."
-    case .heat: return "Mac is hot — \(mode) until it cools down."
+    case .manual: return String(localized: "In effect: \(mode).")
+    case .powerAdapter: return String(localized: "On power adapter — \(mode).")
+    case .battery: return String(localized: "On battery — \(mode).")
+    case .systemLowPower: return String(localized: "macOS Low Power Mode — \(mode).")
+    case .heat: return String(localized: "Mac is hot — \(mode) until it cools down.")
     }
   }
 
@@ -181,9 +181,9 @@ struct PerformancePageView: View {
   private func recommendationCaption(_ recommendation: HardwareRecommendation) -> String {
     let speech = recommendation.speechModels.first.flatMap { try? LocalASRModelCatalog.descriptor(named: $0) }?.displayName ?? ""
     let language = LLMModelCatalog.descriptor(id: recommendation.languageModel, settings: store.hexSettings.postProcessing)?.displayName ?? ""
-    var text = "\(speech) with \(language)"
-    text += recommendation.keepBothLoadedInMax ? "; both stay loaded in Max." : "; the AI model unloads after use."
-    if recommendation.largeModelsFit { text += " The large 26B models fit." }
+    var text = String(localized: "\(speech) with \(language)")
+    text += (recommendation.keepBothLoadedInMax ? "; both stay loaded in Max." : "; the AI model unloads after use.").uiLocalized
+    if recommendation.largeModelsFit { text += " The large 26B models fit.".uiLocalized }
     // Auto worker counts for this Mac; Advanced can set more on faster chips.
     var auto = performance
     auto.asrParallelWorkers = .automatic
@@ -194,7 +194,7 @@ struct PerformancePageView: View {
       auto.mode = mode == .maxSpeed ? .maxSpeed : .balanced
       return auto.resolvedASRWorkers(onACPower: true, environment: store.performanceEnvironment)
     }
-    text += " Speech workers: \(workers[0]) in Balanced, \(workers[1]) in Max (more can be set in Advanced)."
+    text += String(localized: " Speech workers: \(workers[0]) in Balanced, \(workers[1]) in Max (more can be set in Advanced).")
     return text
   }
 

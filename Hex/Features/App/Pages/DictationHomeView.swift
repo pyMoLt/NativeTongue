@@ -146,12 +146,12 @@ struct DictationHomeView: View {
 
   private var performanceCaption: String {
     let resolution = settings.performance.resolution(onACPower: store.isOnACPower, environment: store.performanceEnvironment)
-    let mode = resolution.mode.displayName
+    let mode = resolution.mode.displayName.uiLocalized
     switch resolution.reason {
-    case .systemLowPower: return "macOS Low Power Mode — \(mode)."
-    case .heat: return "Mac is hot — \(mode) until it cools down."
-    case .powerAdapter: return "On power adapter — \(mode)."
-    case .battery: return "On battery — \(mode)."
+    case .systemLowPower: return String(localized: "macOS Low Power Mode — \(mode).")
+    case .heat: return String(localized: "Mac is hot — \(mode) until it cools down.")
+    case .powerAdapter: return String(localized: "On power adapter — \(mode).")
+    case .battery: return String(localized: "On battery — \(mode).")
     case .manual:
       switch resolution.mode {
       case .lowEnergy: return "Lowest energy use; power limit and efficient cores."

@@ -101,7 +101,7 @@ struct LiveSystemPanel: View {
     let color = metric.color(theme)
     return VStack(alignment: .leading, spacing: 4) {
       HStack(alignment: .firstTextBaseline) {
-        Text(metric.title).flowFont(.caption, weight: .medium).foregroundStyle(.secondary)
+        Text(metric.title.uiLocalized).flowFont(.caption, weight: .medium).foregroundStyle(.secondary)
         Spacer()
         Text(samples.last.flatMap { metric.value($0.metrics) }.map(metric.format) ?? "–")
           .flowFont(.caption, weight: .semibold)
@@ -150,7 +150,7 @@ struct LiveSystemPanel: View {
           .tint(metric.color(theme))
           .scaleEffect(compact ? 0.9 : 1.1)
           .frame(width: compact ? 52 : 64, height: compact ? 52 : 64)
-          Text(metric.title).flowFont(.caption2).foregroundStyle(.secondary)
+          Text(metric.title.uiLocalized).flowFont(.caption2).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)

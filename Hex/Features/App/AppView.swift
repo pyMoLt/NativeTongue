@@ -212,7 +212,7 @@ struct FlowSidebar: View {
   }
 
   private func section(_ title: String) -> some View {
-    Text(title)
+    Text(title.uiLocalized)
       .flowFont(size: 11, weight: .semibold)
       .foregroundStyle(.tertiary)
       .padding(.leading, 12)
@@ -232,7 +232,7 @@ struct FlowSidebar: View {
             .flowFont(size: 13, weight: .medium)
             .foregroundStyle(selected ? theme.accent : .secondary)
             .frame(width: 20 * theme.textScale)
-          Text(item.title)
+          Text(item.title.uiLocalized)
             .flowFont(size: 13, weight: selected ? .semibold : .regular)
             .foregroundStyle(selected ? .primary : .secondary)
             .lineLimit(1)
