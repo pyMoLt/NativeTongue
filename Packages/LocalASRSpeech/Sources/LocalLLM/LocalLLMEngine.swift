@@ -126,6 +126,10 @@ public actor LocalLLMEngine {
 
 	private var container: ModelContainer?
 	private var prefix: PromptPrefix?
+	/// Size limit of the kept prefix for the loaded model (larger models get a larger budget).
+	private var prefixLimitBytes = LocalLLMEngine.maxPrefixBytes
+	/// The prefix of the loaded model was too large once: it is not built again for every run.
+	private var prefixTooLarge = false
 	private var drafter: Drafter?
 	public private(set) var loadedDirectory: URL?
 	public private(set) var loadedArchitecture: LocalLLMArchitecture = .text
@@ -168,6 +172,12 @@ public actor LocalLLMEngine {
 		}
 		loadedDirectory = directory
 		loadedArchitecture = architecture
+		// 2.5 % of the weights, at least 96 MB: e.g. a 12B model keeps its longer system prompts.
+		let weightBytes = await container?.perform { context in
+			context.model.parameters().flattened().reduce(0) { $0 + $1.1.nbytes }
+		} ?? 0
+		prefixLimitBytes = max(Self.maxPrefixBytes, weightBytes / 40)
+		prefixTooLarge = false
 		MLX.Memory.clearCache()
 		malloc_zone_pressure_relief(nil, 0)
 	}
@@ -230,11 +240,13 @@ public actor LocalLLMEngine {
 	) async throws -> String {
 		guard let container else { throw LocalLLMError.notLoaded }
 		if !options.reusePromptPrefix { prefix = nil }
+		let prefixLimit = prefixLimitBytes
+		let skipPrefixBuild = prefixTooLarge
 		MLX.Memory.cacheLimit = options.cacheLimitBytes
 		let kept = prefix
 		let loadedDrafter = drafter
 		let started = Date()
-		let (output, stats, newPrefix) = try await container.perform { context in
+		let (output, stats, newPrefix, prefixWasTooLarge) = try await container.perform { context in
 			let ids = try Self.promptTokens(system: system, user: user, tokenizer: context.tokenizer, thinking: options.thinking)
 			let parameters = GenerateParameters(
 				maxTokens: maxTokens,
@@ -246,11 +258,17 @@ public actor LocalLLMEngine {
 			var input = ids
 			var reused = 0
 			var nextPrefix: PromptPrefix?
+			var tooLarge = false
 			if options.reusePromptPrefix {
 				if let kept, ids.count > kept.tokens.count, ids.starts(with: kept.tokens) {
 					nextPrefix = kept
-				} else if let built = try Self.buildPrefix(for: ids, system: system, user: user, context: context, stepSize: options.prefillStepSize, thinking: options.thinking) {
-					nextPrefix = built
+				} else if !skipPrefixBuild {
+					let built = try Self.buildPrefix(
+						for: ids, system: system, user: user, context: context, stepSize: options.prefillStepSize,
+						thinking: options.thinking, limit: prefixLimit
+					)
+					nextPrefix = built.prefix
+					tooLarge = built.tooLarge
 				}
 				if let nextPrefix {
 					cache = nextPrefix.cache.map { $0.copy() }
@@ -274,7 +292,7 @@ public actor LocalLLMEngine {
 					started: started,
 					onText: onText
 				)
-				return (result, stats, nextPrefix)
+				return (result, stats, nextPrefix, tooLarge)
 			}
 			var result = ""
 			var generated = 0
@@ -312,10 +330,11 @@ public actor LocalLLMEngine {
 				promptTokens: ids.count, reusedPromptTokens: reused, generatedTokens: generated,
 				timeToFirstToken: firstToken ?? total, totalSeconds: total, reasoningCharacters: reasoningCharacters
 			)
-			return (result, stats, nextPrefix)
+			return (result, stats, nextPrefix, tooLarge)
 		}
 		// Keep the prefix only while the setting is on and the same model is loaded.
 		if options.reusePromptPrefix, self.container != nil { prefix = newPrefix }
+		if prefixWasTooLarge { prefixTooLarge = true }
 		lastStats = stats
 		// Release generation buffers right after each task (lower RAM and better cache locality).
 		MLX.Memory.clearCache()
@@ -325,7 +344,7 @@ public actor LocalLLMEngine {
 		return output
 	}
 
-	/// Upper bound for the kept prefix; larger prompts are not cached.
+	/// Smallest upper bound for the kept prefix; larger prompts are not cached.
 	public static let maxPrefixBytes = 96 * 1_048_576
 
 	/// Processes only the fixed prompt: the system turn and the template's
@@ -333,15 +352,15 @@ public actor LocalLLMEngine {
 	/// placeholder user texts, so no character of a dictation can end up in
 	/// the kept cache, and never beyond where the real prompt diverges.
 	private static func buildPrefix(
-		for ids: [Int], system: String, user: String, context: ModelContext, stepSize: Int?, thinking: Bool
-	) throws -> PromptPrefix? {
+		for ids: [Int], system: String, user: String, context: ModelContext, stepSize: Int?, thinking: Bool, limit: Int
+	) throws -> (prefix: PromptPrefix?, tooLarge: Bool) {
 		let probeA = try promptTokens(system: system, user: "#", tokenizer: context.tokenizer, thinking: thinking)
 		let probeB = try promptTokens(system: system, user: "§", tokenizer: context.tokenizer, thinking: thinking)
 		let fixed = zip(probeA, probeB).prefix { $0 == $1 }.count
 		var length = min(fixed, zip(ids, probeA).prefix { $0 == $1 }.count)
 		// Keep at least one token for the generation step.
 		length = min(length, ids.count - 1)
-		guard length >= 16 else { return nil }
+		guard length >= 16 else { return (nil, false) }
 		let tokens = Array(ids[..<length])
 		let cache = try context.model.newCache(parameters: nil)
 		let step = max(stepSize ?? 512, 1)
@@ -353,8 +372,8 @@ public actor LocalLLMEngine {
 			start = end
 		}
 		let bytes = cache.reduce(0) { $0 + $1.state.reduce(0) { $0 + $1.nbytes } }
-		guard bytes <= maxPrefixBytes else { return nil }
-		return PromptPrefix(tokens: tokens, cache: cache, bytes: bytes)
+		guard bytes <= limit else { return (nil, true) }
+		return (PromptPrefix(tokens: tokens, cache: cache, bytes: bytes), false)
 	}
 
 	/// The earliest stop sequence that ends within the last `window` characters.
