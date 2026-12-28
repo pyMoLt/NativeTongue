@@ -84,7 +84,7 @@ struct SettingsView: View {
         get: { settings.copyToClipboard },
         set: { value in store.$hexSettings.withLock { $0.copyToClipboard = value } }
       )) {
-        FlowLabel("Keep the transcript on the clipboard", caption: "Off (default): restores your previous clipboard including images and files.")
+        FlowLabel("Keep the transcript on the clipboard", caption: "Off (default): your clipboard is restored, images and files too.")
       }
     }
   }

@@ -20,7 +20,7 @@ struct AppearancePageView: View {
   }
 
   var body: some View {
-    FlowPage("Appearance", subtitle: "Theme, text size, accent colour and surfaces for every NativeTongue window", symbol: "paintpalette") {
+    FlowPage("Appearance", subtitle: "Theme, text size, accent colour and surfaces", symbol: "paintpalette") {
       preview
 
       FlowGroup("Display", footer: "Used for selections, switches, the menu bar panel, the box and the recording pill.") {
@@ -36,22 +36,22 @@ struct AppearancePageView: View {
           options: AppearanceTextSize.allCases.map { FlowOption($0, textSizeLabel($0)) }
         )
         .flowRow("Text size", caption: appearance.textSize == .system
-          ? "Follows macOS Display text size. Icons and rows scale with the text."
-          : "Fixed size for NativeTongue. Icons and rows scale with the text.")
+          ? "Follows the macOS text size."
+          : "Fixed size. Icons and rows scale with the text.")
 
         FlowRow("Accent colour", caption: appearance.accent.displayName) {
           AccentColorDotButton(selection: binding(\.accent))
         }
       }
 
-      FlowGroup("Surfaces", footer: reduceTransparency ? "“Reduce transparency” is on in System Settings, so all surfaces are solid." : nil) {
+      FlowGroup("Surfaces", footer: reduceTransparency ? "“Reduce transparency” is on, so surfaces are solid." : nil) {
         FlowSegmented(selection: binding(\.glass), options: AppearanceGlass.allCases.map { FlowOption($0, $0.displayName) })
           .flowRow("Glass", caption: glassCaption)
         FlowSegmented(selection: binding(\.background), options: AppearanceBackground.allCases.map { FlowOption($0, $0.displayName) })
           .flowRow("Colour field", caption: "The soft background wash behind windows.")
       }
 
-      FlowGroup("Dictation Box", footer: "Every style has the same functions; hidden controls move into the “…” menu.") {
+      FlowGroup("Dictation Box", footer: "All styles can do the same; hidden controls are in “…”.") {
         DictationBoxStylePreview(look: box, accent: box.followsApp ? theme.accent : FlowTheme.colors(for: box.accent).accent)
         FlowSegmented(selection: binding(\.dictationBox.style), options: [
           FlowOption(DictationBoxStyle.standard, "Standard"),
@@ -63,9 +63,9 @@ struct AppearancePageView: View {
       }
 
       FlowAdvancedSection("Advanced", subtitle: "Motion and dictation box fine-tuning") {
-        FlowGroup("Motion", footer: reduceMotion ? "“Reduce motion” is on in System Settings, so transitions are reduced." : nil) {
+        FlowGroup("Motion", footer: reduceMotion ? "“Reduce motion” is on, so transitions are reduced." : nil) {
           FlowSegmented(selection: binding(\.motion), options: AppearanceMotion.allCases.map { FlowOption($0, $0.displayName) })
-            .flowRow("Transitions", caption: "Selections and surfaces glide smoothly while interacting.")
+            .flowRow("Transitions", caption: "Selections and surfaces glide smoothly.")
         }
 
         dictationBoxAdvancedGroup
@@ -104,7 +104,7 @@ struct AppearancePageView: View {
 
       FlowSliderRow(
         title: "Opacity in the background",
-        caption: "While working in another app. Fully opaque again as soon as you click it.",
+        caption: "While you work in another app; solid again on click.",
         valueText: "\(Int((box.clampedInactiveOpacity * 100).rounded())) %",
         value: Binding(
           get: { box.clampedInactiveOpacity },
@@ -118,8 +118,8 @@ struct AppearancePageView: View {
         set: { own in binding(\.dictationBox.followsApp).wrappedValue = !own }
       )) {
         FlowLabel("Use a separate look for the box", caption: box.followsApp
-          ? "Off: the dictation box matches the rest of NativeTongue."
-          : "Give the box its own light/dark mode, accent, glass and background.")
+          ? "Off: the box looks like the rest of the app."
+          : "Own look for the box: accent, glass and background.")
       }
 
       if !box.followsApp {
@@ -150,10 +150,10 @@ struct AppearancePageView: View {
 
   private var styleCaption: String {
     switch box.style {
-    case .standard: "Header, formatting toolbar, editor and footer at a glance."
-    case .compact: "One compact control row; formatting lives in the “…” menu."
-    case .minimal: "Plain writing surface; controls appear on hover or once there is text."
-    case .tape: "Waveform with playback, scrubbing, re-recording and synced text."
+    case .standard: "Header, toolbar, editor and footer."
+    case .compact: "One compact row; formatting is in “…”."
+    case .minimal: "Plain writing surface; controls appear on hover or with text."
+    case .tape: "Waveform with playback, scrubbing and synced text."
     }
   }
 

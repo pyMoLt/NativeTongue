@@ -128,6 +128,8 @@ final class ASRSpeedBenchmarkTests: XCTestCase {
 		let name: String
 		let workers: WorkerCountPreference
 		var whisperPlan: WhisperComputePlan?
+		/// WhisperKit without segment and word timestamps.
+		var withoutTimestamps = false
 		var parakeetEncoder: MLComputeUnits?
 		var mode: PerformanceMode = .balanced
 		/// Worker override in Max (Advanced).
@@ -149,6 +151,7 @@ final class ASRSpeedBenchmarkTests: XCTestCase {
 		ClientVariant(name: "decoder GPU", workers: .one, whisperPlan: WhisperComputePlan(decoderOnGPU: true)),
 		ClientVariant(name: "encoder + decoder GPU", workers: .one, whisperPlan: WhisperComputePlan(melOnGPU: true, encoderOnGPU: true, decoderOnGPU: true)),
 		ClientVariant(name: "ANE, 4 workers", workers: .four, whisperPlan: WhisperComputePlan()),
+		ClientVariant(name: "ANE, without timestamps", workers: .one, whisperPlan: WhisperComputePlan(), withoutTimestamps: true),
 	]
 
 	private static let parakeetVariants = [
@@ -176,11 +179,13 @@ final class ASRSpeedBenchmarkTests: XCTestCase {
 		var referenceClips: [String] = []
 		defer {
 			WhisperDecodingPolicy.computeOverride = nil
+			WhisperDecodingPolicy.withoutTimestamps = false
 			ParakeetClient.encoderComputeOverride = nil
 		}
 		for variant in variants {
 			await client.unloadModel()
 			WhisperDecodingPolicy.computeOverride = variant.whisperPlan
+			WhisperDecodingPolicy.withoutTimestamps = variant.withoutTimestamps
 			ParakeetClient.encoderComputeOverride = variant.parakeetEncoder
 			var performance = PerformanceSettings()
 			performance.mode = variant.mode

@@ -766,6 +766,10 @@ actor TranscriptionClientLive {
       concurrentWorkerCount: performance.resolvedASRWorkers(onACPower: onACPower),
       chunkingStrategy: samples.count > 29 * 16_000 ? .vad : ChunkingStrategy.none
     )
+    if WhisperDecodingPolicy.withoutTimestamps {
+      decode.wordTimestamps = false
+      decode.withoutTimestamps = true
+    }
     if options.punctuation == .suppressed, let tokenizer = whisperKit.tokenizer {
       // Literal fine-tuning: no punctuation token at all, also no hyphen or bracket.
       let cacheKey = options.literalTuning ? model + "|literal-tuning" : model
@@ -1274,6 +1278,8 @@ enum WhisperDecodingPolicy {
   nonisolated(unsafe) static var temperatureFallbackCount = 0
   /// Benchmarks only: replaces the placement chosen from the speed settings.
   nonisolated(unsafe) static var computeOverride: WhisperComputePlan?
+  /// Benchmarks only: decode without segment and word timestamps.
+  nonisolated(unsafe) static var withoutTimestamps = false
 }
 
 /// Where WhisperKit runs the mel spectrogram, the audio encoder and the text decoder.

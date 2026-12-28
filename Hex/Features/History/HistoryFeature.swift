@@ -385,13 +385,13 @@ struct HistoryView: View {
 	@Shared(.hexSettings) var hexSettings: HexSettings
 
 	var body: some View {
-		FlowPage("History", subtitle: "Your past dictations – only if saving is on. All stays on this Mac.", symbol: "clock") {
+		FlowPage("History", subtitle: "Your past dictations – only if saving is on.", symbol: "clock") {
 			FlowGroup("Saving", footer: hexSettings.saveTranscriptionHistory ? nil : "When off, nothing is saved and audio is deleted right away.") {
 				Toggle(isOn: Binding(
 					get: { hexSettings.saveTranscriptionHistory },
 					set: { settingsStore.send(.toggleSaveTranscriptionHistory($0)) }
 				)) {
-					FlowLabel("Save transcription history", caption: "Keeps transcripts and their recordings for later access.")
+					FlowLabel("Save transcription history", caption: "Keeps transcripts and recordings for later.")
 				}
 				if hexSettings.saveTranscriptionHistory {
 					FlowPicker(
@@ -458,7 +458,7 @@ struct HistoryView: View {
 			}
 			Button("Cancel", role: .cancel) {}
 		} message: {
-			Text("Are you sure you want to delete all transcripts? This action cannot be undone.")
+			Text("Delete all transcripts? This cannot be undone.")
 		}
 		.enableInjection()
 	}

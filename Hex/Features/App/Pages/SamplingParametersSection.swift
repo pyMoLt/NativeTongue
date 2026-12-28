@@ -38,7 +38,7 @@ struct SamplingParametersSection: View {
         longTextGroup
         parametersGroup(target)
       } else {
-        FlowNote("Install a model or load the model list of a server to set its values.")
+        FlowNote("Install a model or load a server's model list first.")
       }
     }
     .onAppear(perform: loadTexts)
@@ -87,7 +87,7 @@ struct SamplingParametersSection: View {
       FlowSliderRow(title: "Repetition penalty", caption: "1 is off.", valueText: Self.optionalText(settings.repetitionPenalty),
                     value: optional(\.repetitionPenalty, off: 1), range: 1 ... 1.5, step: 0.01)
       FlowPicker(selection: value(\.penaltyWindow), options: [256, 512, 1_024, 2_048, 4_096].map { FlowOption($0, String(localized: "\($0) tokens")) })
-        .flowRow("Penalty window", caption: "How many of the last generated tokens the penalties look at.")
+        .flowRow("Penalty window", caption: "How many generated tokens the penalties look at.")
     }
   }
 
@@ -109,7 +109,7 @@ struct SamplingParametersSection: View {
 
   private func parametersGroup(_ target: SamplingTarget) -> some View {
     FlowGroup {
-      FlowRow("Template parameters", caption: "key=value, separated by commas; passed to the chat template.") {
+      FlowRow("Template parameters", caption: "key=value, comma-separated; for the chat template.") {
         TextField("None", text: $templateText)
           .textFieldStyle(.plain)
           .multilineTextAlignment(.trailing)

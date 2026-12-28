@@ -35,7 +35,7 @@ struct CommandsPageView: View {
     }
     func value<T>(for item: T) -> String { String(describing: item) }
     return [
-      Group(id: "structure", title: "Structure", note: "Normal + Literal · as a separate utterance with a pause before and after", rows:
+      Group(id: "structure", title: "Structure", note: "Normal + Literal · on its own, with a pause before and after", rows:
         rows(CommandGrammar.structural + CommandGrammar.structuralIsolatedOnly, modes: "N · L") { $0 == .newLine ? "New line ↵" : "New paragraph ¶" }),
       Group(id: "edit", title: "Editing", note: "Normal + Literal + Streaming · as a separate utterance · in the box, on your own streamed text, and right after inserting into another app (same text field only)", rows:
         rows((CommandGrammar.edit + CommandGrammar.parameterizedEditExamples).map { ($0.0, Self.editName($0.1)) }, modes: "N · L · S") { $0 }),
@@ -94,7 +94,7 @@ struct CommandsPageView: View {
           }
         }
       }
-      FlowAdvancedSection("Advanced", subtitle: "Command pause timing, spoken punctuation in Normal mode and self-corrections") {
+      FlowAdvancedSection("Advanced", subtitle: "Command pause, spoken punctuation, self-corrections") {
         advancedSwitches
       }
     }
@@ -107,9 +107,9 @@ struct CommandsPageView: View {
       toggle("Recognise English commands", \.englishCommandsEnabled,
              "Also “new paragraph”, “period”, “scratch that” …")
       toggle("Code & AI agent formatting", \.agentFormattingEnabled,
-             "File names, camelCase, snake_case, backticks and /commands in Normal mode.")
+             "File names, camelCase, snake_case, backticks, /commands.")
       toggle("Smart spacing and capitalization at cursor", \.textProcessing.smartInlineContext,
-             "Avoids double spaces and adapts mid-sentence capitals when inserting directly.")
+             "No double spaces, matching capitals mid-sentence.")
     }
   }
 

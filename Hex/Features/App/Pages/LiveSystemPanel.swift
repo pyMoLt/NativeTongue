@@ -71,7 +71,7 @@ struct LiveSystemPanel: View {
             .foregroundStyle(.secondary)
         }
         .buttonStyle(.plain)
-        .help("Highest GPU power since this view opened. Click to reset.")
+        .help("Highest GPU power since opening. Click to reset.")
       }
       FlowSegmented(
         selection: Binding(

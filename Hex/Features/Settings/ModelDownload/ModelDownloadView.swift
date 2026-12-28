@@ -229,7 +229,7 @@ private struct CurrentModelSummary: View {
 	}
 
 	private var subtitle: String {
-		if needsDownload { return "Not downloaded — transcription won't work until you download it." }
+		if needsDownload { return "Not downloaded – download it to transcribe." }
 		if let model { return "\(model.size) · \(model.storageSize)" }
 		if selectedModelName != nil { return "Installed local model" }
 		if let downloadingModel { return String(localized: "\(downloadingModel.storageSize) will be stored locally on this Mac.") }
@@ -275,7 +275,7 @@ private struct ModelLibrarySheet: View {
 				}
 			}
 
-			Label("Models run locally on your Mac. Downloads are stored on this device.", systemImage: "lock.shield")
+			Label("Models run locally; downloads stay on this Mac.", systemImage: "lock.shield")
 				.flowFont(.caption)
 				.foregroundStyle(.secondary)
 		}

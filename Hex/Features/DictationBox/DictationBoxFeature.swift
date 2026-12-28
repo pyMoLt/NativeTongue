@@ -1715,8 +1715,8 @@ struct DictationBoxFeature {
     let modelID = settings.effectiveBoxModel
     guard let model = LLMModelCatalog.descriptor(id: modelID, settings: settings), llm.isInstalled(model) else {
       state.lastAction = modelID.isEmpty
-        ? "⚠︎ No AI model selected — choose one under AI Post-Processing"
-        : "⚠︎ The selected AI model is not installed — install it under AI Post-Processing"
+        ? "⚠︎ No AI model selected"
+        : "⚠︎ AI model not installed"
       return .none
     }
     state.snapshots.append(state.text)

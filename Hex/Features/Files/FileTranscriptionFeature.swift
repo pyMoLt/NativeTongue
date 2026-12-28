@@ -490,7 +490,7 @@ struct FileTranscriptionFeature {
           state.jobs[id: id]?.ai?.text = ai
           state.jobs[id: id]?.ai?.note = outcome.issues.first.map { "⚠︎ \($0.explanation)" }
         } else {
-          state.jobs[id: id]?.ai?.note = outcome.notice.map { "⚠︎ " + $0 } ?? "⚠︎ AI post-processing failed – the transcript is unchanged."
+          state.jobs[id: id]?.ai?.note = outcome.notice.map { "⚠︎ " + $0 } ?? "⚠︎ AI post-processing failed – transcript unchanged."
         }
         return .send(.persist)
 

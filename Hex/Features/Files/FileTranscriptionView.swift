@@ -87,7 +87,7 @@ struct FileTranscriptionView: View {
             .buttonStyle(.flowQuiet)
             .controlSize(.small)
             .disabled(!store.hasCompletedJobs)
-            .help("Remove finished, failed and cancelled files and their saved transcripts")
+            .help("Remove finished, failed and cancelled files")
         }
         .padding(.horizontal, 10)
         .padding(.top, 8)
@@ -210,7 +210,7 @@ struct FileTranscriptionView: View {
         } else {
           Button("Install…") { store.send(.installDiarization) }
             .buttonStyle(.flowCompact)
-            .help("Downloads the speaker separation models once. Nothing else is downloaded.")
+            .help("Downloads the speaker separation models once.")
         }
       }
       if store.diarizeByDefault {
@@ -338,7 +338,7 @@ struct FileTranscriptionView: View {
             compact: true,
             width: 144
           )
-          .help("Segments with times and speakers, or continuous text for reading and copying")
+          .help("Segments with times and speakers, or continuous text")
         }
         Spacer(minLength: 6)
         if job.canSeparateSpeakers || job.isSeparatingSpeakers {
@@ -353,7 +353,7 @@ struct FileTranscriptionView: View {
           }
           .disabled(job.isSeparatingSpeakers || !store.isDiarizationInstalled)
           .help(store.isDiarizationInstalled
-            ? "Find the speakers in this file without transcribing it again"
+            ? "Find speakers without transcribing again"
             : "Install speaker separation in the options on the left first")
         }
         Menu {

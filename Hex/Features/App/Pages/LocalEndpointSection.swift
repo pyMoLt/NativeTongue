@@ -21,7 +21,7 @@ struct LocalEndpointSection: View {
   }
 
   var body: some View {
-    FlowGroup("Server", footer: "Only servers on this Mac. The text goes nowhere else; keys stay out of exports.") {
+    FlowGroup("Server", footer: "Only servers on this Mac; keys stay out of exports.") {
       FlowRow("Profile", caption: "Each profile keeps its server, model and model list.") {
         HStack(spacing: 6) {
           FlowPicker(
@@ -105,7 +105,7 @@ struct LocalEndpointSection: View {
         onChange()
       }
     } message: {
-      Text("Its model list and its per-model settings are no longer used.")
+      Text("Its model list and settings are no longer used.")
     }
     .onAppear(perform: loadFields)
     .onDisappear(perform: saveFields)

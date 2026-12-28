@@ -13,7 +13,7 @@ struct ProfilesPageView: View {
   private var profiles: ProfileSettings { store.hexSettings.profiles }
 
   var body: some View {
-    FlowPage("Profiles", subtitle: "Mode, vocabulary and AI style per kind of work, picked by app", symbol: "person.2.crop.square.stack") {
+    FlowPage("Profiles", subtitle: "Mode, vocabulary and AI style per app", symbol: "person.2.crop.square.stack") {
       FlowGroup("Choosing a profile", footer: profiles.switchByApp
         ? "Apps listed in a profile use it; all others use the profile above."
         : "Every dictation uses the profile chosen above.") {
@@ -138,7 +138,7 @@ private struct ProfileEditor: View {
 
           FlowGroup("Dictation") {
             FlowSegmented(selection: $profile.domain, options: ASRProfile.allCases.map { FlowOption($0, $0.displayName) }, width: 220)
-              .flowRow("Vocabulary domain", caption: "Your terms for this domain and the model you chose for it.")
+              .flowRow("Vocabulary domain", caption: "Your terms for this domain and its model.")
             FlowPicker(
               selection: $profile.mode,
               options: [FlowOption(DictationMode?.none, "Global")] + DictationMode.allCases.map { FlowOption(Optional($0), $0.title) },
@@ -175,7 +175,7 @@ private struct ProfileEditor: View {
 
           VStack(alignment: .leading, spacing: 8) {
             if !profile.apps.isEmpty {
-              FlowGroup("Apps", footer: "An app belongs to one profile; adding it here removes it from another.") {
+              FlowGroup("Apps", footer: "An app belongs to one profile only.") {
                 ForEach(profile.apps) { app in
                   FlowRow(app.name, caption: app.bundleID) {
                     Button {

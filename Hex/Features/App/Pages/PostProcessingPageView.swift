@@ -40,13 +40,13 @@ struct PostProcessingPageView: View {
       symbol: "sparkles"
     ) {
       FlowGroup("General") {
-        switchRow("Enable AI post-processing", \.enabled, "Runs after commands, number formatting and vocabulary corrections.")
+        switchRow("Enable AI post-processing", \.enabled, "After commands, numbers and vocabulary.")
         FlowSegmented(selection: contextBinding(\.use), options: [
           FlowOption(ContextUse.off, "Off"),
           FlowOption(.appOnly, "App only"),
           FlowOption(.analyzed, "Analyse"),
         ])
-        .flowRow("Context from text field", caption: "Analysed locally and discarded immediately — never stored.")
+        .flowRow("Context from text field", caption: "Analysed locally, never stored.")
       }
 
       if post.enabled {
@@ -64,7 +64,7 @@ struct PostProcessingPageView: View {
           if post.source != .appleIntelligence {
             SamplingParametersSection(post: binding(\.self), targets: samplingTargets, preferredKey: preferredSamplingKey)
           }
-          FlowAdvancedSection("Advanced", subtitle: "Limits, safety check, context details, memory, Command Mode and styles") {
+          FlowAdvancedSection("Advanced", subtitle: "Limits, check, context, memory, Command Mode, styles") {
             limitsAndSafetyGroup
             retryGroup
             if post.context.use == .analyzed {
@@ -109,7 +109,7 @@ struct PostProcessingPageView: View {
   private var automaticGroup: some View {
     VStack(alignment: .leading, spacing: 8) {
       FlowGroup("After each dictation") {
-        switchRow("Process automatically before inserting", \.autoEnabled, "Runs locally before insertion; falls back to the original on issues.")
+        switchRow("Process automatically before inserting", \.autoEnabled, "Runs locally before inserting; on issues the original stays.")
         if post.autoEnabled {
           FlowPicker(
             selection: binding(\.autoScope),
@@ -232,7 +232,7 @@ struct PostProcessingPageView: View {
 
   private var appleIntelligenceGroup: some View {
     let state = appleIntelligence ?? AppleIntelligence.state()
-    return FlowGroup("Apple Intelligence", footer: "On-device only; nothing goes to Apple. Styles are tuned for app models.") {
+    return FlowGroup("Apple Intelligence", footer: "On-device only; nothing goes to Apple.") {
       FlowRow(
         state.isAvailable ? "Available" : "Not available",
         caption: state.message,
@@ -242,7 +242,7 @@ struct PostProcessingPageView: View {
           .buttonStyle(.flowCompact)
       }
       if !state.isAvailable {
-        FlowRow("Recommended", caption: "Until it is available, dictations are inserted without AI post-processing.") {
+        FlowRow("Recommended", caption: "Until then dictations are inserted without AI.") {
           Button("Use app models") { chooseSource(.app) }
             .buttonStyle(.flowCompact)
         }
@@ -326,14 +326,14 @@ struct PostProcessingPageView: View {
       Toggle(isOn: binding(\.boxShowsDiffAutomatically)) {
         FlowLabel("Show comparison automatically in the box")
       }
-      switchRow("Safety check", \.guardEnabled, "Checks numbers, units, terms, negations and length against the original.")
+      switchRow("Safety check", \.guardEnabled, "Checks numbers, terms, negations and length.")
     }
   }
 
   private var retryGroup: some View {
     FlowGroup("Second attempt", footer: "If a result fails the check or loops, the AI tries once more and keeps the better one.") {
       Toggle(isOn: binding(\.retry.normalDictation)) {
-        FlowLabel("Normal dictation", caption: "Off by default: the result is inserted without a second look.")
+        FlowLabel("Normal dictation", caption: "Off by default: the result is inserted unseen.")
       }
       Toggle(isOn: binding(\.retry.literalDictation)) { FlowLabel("Literal mode and Dictation Box") }
       Toggle(isOn: binding(\.retry.files)) { FlowLabel("Files") }
@@ -342,12 +342,12 @@ struct PostProcessingPageView: View {
 
   private var contextDetailsGroup: some View {
     let context = post.context
-    return FlowGroup("Context analysis", footer: "Names and capitals help without AI too; the AI gets short hints only.") {
+    return FlowGroup("Context analysis", footer: "Names and capitals help without AI too.") {
       contextToggle("Continue the text", \.continuation, "Matches capitalisation and spacing at the cursor.")
       contextToggle("Names and rare words", \.terms, "Keeps spellings already present in the text field.")
       contextToggle("Form of address", \.address, "Matches formal (Sie) or informal (du) tone.")
       contextToggle("Language", \.language, "Follows the language of the surrounding text.")
-      contextToggle("Kind of app", \.appType, "Mail, chat, code or AI assistant, from the app and its profile.")
+      contextToggle("Kind of app", \.appType, "Mail, chat, code or AI assistant, by app and profile.")
       contextToggle("Lists", \.listFormat, "Keeps dictations inside a list item cleanly formatted.")
       FlowStepperRow(
         title: "Characters read before cursor",
@@ -408,7 +408,7 @@ struct PostProcessingPageView: View {
     VStack(alignment: .leading, spacing: 14) {
       FlowGroup("Command Mode") {
         Toggle(isOn: binding(\.commandModeEnabled)) {
-          FlowLabel("Enable Command Mode", caption: "Select text in any app, press the Command Mode shortcut and say what to do.")
+          FlowLabel("Enable Command Mode", caption: "Select text, press the Command Mode shortcut, say what to do.")
         }
       }
 
@@ -945,7 +945,7 @@ struct StyleEditor: View {
     VStack(alignment: .leading, spacing: 14) {
       PageHeader(
         title: isNew ? "New style" : style.name,
-        subtitle: style.isBuiltIn ? "Built-in style – edit its prompt and restore it any time" : "Custom style for automatic post-processing, box, files and profiles",
+        subtitle: style.isBuiltIn ? "Built-in style – edit and restore any time" : "Custom style for automatic, box, files and profiles",
         symbol: style.symbol
       )
       ScrollView {
@@ -999,7 +999,7 @@ struct StyleEditor: View {
           }
           FlowGroup("Safety check") {
             FlowSegmented(selection: $style.strictness, options: GuardStrictness.allCases.map { FlowOption($0, $0.displayName) }, compact: true, width: 340)
-              .flowRow("Strictness", caption: "Strict checks length, numbers, terms and negations. Numbers suits translations.")
+              .flowRow("Strictness", caption: "Strict checks length, numbers, terms, negations; Numbers suits translations.")
             FlowStepperRow(
               title: "Length tolerance",
               valueText: "±\(style.lengthTolerancePercent) %",

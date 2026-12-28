@@ -95,7 +95,7 @@ struct PerformancePageView: View {
       if performance.followSystemLowPower, store.performanceEnvironment.systemLowPower {
         FlowRow(
           store.performanceEnvironment.ignoresSystemLowPower ? "Low Power Mode ignored for now" : "macOS Low Power Mode is on",
-          caption: "Applies until Low Power Mode turns off or NativeTongue quits."
+          caption: "Until Low Power Mode ends or NativeTongue quits."
         ) {
           Button(store.performanceEnvironment.ignoresSystemLowPower ? "Follow again" : "Ignore this time") {
             store.send(.ignoreSystemLowPower(!store.performanceEnvironment.ignoresSystemLowPower))
@@ -104,7 +104,7 @@ struct PerformancePageView: View {
         }
       }
       Toggle(isOn: binding(\.stepDownWhenHot)) {
-        FlowLabel("Step down when the Mac is hot", caption: "One mode lower when macOS reports heat, Low Energy when it is critical.")
+        FlowLabel("Step down when the Mac is hot", caption: "One mode lower when hot, Low Energy when critical.")
       }
 
       FlowPicker(
@@ -113,8 +113,8 @@ struct PerformancePageView: View {
           + Self.neuralEngineModels.map { FlowOption(Optional($0.internalName), $0.displayName) }
       )
       .flowRow("Speech model in Low Energy", caption: lowEnergyModelInstalled == false
-        ? "Not installed; install it under Models. Until then the usual model runs."
-        : "Neural Engine models need far less energy. Only when installed.")
+        ? "Not installed; until then the usual model runs."
+        : "Neural Engine models need far less energy.")
       // Without the power limit the engines save little on the GPU; the model and macOS do most.
       if resolution.mode == .lowEnergy, performance.lowEnergyASRModel == nil {
         FlowNote(
@@ -170,7 +170,7 @@ struct PerformancePageView: View {
           }
         }
         .buttonStyle(.flowCompact)
-        .help("Sets every per-mode value back to Auto, which follows this Mac.")
+        .help("Sets every per-mode value back to Auto.")
       }
     }
   }
@@ -238,7 +238,7 @@ struct PerformancePageView: View {
   private var powerLimitStatus: String {
     switch GPUPowerTargetController.shared.status {
     case let .active(milliwatts): "Active now: \(milliwatts / 1000) W."
-    case .notHolding: "macOS keeps overriding the limit; it is off until NativeTongue restarts."
+    case .notHolding: "macOS keeps overriding the limit; off until restart."
     case .unsupported: "Not available on this Mac."
     case .idle: "Saves energy on longer jobs; costs some speed."
     }
@@ -248,7 +248,7 @@ struct PerformancePageView: View {
 
   private var advancedSection: some View {
     FlowAdvancedSection("Advanced", subtitle: "Per-mode workers, caches, memory and acceleration", initiallyExpanded: advancedInitiallyExpanded) {
-      FlowGroup("Per mode", footer: "Auto follows the mode and this Mac. Values apply only to the mode chosen here.") {
+      FlowGroup("Per mode", footer: "Auto follows the mode and this Mac.") {
         FlowSegmented(selection: $editedMode, options: Self.effectiveOptions)
           .flowRow("Edit")
         FlowPicker(selection: tuning(\.asrWorkers), options: Self.optionalInts(ModeTuning.workerOptions, unit: ""))
@@ -258,13 +258,13 @@ struct PerformancePageView: View {
         FlowSegmented(selection: tuning(\.overlapFiles), options: Self.triState)
           .flowRow("Overlap file steps", caption: "Speaker separation runs next to the transcription.")
         FlowPicker(selection: tuning(\.mlxCacheMB), options: Self.optionalInts(ModeTuning.mlxCacheOptions, unit: " MB"))
-          .flowRow("MLX cache", caption: "GPU buffer memory kept between steps. Larger is not always faster.")
+          .flowRow("MLX cache", caption: "GPU buffer kept between steps; larger is not always faster.")
         FlowPicker(selection: tuning(\.gpuTargetWatts), options: [FlowOption<Int?>(nil, "Auto"), FlowOption(Optional(0), "Off")]
           + [10, 15, 20, 25, 30].map { FlowOption(Optional($0), "\($0) W") })
           .flowRow("GPU power target")
         FlowPicker(selection: tuning(\.llmUnloadMinutes), options: [FlowOption<Int?>(nil, "Auto"), FlowOption(Optional(0), "Never")]
           + [1, 2, 5, 15].map { FlowOption(Optional($0), String(localized: "After \($0) min")) })
-          .flowRow("Unload AI model", caption: "Auto: after 2 minutes in Low Energy, otherwise the AI memory setting.")
+          .flowRow("Unload AI model", caption: "Auto: 2 min in Low Energy, else the AI memory setting.")
         FlowRow("Reset this mode") {
           Button("Back to Auto") {
             store.$hexSettings.withLock { $0.performance.setTuning(ModeTuning(), for: editedMode) }
@@ -287,7 +287,7 @@ struct PerformancePageView: View {
           selection: binding(\.llmPrefillStepSize),
           options: PerformanceSettings.prefillStepSizes.map { FlowOption($0, $0 == 0 ? "Auto" : "\($0)") }
         )
-        .flowRow("Prefill step size", caption: "Tokens read per step. Auto (512) was fastest for dictations.")
+        .flowRow("Prefill step size", caption: "Tokens per step; Auto (512) was fastest for dictation.")
         FlowSegmented(
           selection: binding(\.llmQuantizedKVCache),
           options: [FlowOption(TriStatePreference.automatic, "Auto"), FlowOption(.enabled, "8-bit"), FlowOption(.disabled, "FP16")]
@@ -297,14 +297,14 @@ struct PerformancePageView: View {
           selection: binding(\.asrParallelWorkers),
           options: WorkerCountPreference.allCases.map { FlowOption($0, $0 == .automatic ? "Per mode" : $0.displayName) }
         )
-        .flowRow("Parallel workers", caption: "One value for every mode; Per mode uses the values above.")
+        .flowRow("Parallel workers", caption: "One value for all modes; Per mode uses those above.")
         FlowSegmented(
           selection: binding(\.whisperGPUMel),
           options: [FlowOption(TriStatePreference.automatic, "Auto"), FlowOption(.enabled, "On"), FlowOption(.disabled, "Off")]
         )
         .flowRow("Whisper audio features on GPU", caption: "Auto keeps them on the CPU; the GPU is rarely faster.")
         Toggle(isOn: binding(\.cohereFastDecode)) {
-          FlowLabel("Fast decode (MLX)", caption: "Allows Cohere and Whisper MLX to prepare the next word early.")
+          FlowLabel("Fast decode (MLX)", caption: "Lets Cohere and Whisper MLX prepare the next word early.")
         }
       }
     }

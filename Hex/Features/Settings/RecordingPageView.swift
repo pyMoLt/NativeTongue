@@ -18,7 +18,7 @@ struct RecordingPageView: View {
       microphoneGroup
       soundGroup
 
-      FlowAdvancedSection("Advanced", subtitle: "Key timing, instant start, audio behaviour and extra shortcuts") {
+      FlowAdvancedSection("Advanced", subtitle: "Key timing, instant start, audio, more shortcuts") {
         keyAdvancedGroup
         recordingAdvancedGroup
         shortcutsGroup
@@ -33,7 +33,7 @@ struct RecordingPageView: View {
     let hotKey = settings.hotkey
     let key = store.isSettingHotKey ? nil : hotKey.key
     let modifiers = store.isSettingHotKey ? store.currentModifiers : hotKey.modifiers
-    return FlowGroup("Dictation key", footer: "Esc cancels a running dictation without inserting anything.") {
+    return FlowGroup("Dictation key", footer: "Esc cancels a running dictation.") {
       FlowRow("Shortcut", caption: store.isSettingHotKey ? "Press the new key combination." : "Click to change.") {
         HotKeyView(modifiers: modifiers, key: key, isActive: store.isSettingHotKey)
           .contentShape(Capsule())
@@ -64,7 +64,7 @@ struct RecordingPageView: View {
   }
 
   private var microphoneGroup: some View {
-    FlowGroup("Microphone", footer: microphonePermission == .granted ? nil : "Allow microphone access under General to pick a specific device.") {
+    FlowGroup("Microphone", footer: microphonePermission == .granted ? nil : "Allow microphone access under General to pick a device.") {
       if microphonePermission == .granted {
         FlowRow("Input device", caption: missingSelectedDeviceID != nil ? "Disconnected — using system default." : nil) {
           HStack(spacing: 6) {
@@ -104,7 +104,7 @@ struct RecordingPageView: View {
         get: { settings.soundEffectsEnabled },
         set: { store.send(.setSoundEffectsEnabled($0)) }
       )) {
-        FlowLabel("Soft chimes", caption: "Play a subtle sound when dictation starts and finishes.")
+        FlowLabel("Soft chimes", caption: "A subtle sound at the start and end.")
       }
     }
   }
@@ -157,7 +157,7 @@ struct RecordingPageView: View {
         get: { settings.superFastModeEnabled },
         set: { store.send(.toggleSuperFastMode($0)) }
       )) {
-        FlowLabel("Instant start", caption: "Keeps a short audio buffer warm so the first syllable is never clipped.")
+        FlowLabel("Instant start", caption: "Keeps a short audio buffer so the first syllable is never cut.")
       }
     }
   }
@@ -209,7 +209,7 @@ struct RecordingPageView: View {
         shortcutRow(
           slot: .copyLastTranscript,
           title: "Copy last transcript",
-          caption: "Copies your last dictation to the clipboard without pasting."
+          caption: "Copies your last dictation without pasting."
         )
         shortcutRow(
           slot: .cycleMode,
@@ -238,7 +238,7 @@ struct RecordingPageView: View {
           withAnimation(.smooth(duration: 0.2)) { showsDirectModeShortcuts.toggle() }
         } label: {
           HStack {
-            FlowLabel("Direct mode shortcuts", caption: "Optional dedicated keys for Normal, Literal or Streaming.")
+            FlowLabel("Direct mode shortcuts", caption: "Optional keys for Normal, Literal or Streaming.")
             Spacer()
             Image(systemName: "chevron.right")
               .flowFont(.caption, weight: .semibold)

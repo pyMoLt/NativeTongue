@@ -71,7 +71,7 @@ struct DictationHomeView: View {
                   Label("Unload", systemImage: "eject")
                 }
                 .buttonStyle(.flowQuiet)
-                .help("Free the model's memory; it reloads on the next dictation")
+                .help("Free memory; it reloads on the next dictation")
               }
             }
           }
@@ -113,7 +113,7 @@ struct DictationHomeView: View {
           options: settings.profiles.profiles.map { FlowOption($0.id, $0.name, systemImage: $0.symbol) }
         )
         .flowRow("Profile", caption: settings.profiles.switchByApp
-          ? "For apps without their own profile; other apps switch automatically."
+          ? "For apps without their own profile."
           : "Mode, vocabulary and AI style for every dictation.")
 
         FlowPicker(
@@ -156,7 +156,7 @@ struct DictationHomeView: View {
       switch resolution.mode {
       case .lowEnergy: return "Lowest energy use; power limit and efficient cores."
       case .balanced: return "Fast at the best performance per watt."
-      case .maxSpeed: return "Fastest dictation and AI post-processing; more memory and power."
+      case .maxSpeed: return "Fastest dictation and AI; more memory and power."
       }
     }
   }
@@ -183,7 +183,7 @@ struct DictationHomeView: View {
           }
         )) {
           FlowLabel(settings.dictationMode == .literal ? "Dictation box in Literal mode" : "Dictation box in Normal mode",
-                    caption: "Collect and correct the dictation in the box before inserting it.")
+                    caption: "Collect and correct the dictation, then insert.")
         }
       }
     }

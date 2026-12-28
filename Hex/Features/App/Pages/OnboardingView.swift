@@ -69,10 +69,10 @@ struct OnboardingView: View {
   private var welcome: some View {
     VStack(alignment: .leading, spacing: 12) {
       title("Welcome to \(AppBrand.name)", "Private dictation in German and English – entirely on this Mac.", symbol: "paragraphsign")
-      bullet("lock.shield", "No cloud: recording, recognition and correction stay on your Mac.")
-      bullet("waveform", "Normal mode: natural text for chats and AI agents, inserted directly.")
-      bullet("paragraphsign", "Literal: only spoken punctuation, with a box for demanding texts.")
-      bullet("character.book.closed", "Domain terms, e.g. from medicine or technology, are corrected and suggested.")
+      bullet("lock.shield", "No cloud: everything stays on your Mac.")
+      bullet("waveform", "Normal: natural text for chats and AI agents.")
+      bullet("paragraphsign", "Literal: spoken punctuation only, with a box.")
+      bullet("character.book.closed", "Domain terms, e.g. medicine or technology, are corrected.")
     }
   }
 
@@ -121,7 +121,7 @@ struct OnboardingView: View {
 
   private var packs: some View {
     VStack(alignment: .leading, spacing: 12) {
-      title("Word packs (optional)", "Word lists, e.g. for medicine or technology, for suggestions and corrections.", symbol: "character.book.closed")
+      title("Word packs (optional)", "Word lists, e.g. medicine or technology.", symbol: "character.book.closed")
       Text("Import word pack files. They stay on this Mac.")
         .foregroundStyle(.secondary)
       Button {
@@ -147,9 +147,9 @@ struct OnboardingView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .flowPanel()
-      Text("Literal opens the box. Hover a word for suggestions, insert with ✓.")
+      Text("Literal opens the box. Hover a word for suggestions.")
         .foregroundStyle(.secondary)
-      Label("Changed your mind? Esc cancels the dictation; nothing is inserted.", systemImage: "escape")
+      Label("Esc cancels the dictation; nothing is inserted.", systemImage: "escape")
         .foregroundStyle(.secondary)
       Button("Switch to Literal mode") { store.send(.settings(.setDictationMode(.literal))) }
         .buttonStyle(.flow)

@@ -7,7 +7,7 @@ struct LexiconView: View {
   @Bindable var store: StoreOf<LexiconFeature>
 
   var body: some View {
-    FlowPage("Vocabulary", subtitle: "Your terms and word packs correct spelling and misrecognitions", symbol: "character.book.closed") {
+    FlowPage("Vocabulary", subtitle: "Your terms and word packs fix spelling and misrecognitions", symbol: "character.book.closed") {
       userLexiconSection
       packsSection
       snippetsSection
@@ -37,7 +37,7 @@ struct LexiconView: View {
   // MARK: User lexicon
 
   private var userLexiconSection: some View {
-    FlowGroup(String(localized: "Your terms · \(store.userEntries.count)"), footer: "Variants are always replaced; similar words only with “Auto”. ⌫ removes a row.", grouped: false) {
+    FlowGroup(String(localized: "Your terms · \(store.userEntries.count)"), footer: "Variants are always replaced, similar words only with “Auto”.", grouped: false) {
       HStack(spacing: 8) {
         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
         TextField("Search your terms", text: $store.searchText)
@@ -119,7 +119,7 @@ struct LexiconView: View {
 
   private var snippetsSection: some View {
     VStack(alignment: .leading, spacing: 8) {
-      FlowGroup("Snippets", footer: "Say the trigger with a short pause around it. {date} and {time} expand.", grouped: store.snippets.isEmpty) {
+      FlowGroup("Snippets", footer: "Say the trigger with a short pause around it.", grouped: store.snippets.isEmpty) {
         if store.snippets.isEmpty {
           FlowEmptyState(symbol: "text.badge.plus", title: "No snippets yet", message: "Expand short spoken triggers into reusable text.")
         } else {
@@ -144,7 +144,7 @@ struct LexiconView: View {
 
   @ViewBuilder
   private var learnedSection: some View {
-    FlowGroup("Learned from your corrections", footer: "Counts your corrections in the box and offers to always replace them.") {
+    FlowGroup("Learned from your corrections", footer: "Counts box corrections and offers to always replace them.") {
       ForEach(store.learnedCorrections) { item in
         FlowRow("\(item.original) → \(item.replacement)",
                 caption: item.declined ? String(localized: "\(item.count)× · not offered again") : "\(item.count)×") {
@@ -160,7 +160,7 @@ struct LexiconView: View {
       }
       FlowStepperRow(
         title: "Ask after",
-        caption: "How many identical corrections before offering “Always replace?”",
+        caption: "Same corrections before “Always replace?”",
         valueText: "\(store.hexSettings.textProcessing.learnCorrectionThreshold)×",
         value: Binding(
           get: { store.hexSettings.textProcessing.learnCorrectionThreshold },
@@ -175,7 +175,7 @@ struct LexiconView: View {
 
   private var packsSection: some View {
     VStack(alignment: .leading, spacing: 8) {
-      FlowGroup("Word packs", footer: "Word lists for suggestions and corrections. They stay on this Mac.") {
+      FlowGroup("Word packs", footer: "Word lists for suggestions and corrections, on this Mac.") {
         if store.packs.isEmpty {
           FlowEmptyState(symbol: "books.vertical", title: "No word packs yet", message: "Import word pack JSON files to add domain terms.")
         } else {
@@ -209,7 +209,7 @@ struct LexiconView: View {
           Label("Get word packs", systemImage: "arrow.up.right.square")
         }
         .flowFont(.callout)
-        .help("Opens the NativeTongue release page with the word packs in your browser.")
+        .help("Opens the release page with the word packs.")
         Spacer()
         if store.isImporting { ProgressView().controlSize(.small) }
         Button {
@@ -229,7 +229,7 @@ struct LexiconView: View {
         set: { value in store.$hexSettings.withLock { $0.autoReplaceTermsLiteral = value } }
       )) {
         FlowLabel("Automatically correct domain terms in Literal mode",
-                  caption: "Replaces clearly misheard terms; changes are underlined in the box.")
+                  caption: "Replaces clearly misheard terms, underlined in the box.")
       }
     }
   }

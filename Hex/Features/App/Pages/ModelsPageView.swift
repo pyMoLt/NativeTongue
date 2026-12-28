@@ -41,7 +41,7 @@ struct ModelsPageView: View {
   }
 
   var body: some View {
-    FlowPage("Models", subtitle: "Everything runs on this Mac. Only one speech model is loaded at a time.", symbol: "cpu") {
+    FlowPage("Models", subtitle: "Everything runs on this Mac; one speech model at a time.", symbol: "cpu") {
       if let error = store.downloadError {
         FlowNote(error, systemImage: "exclamationmark.triangle.fill", tone: .warning)
       }
@@ -69,8 +69,8 @@ struct ModelsPageView: View {
           installed: Set(LocalASRModelCatalog.bundled.filter(isInstalled).map(\.internalName))
         ) { model in AnyView(modelCard(for: model)) }
 
-        FlowAdvancedSection("Advanced", subtitle: "Memory management, Whisper decoding and vocabulary biasing") {
-          FlowGroup("Memory & decoding", footer: "Unloading frees memory; the model loads again on your next dictation.") {
+        FlowAdvancedSection("Advanced", subtitle: "Memory, Whisper decoding, vocabulary biasing") {
+          FlowGroup("Memory & decoding", footer: "Unloading frees memory; the model reloads when needed.") {
             FlowPicker(
               selection: idleUnloadMinutes,
               options: [
@@ -89,7 +89,7 @@ struct ModelsPageView: View {
             )) {
               FlowLabel(
                 "Pre-warm model on mode switch",
-                caption: "Loads the Normal or Literal model when you switch modes (one at a time)."
+                caption: "Loads the Normal or Literal model when you switch modes."
               )
             }
 
@@ -102,7 +102,7 @@ struct ModelsPageView: View {
           }
 
           if !installedBiasingModels.isEmpty {
-            FlowGroup("Vocabulary biasing (experimental)", footer: "Uses your vocabulary to improve recognition where the model supports it.") {
+            FlowGroup("Vocabulary biasing (experimental)", footer: "Uses your vocabulary for better recognition where supported.") {
               ForEach(installedBiasingModels) { model in
                 Toggle(isOn: Binding(
                   get: { store.hexSettings.isBiasingEnabled(for: model.internalName) },
@@ -135,7 +135,7 @@ struct ModelsPageView: View {
   private var ctcBoosterRow: some View {
     let _ = ctcInstalledTick
     if ParakeetClient.isCtcBoosterInstalled() {
-      FlowRow("Parakeet CTC booster", caption: "Optional acoustic rescoring model for Parakeet vocabulary boosting.") {
+      FlowRow("Parakeet CTC booster", caption: "Optional rescoring model for Parakeet vocabulary boosting.") {
         HStack(spacing: 8) {
           Badge(text: "Installed", systemImage: "checkmark.circle.fill", style: .positive)
           Button(role: .destructive) {
