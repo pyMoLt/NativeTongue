@@ -1,8 +1,8 @@
 import Foundation
 import XCTest
 
-/// Apple Intelligence runs only with the on-device model: no server model of Foundation Models
-/// and no Writing Tools in the app's own text fields.
+/// Apple Intelligence as AI source runs only with the on-device model, never a server model of
+/// Foundation Models.
 final class AppleIntelligenceSourceTests: XCTestCase {
 	private var appSources: URL {
 		URL(fileURLWithPath: #filePath)
@@ -28,15 +28,9 @@ final class AppleIntelligenceSourceTests: XCTestCase {
 		}
 	}
 
-	func testTheOnDeviceModelIsUsedAndWritingToolsAreOff() throws {
+	func testTheOnDeviceModelIsUsed() throws {
 		let files = try swiftFiles()
 		let client = try XCTUnwrap(files.first { $0.name == "AppleIntelligenceClient.swift" })
 		XCTAssertTrue(client.text.contains("SystemLanguageModel("))
-		for name in ["HexAppDelegate.swift", "DictationBoxPanel.swift", "StatusItemController.swift"] {
-			let file = try XCTUnwrap(files.first { $0.name == name })
-			XCTAssertTrue(file.text.contains(".writingToolsBehavior(.disabled)"), "\(name) offers Writing Tools")
-		}
-		let editor = try XCTUnwrap(files.first { $0.name == "BoxTextEditor.swift" })
-		XCTAssertTrue(editor.text.contains("writingToolsBehavior = .none"))
 	}
 }

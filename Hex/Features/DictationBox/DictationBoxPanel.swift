@@ -30,8 +30,7 @@ final class DictationBoxPanel: NSPanel {
     // The content's minimum size (style, scale, text size) limits resizing, so
     // controls are never cut off at the edges.
     minSize = NSSize(width: 300, height: 120)
-    // Writing Tools may send text to Apple's servers, so the box does not offer them.
-    let hosting = NSHostingView(rootView: content.writingToolsBehavior(.disabled))
+    let hosting = NSHostingView(rootView: content)
     hosting.sizingOptions = [.minSize]
     // The title bar is hidden: no safe-area inset, so the content starts right
     // below the drag handle instead of under an empty 28 pt band.

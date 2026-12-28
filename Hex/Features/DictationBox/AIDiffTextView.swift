@@ -31,7 +31,6 @@ struct AIDiffTextView: NSViewRepresentable {
       textView.textContainer?.lineFragmentPadding = 0
       // Changes keep their own colors; links only change the pointer.
       textView.linkTextAttributes = [.cursor: NSCursor.pointingHand]
-      textView.writingToolsBehavior = .none
       textView.delegate = context.coordinator
       textView.setAccessibilityLabel(String(localized: "AI changes"))
     }
