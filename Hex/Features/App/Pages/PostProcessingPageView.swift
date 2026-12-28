@@ -51,7 +51,7 @@ struct PostProcessingPageView: View {
         automaticGroup
         boxGroup
         modelsGroup
-        LocalEndpointSection(endpoint: binding(\.endpoint)) { models.refresh(settings: post) }
+        if post.source == .server { LocalEndpointSection(endpoint: binding(\.endpoint)) { models.refresh(settings: post) } }
 
         FlowAdvancedSection("Advanced", subtitle: "Limits, safety check, context details, memory, Command Mode and styles") {
           limitsAndSafetyGroup

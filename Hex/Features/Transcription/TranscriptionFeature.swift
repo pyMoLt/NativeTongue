@@ -1256,8 +1256,10 @@ extension TranscriptionFeature {
       || (settings.dictationMode == .literal && post.autoScope == .normalAndLiteralWithoutBox)
     guard modeAllowed else { return nil }
     guard text.split(whereSeparator: \.isWhitespace).count >= post.minimumWords else { return nil }
+    // Apple Intelligence not available: no AI step at all (no warning, original text).
+    if post.source == .appleIntelligence, !AppleIntelligence.state().isAvailable { return nil }
     // The selected model only; without one the original is inserted with ⚠︎.
-    var request = PolishRequest(text: text, style: post.autoStyle, modelID: post.autoModel, settings: post)
+    var request = PolishRequest(text: text, style: post.autoStyle, modelID: post.effectiveAutoModel, settings: post)
     request.context = contextPrompt
     request.purpose = settings.dictationMode == .literal ? .literalDictation : .normalDictation
     return request

@@ -131,6 +131,32 @@ struct LLMModelDescriptor: Codable, Equatable, Identifiable, Sendable {
     accelerator = nil
     legacy = nil
   }
+
+  /// Apple's on-device model (source Apple Intelligence).
+  init(appleIntelligence: Void) {
+    id = AppleIntelligenceModel.id
+    displayName = "Apple Intelligence"
+    family = "Apple"
+    repository = ""
+    revision = ""
+    variant = "On-device"
+    downloadSize = "–"
+    license = "Apple"
+    sizeClass = .custom
+    speed = .unknown
+    recommendedFor = []
+    experimental = true
+    languages = []
+    blurb = "Apple's on-device model from Apple Intelligence."
+    parameterBillions = nil
+    ramEstimateGB = nil
+    categoryOverride = nil
+    featuredSlot = nil
+    accelerator = nil
+    legacy = nil
+  }
+
+  var isAppleIntelligence: Bool { id == AppleIntelligenceModel.id }
 }
 
 enum LLMModelCatalog {
@@ -148,7 +174,8 @@ enum LLMModelCatalog {
 
   static func all(settings: PostProcessingSettings) -> [LLMModelDescriptor] {
     bundled + settings.customModels.map(LLMModelDescriptor.init(custom:))
-      + (settings.endpoint.isUsable ? [LLMModelDescriptor(endpoint: settings.endpoint)] : [])
+      + (settings.source == .server && settings.endpoint.isUsable ? [LLMModelDescriptor(endpoint: settings.endpoint)] : [])
+      + (settings.source == .appleIntelligence ? [LLMModelDescriptor(appleIntelligence: ())] : [])
   }
 
   /// An installed built-in model to fall back on when the external endpoint fails.

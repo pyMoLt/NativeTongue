@@ -92,10 +92,51 @@ final class LocalEndpointTests: XCTestCase {
 
 	func testOlderSettingsDecodeAndTimeoutIsClamped() throws {
 		let decoded = try JSONDecoder().decode(PostProcessingSettings.self, from: Data(#"{"enabled":true}"#.utf8))
-		XCTAssertFalse(decoded.endpoint.enabled)
+		XCTAssertEqual(decoded.source, .app)
+		XCTAssertEqual(decoded.endpoint.profiles.count, 1)
 		let endpoint = try JSONDecoder().decode(LocalEndpointSettings.self, from: Data(#"{"timeoutSeconds":1,"preset":"unknown"}"#.utf8))
 		XCTAssertEqual(endpoint.timeoutSeconds, 5)
 		XCTAssertEqual(endpoint.preset, .omlx)
 		XCTAssertFalse(endpoint.isUsable)
+	}
+
+	func testFormerSingleEndpointBecomesTheDefaultProfile() throws {
+		let json = #"{"enabled":true,"preset":"lmStudio","address":"http://localhost:1234","model":"qwen","obfuscatedKey":"obf1:AA==","timeoutSeconds":45}"#
+		let endpoint = try JSONDecoder().decode(LocalEndpointSettings.self, from: Data(json.utf8))
+		XCTAssertEqual(endpoint.profiles.count, 1)
+		XCTAssertEqual(endpoint.profileID, LocalEndpointSettings.firstProfileID)
+		XCTAssertEqual(endpoint.preset, .lmStudio)
+		XCTAssertEqual(endpoint.model, "qwen")
+		XCTAssertEqual(endpoint.timeoutSeconds, 45)
+		XCTAssertTrue(endpoint.legacyEnabled)
+		XCTAssertTrue(endpoint.isUsable)
+	}
+
+	func testProfilesRoundTripAndKeepTheirModels() throws {
+		var endpoint = LocalEndpointSettings()
+		endpoint.model = "medgemma"
+		endpoint.active.knownModels = ["medgemma", "qwen"]
+		let studio = endpoint.addProfile(preset: .lmStudio)
+		endpoint.model = "gemma"
+		XCTAssertEqual(endpoint.activeProfileID, studio.id)
+		let decoded = try JSONDecoder().decode(LocalEndpointSettings.self, from: JSONEncoder().encode(endpoint))
+		XCTAssertEqual(decoded, endpoint)
+		var switched = decoded
+		switched.activeProfileID = LocalEndpointSettings.firstProfileID
+		XCTAssertEqual(switched.model, "medgemma")
+		XCTAssertEqual(switched.active.knownModels, ["medgemma", "qwen"])
+		switched.removeProfile(id: LocalEndpointSettings.firstProfileID)
+		XCTAssertEqual(switched.activeProfileID, studio.id)
+		switched.removeProfile(id: studio.id)
+		XCTAssertEqual(switched.profiles.count, 1)
+	}
+
+	func testExportClearsTheKeysOfEveryProfile() {
+		var settings = HexSettings()
+		settings.postProcessing.endpoint.apiKey = "one"
+		settings.postProcessing.endpoint.addProfile(preset: .ollama)
+		settings.postProcessing.endpoint.apiKey = "two"
+		let export = SettingsTransfer(settings: settings, userLexicon: UserLexicon())
+		XCTAssertTrue(export.settings.postProcessing.endpoint.profiles.allSatisfy { $0.obfuscatedKey.isEmpty })
 	}
 }

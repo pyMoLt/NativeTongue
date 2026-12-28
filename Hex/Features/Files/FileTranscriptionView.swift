@@ -248,7 +248,7 @@ struct FileTranscriptionView: View {
           options: [FlowOption<String?>(nil, "Off")] + store.hexSettings.postProcessing.allStyles.map { FlowOption(Optional($0.id), $0.name) },
           width: Self.pickerWidth
         )
-        .flowRow("Auto AI", caption: store.hexSettings.postProcessing.enabled ? nil : "Needs AI post-processing")
+        .flowRow("Auto AI", caption: store.hexSettings.postProcessing.isAIAvailable ? nil : "Needs AI post-processing")
       }
     }
   }

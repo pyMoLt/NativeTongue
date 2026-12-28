@@ -86,7 +86,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         self?.closePanel()
       }
     )
-    let controller = NSHostingController(rootView: root)
+    let controller = NSHostingController(rootView: root.writingToolsBehavior(.disabled))
     controller.sizingOptions = .preferredContentSize
     popover.contentViewController = controller
     popover.appearance = resolvedAppearance(for: store.hexSettings.appearance.colorScheme)

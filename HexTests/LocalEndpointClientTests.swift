@@ -34,7 +34,6 @@ final class LocalEndpointClientTests: XCTestCase {
 
   private func settings(address: String = "http://127.0.0.1:8072", preset: LocalEndpointPreset = .omlx) -> LocalEndpointSettings {
     var endpoint = LocalEndpointSettings()
-    endpoint.enabled = true
     endpoint.preset = preset
     endpoint.address = address
     endpoint.model = "test-model"
@@ -85,12 +84,26 @@ final class LocalEndpointClientTests: XCTestCase {
     XCTAssertEqual(StubProtocol.requests.first?.url?.absoluteString, "http://localhost:1234/v1/models")
   }
 
+  func testConnectionTestReturnsTheModelsAndTheTime() async throws {
+    StubProtocol.handler = { _ in (200, Data(#"{"data":[{"id":"m"}]}"#.utf8)) }
+    let result = try await LocalEndpointClient.test(settings(), session: session)
+    XCTAssertEqual(result.models, ["m"])
+    XCTAssertGreaterThanOrEqual(result.milliseconds, 0)
+  }
+
+  func testAppleIntelligenceAppearsOnlyAsItsOwnSource() {
+    var post = PostProcessingSettings()
+    XCTAssertFalse(LLMModelCatalog.all(settings: post).contains { $0.isAppleIntelligence })
+    post.source = .appleIntelligence
+    XCTAssertEqual(post.effectiveBoxModel, AppleIntelligenceModel.id)
+    XCTAssertTrue(LLMModelCatalog.all(settings: post).contains { $0.isAppleIntelligence })
+  }
+
   /// Opt-in against a real server on this Mac: `LOCAL_ASR_ENDPOINT_URL` (and optionally `LOCAL_ASR_ENDPOINT_PRESET`).
   func testRealLocalServerWhenConfigured() async throws {
     let env = ProcessInfo.processInfo.environment
     guard let address = env["LOCAL_ASR_ENDPOINT_URL"] else { throw XCTSkip("Set LOCAL_ASR_ENDPOINT_URL to test a running local server") }
     var endpoint = LocalEndpointSettings()
-    endpoint.enabled = true
     endpoint.preset = LocalEndpointPreset(rawValue: env["LOCAL_ASR_ENDPOINT_PRESET"] ?? "") ?? .openAI
     endpoint.address = address
     let models = try await LocalEndpointClient.models(endpoint)
@@ -109,6 +122,10 @@ final class LocalEndpointClientTests: XCTestCase {
     var post = PostProcessingSettings()
     XCTAssertFalse(LLMModelCatalog.all(settings: post).contains { $0.isEndpoint })
     post.endpoint = settings()
+    // Only with the Server source.
+    XCTAssertFalse(LLMModelCatalog.all(settings: post).contains { $0.isEndpoint })
+    post.source = .server
+    XCTAssertEqual(post.effectiveAutoModel, LLMModelCatalog.endpointModelID)
     let choice = LLMModelCatalog.all(settings: post).first { $0.isEndpoint }
     XCTAssertEqual(choice?.displayName, "Local server · test-model")
     post.endpoint.address = "http://192.168.0.2:8072"

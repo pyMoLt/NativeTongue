@@ -175,7 +175,8 @@ class HexAppDelegate: NSObject, NSApplicationDelegate {
 		)
 		// The window takes only the SwiftUI minimum (grows with the text size),
 		// never a page's ideal size.
-		let hosting = NSHostingView(rootView: settingsView)
+		// Writing Tools may send text to Apple's servers, so the app's text fields do not offer them.
+		let hosting = NSHostingView(rootView: settingsView.writingToolsBehavior(.disabled))
 		hosting.sizingOptions = [.minSize]
 		settingsWindow.contentView = hosting
 		settingsWindow.titleVisibility = .hidden

@@ -26,48 +26,173 @@ public enum LocalEndpointPreset: String, Codable, CaseIterable, Equatable, Senda
 	}
 }
 
-/// External endpoint for AI post-processing: an OpenAI-compatible server on this Mac.
-/// Every field decodes with a default, so older settings files stay valid.
-public struct LocalEndpointSettings: Codable, Equatable, Sendable {
-	public var enabled = false
-	public var preset: LocalEndpointPreset = .omlx
-	public var address = LocalEndpointPreset.omlx.defaultAddress
-	public var model = ""
+/// One server on this Mac (AI Post-Processing → Server). Several profiles (e.g. oMLX and
+/// LM Studio) can be kept; each remembers its model and the model list it last fetched.
+public struct EndpointProfile: Codable, Equatable, Identifiable, Sendable {
+	public var id: String
+	public var name: String
+	public var preset: LocalEndpointPreset
+	public var address: String
+	public var model: String
 	/// API key, lightly obfuscated (see `LocalEndpointKey`). Never exported.
-	public var obfuscatedKey = ""
-	public var timeoutSeconds = 30
+	public var obfuscatedKey: String
+	public var timeoutSeconds: Int
+	/// Model names the server listed at the last fetch.
+	public var knownModels: [String]
 
-	public init() {}
+	public init(
+		id: String = UUID().uuidString, name: String? = nil, preset: LocalEndpointPreset = .omlx, address: String? = nil,
+		model: String = "", obfuscatedKey: String = "", timeoutSeconds: Int = 30, knownModels: [String] = []
+	) {
+		self.id = id
+		self.name = name ?? preset.displayName
+		self.preset = preset
+		self.address = address ?? preset.defaultAddress
+		self.model = model
+		self.obfuscatedKey = obfuscatedKey
+		self.timeoutSeconds = timeoutSeconds
+		self.knownModels = knownModels
+	}
 
 	public var apiKey: String {
 		get { LocalEndpointKey.reveal(obfuscatedKey) }
 		set { obfuscatedKey = LocalEndpointKey.obfuscate(newValue) }
 	}
 
-	/// Only usable when switched on, pointed at this Mac and a model is chosen.
-	/// Key of this endpoint in per-model settings.
-	public var profileID: String { "default" }
-
+	/// Pointed at this Mac and a model is chosen.
 	public var isUsable: Bool {
-		enabled && !model.isEmpty && LoopbackAddress.url(from: address) != nil
+		!model.isEmpty && LoopbackAddress.url(from: address) != nil
 	}
 
 	private enum CodingKeys: String, CodingKey {
+		case id, name, preset, address, model, obfuscatedKey, timeoutSeconds, knownModels
+	}
+
+	public init(from decoder: Decoder) throws {
+		let c = try decoder.container(keyedBy: CodingKeys.self)
+		let preset = (try? c.decodeIfPresent(LocalEndpointPreset.self, forKey: .preset)) ?? .omlx
+		id = (try? c.decodeIfPresent(String.self, forKey: .id)) ?? UUID().uuidString
+		self.preset = preset
+		name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? preset.displayName
+		address = (try? c.decodeIfPresent(String.self, forKey: .address)) ?? preset.defaultAddress
+		model = (try? c.decodeIfPresent(String.self, forKey: .model)) ?? ""
+		obfuscatedKey = (try? c.decodeIfPresent(String.self, forKey: .obfuscatedKey)) ?? ""
+		timeoutSeconds = min(600, max(5, (try? c.decodeIfPresent(Int.self, forKey: .timeoutSeconds)) ?? 30))
+		knownModels = (try? c.decodeIfPresent([String].self, forKey: .knownModels)) ?? []
+	}
+}
+
+/// Servers on this Mac for AI post-processing (AI Post-Processing → Source → Server).
+/// Every field decodes with a default, so older settings files stay valid; a former single
+/// endpoint becomes the profile "default".
+public struct LocalEndpointSettings: Codable, Equatable, Sendable {
+	public var profiles: [EndpointProfile]
+	public var activeProfileID: String
+	/// The former on/off switch of the single endpoint (read from older files only; the source
+	/// decides now).
+	public private(set) var legacyEnabled = false
+
+	public init() {
+		let profile = EndpointProfile(id: Self.firstProfileID)
+		profiles = [profile]
+		activeProfileID = profile.id
+	}
+
+	/// Id of the first profile; older single-endpoint settings keep it, so per-model settings stay attached.
+	public static let firstProfileID = "default"
+
+	/// The selected profile (the first one when the id is unknown).
+	public var active: EndpointProfile {
+		get { profiles.first { $0.id == activeProfileID } ?? profiles.first ?? EndpointProfile(id: Self.firstProfileID) }
+		set {
+			if let index = profiles.firstIndex(where: { $0.id == newValue.id }) {
+				profiles[index] = newValue
+			} else {
+				profiles.append(newValue)
+			}
+			activeProfileID = newValue.id
+		}
+	}
+
+	public var preset: LocalEndpointPreset {
+		get { active.preset }
+		set { active.preset = newValue }
+	}
+	public var address: String {
+		get { active.address }
+		set { active.address = newValue }
+	}
+	public var model: String {
+		get { active.model }
+		set { active.model = newValue }
+	}
+	public var obfuscatedKey: String {
+		get { active.obfuscatedKey }
+		set { active.obfuscatedKey = newValue }
+	}
+	public var timeoutSeconds: Int {
+		get { active.timeoutSeconds }
+		set { active.timeoutSeconds = newValue }
+	}
+	public var apiKey: String {
+		get { active.apiKey }
+		set { active.apiKey = newValue }
+	}
+
+	/// Key of the active profile in per-model settings.
+	public var profileID: String { active.id }
+
+	/// The active profile points at this Mac and has a model.
+	public var isUsable: Bool { active.isUsable }
+
+	/// Adds a profile for `preset` and selects it.
+	@discardableResult
+	public mutating func addProfile(preset: LocalEndpointPreset) -> EndpointProfile {
+		let sameKind = profiles.filter { $0.preset == preset }.count
+		let profile = EndpointProfile(name: sameKind == 0 ? preset.displayName : "\(preset.displayName) \(sameKind + 1)", preset: preset)
+		profiles.append(profile)
+		activeProfileID = profile.id
+		return profile
+	}
+
+	/// Removes a profile; the last one stays (reset to defaults).
+	public mutating func removeProfile(id: String) {
+		profiles.removeAll { $0.id == id }
+		if profiles.isEmpty { profiles = [EndpointProfile(id: Self.firstProfileID)] }
+		if !profiles.contains(where: { $0.id == activeProfileID }) { activeProfileID = profiles[0].id }
+	}
+
+	/// Removes every stored key (settings export).
+	public mutating func clearKeys() {
+		for index in profiles.indices { profiles[index].obfuscatedKey = "" }
+	}
+
+	private enum CodingKeys: String, CodingKey {
+		case profiles, activeProfileID
+		// Single endpoint of older versions.
 		case enabled, preset, address, model, obfuscatedKey, timeoutSeconds
 	}
 
 	public init(from decoder: Decoder) throws {
 		let c = try decoder.container(keyedBy: CodingKeys.self)
-		let d = LocalEndpointSettings()
-		func value<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T {
-			(try? c.decodeIfPresent(T.self, forKey: key)) ?? fallback
+		legacyEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .enabled)) ?? false
+		if let stored = try? c.decodeIfPresent([EndpointProfile].self, forKey: .profiles), !stored.isEmpty {
+			profiles = stored
+		} else {
+			let single = try EndpointProfile(from: decoder)
+			profiles = [EndpointProfile(
+				id: Self.firstProfileID, preset: single.preset, address: single.address, model: single.model,
+				obfuscatedKey: single.obfuscatedKey, timeoutSeconds: single.timeoutSeconds
+			)]
 		}
-		enabled = value(.enabled, d.enabled)
-		preset = value(.preset, d.preset)
-		address = value(.address, d.address)
-		model = value(.model, d.model)
-		obfuscatedKey = value(.obfuscatedKey, d.obfuscatedKey)
-		timeoutSeconds = min(600, max(5, value(.timeoutSeconds, d.timeoutSeconds)))
+		let stored = (try? c.decodeIfPresent(String.self, forKey: .activeProfileID)) ?? ""
+		activeProfileID = profiles.contains { $0.id == stored } ? stored : profiles[0].id
+	}
+
+	public func encode(to encoder: Encoder) throws {
+		var c = encoder.container(keyedBy: CodingKeys.self)
+		try c.encode(profiles, forKey: .profiles)
+		try c.encode(activeProfileID, forKey: .activeProfileID)
 	}
 }
 

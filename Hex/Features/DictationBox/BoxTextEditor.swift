@@ -140,6 +140,8 @@ struct BoxTextEditor: NSViewRepresentable {
     scrollView.autohidesScrollers = true
     let textView = BoxTextView(frame: scrollView.contentView.bounds)
     textView.autoresizingMask = [.width]
+    // Writing Tools may send the dictation to Apple's servers.
+    textView.writingToolsBehavior = .none
     textView.isRichText = true
     textView.allowsUndo = true
     textView.isAutomaticQuoteSubstitutionEnabled = false

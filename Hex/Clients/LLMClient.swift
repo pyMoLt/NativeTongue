@@ -101,7 +101,10 @@ extension LLMClient: DependencyKey {
       preload: { await host.preload(modelID: $0, settings: $1) },
       unload: { await host.unload() },
       status: { await host.statusSnapshot() },
-      isInstalled: { $0.isEndpoint || LLMModelInstaller.isInstalled(repository: $0.repository, baseDirectory: LLMHost.baseDirectory) },
+      isInstalled: {
+        $0.isEndpoint || ($0.isAppleIntelligence && AppleIntelligence.state().isAvailable)
+          || LLMModelInstaller.isInstalled(repository: $0.repository, baseDirectory: LLMHost.baseDirectory)
+      },
       install: { descriptor, progress in
         _ = try await LLMModelInstaller.download(
           repository: descriptor.repository,
@@ -226,6 +229,9 @@ actor LLMHost {
     let fallback = PolishOutcome(text: original, original: original, aiText: nil, issues: [], failed: true)
     // Exactly the model the user selected; a missing or uninstalled model
     // fails visibly (original text, ⚠︎) instead of switching models.
+    if request.modelID == AppleIntelligenceModel.id {
+      return await polishWithAppleIntelligence(request, keepAIResultOnIssues: keepAIResultOnIssues, onText: onText)
+    }
     guard var descriptor = LLMModelCatalog.descriptor(id: request.modelID, settings: request.settings) else { return fallback }
     var request = request
     if descriptor.isEndpoint {
@@ -271,6 +277,44 @@ actor LLMHost {
     } catch {
       llmLogger.error("AI post-processing failed: \(error.localizedDescription, privacy: .private)")
       return fallback
+    }
+  }
+
+  /// Apple's on-device model. When it is not available the text stays as it is, as if there were
+  /// no AI post-processing (the callers hide the step in that case).
+  private func polishWithAppleIntelligence(
+    _ request: PolishRequest, keepAIResultOnIssues: Bool, onText: (@Sendable (String) -> Void)?
+  ) async -> PolishOutcome {
+    let original = request.text
+    guard AppleIntelligence.state().isAvailable else {
+      return PolishOutcome(text: original, original: original, aiText: nil, issues: [], failed: false)
+    }
+    let system = PolishPrompt.system(for: request.style, settings: request.settings, context: request.context)
+    let timeout = request.timeoutSeconds ?? request.settings.timeoutSeconds
+    let factor = request.style.outputFactor
+    do {
+      let started = Date()
+      var ai = try await withTimeout(seconds: timeout) {
+        try await AppleIntelligence.generate(system: system, text: original, factor: factor, retry: false, onText: onText)
+      }
+      guard !Task.isCancelled else { return PolishOutcome(text: original, original: original, aiText: nil, issues: [], failed: true) }
+      var issues = Self.issues(of: ai, looped: false, request: request)
+      if Self.shouldRetry(request, issues: issues),
+         let second = try? await withTimeout(seconds: timeout, operation: {
+           try await AppleIntelligence.generate(system: system, text: original, factor: factor, retry: true, onText: onText)
+         }), !Task.isCancelled {
+        let secondIssues = Self.issues(of: second, looped: false, request: request)
+        if secondIssues.count < issues.count { (ai, issues) = (second, secondIssues) }
+      }
+      @Dependency(\.usageStats) var usageStats
+      await usageStats.recordPolish()
+      await usageStats.recordRun(LastRunMetric(timestamp: Date(), kind: .llm, modelName: AppleIntelligenceModel.id, elapsedSeconds: Date().timeIntervalSince(started)))
+      llmLogger.notice("AI post-processing finished with Apple Intelligence; issues=\(issues.count)")
+      let useAI = issues.isEmpty || keepAIResultOnIssues
+      return PolishOutcome(text: useAI ? ai : original, original: original, aiText: ai, issues: issues, failed: false)
+    } catch {
+      llmLogger.error("Apple Intelligence failed: \(error.localizedDescription, privacy: .private)")
+      return PolishOutcome(text: original, original: original, aiText: nil, issues: [], failed: true)
     }
   }
 

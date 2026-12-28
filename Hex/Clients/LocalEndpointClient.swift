@@ -43,6 +43,13 @@ enum LocalEndpointClient {
   }
 
   /// Streams one completion; the text ends before the first stop sequence.
+  /// Connection test: the model list and how long the server took to answer.
+  static func test(_ settings: LocalEndpointSettings, session: URLSession = .shared) async throws -> (models: [String], milliseconds: Int) {
+    let started = Date()
+    let models = try await models(settings, session: session)
+    return (models, Int(Date().timeIntervalSince(started) * 1000))
+  }
+
   static func generate(
     _ settings: LocalEndpointSettings,
     system: String,

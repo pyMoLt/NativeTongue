@@ -523,7 +523,7 @@ struct AppFeature {
   /// Pure shortcut matcher used by the global event monitor and unit tests.
   static func globalShortcutAction(for keyEvent: KeyEvent, settings: HexSettings) -> Action? {
     guard let key = keyEvent.key else { return nil }
-    if settings.postProcessing.enabled, settings.postProcessing.commandModeEnabled,
+    if settings.postProcessing.isAIAvailable, settings.postProcessing.commandModeEnabled,
        let hk = settings.commandModeHotkey, hk.matches(key: key, modifiers: keyEvent.modifiers) {
       return .commandModeTriggered
     }

@@ -336,7 +336,7 @@ struct FileTranscriptionFeature {
         state.jobs[id: id]?.segments = segments
         state.jobs[id: id]?.status = .done
         var effects: [Effect<Action>] = [.send(.persist)]
-        if let style = job.autoAIStyleID, !segments.isEmpty, state.hexSettings.postProcessing.enabled {
+        if let style = job.autoAIStyleID, !segments.isEmpty, state.hexSettings.postProcessing.isAIAvailable {
           effects.append(.send(.aiRun(id, styleID: style, instruction: "")))
         }
         return .merge(effects)
@@ -432,11 +432,11 @@ struct FileTranscriptionFeature {
       case let .aiRun(id, styleID, instruction):
         guard let job = state.jobs[id: id], !job.segments.isEmpty else { return .none }
         let post = state.hexSettings.postProcessing
-        guard post.enabled else {
+        guard post.isAIAvailable else {
           state.errorMessage = "Turn on AI post-processing first (AI Post-Processing page)."
           return .none
         }
-        let modelID = post.boxModel.isEmpty ? post.autoModel : post.boxModel
+        let modelID = post.effectiveModelID(post.boxModel.isEmpty ? post.autoModel : post.boxModel)
         guard let model = LLMModelCatalog.descriptor(id: modelID, settings: post), llm.isInstalled(model) else {
           state.errorMessage = "Choose an installed AI model on the AI Post-Processing page (Dictation box → Model)."
           return .none

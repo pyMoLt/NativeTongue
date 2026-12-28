@@ -226,7 +226,7 @@ struct RecordingPageView: View {
           title: "Menu bar panel",
           caption: "Opens or closes the menu bar panel for quick switching."
         )
-        if settings.postProcessing.enabled, settings.postProcessing.commandModeEnabled {
+        if settings.postProcessing.isAIAvailable, settings.postProcessing.commandModeEnabled {
           shortcutRow(
             slot: .commandMode,
             title: "Command Mode",

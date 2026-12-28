@@ -165,7 +165,7 @@ struct DictationBoxFeature {
 
     /// The ✨ button is offered when AI post-processing and the box button are on.
     var offersAI: Bool {
-      hexSettings.postProcessing.enabled && hexSettings.postProcessing.boxButtonEnabled
+      hexSettings.postProcessing.isAIAvailable && hexSettings.postProcessing.boxButtonEnabled
     }
 
     /// True when the standalone Audio-Tape box style is active.
@@ -1631,11 +1631,11 @@ struct DictationBoxFeature {
     else { return .none }
     let post = state.targetSettings.postProcessing
     guard post.preloadOnHotkey,
-          let model = LLMModelCatalog.descriptor(id: post.boxModel, settings: post),
+          let model = LLMModelCatalog.descriptor(id: post.effectiveBoxModel, settings: post),
           llm.isInstalled(model)
     else { return .none }
     state.hasPreloadedLLM = true
-    let modelID = post.boxModel
+    let modelID = post.effectiveBoxModel
     return .run { [llm] _ in
       await llm.preload(modelID, post)
     }
@@ -1664,7 +1664,7 @@ struct DictationBoxFeature {
     guard state.offersAI || state.isCommandMode, state.aiPhase != .running(style.id) else { return .none }
     let markdown = BoxTextConverter.markdown(from: state.text.value).trimmingCharacters(in: .whitespacesAndNewlines)
     guard !markdown.isEmpty else { return .none }
-    let modelID = settings.boxModel
+    let modelID = settings.effectiveBoxModel
     guard let model = LLMModelCatalog.descriptor(id: modelID, settings: settings), llm.isInstalled(model) else {
       state.lastAction = modelID.isEmpty
         ? "⚠︎ No AI model selected — choose one under AI Post-Processing"

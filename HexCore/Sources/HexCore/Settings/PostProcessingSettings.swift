@@ -77,6 +77,11 @@ public enum LLMEndpointModel {
 	public static let id = "local-endpoint"
 }
 
+/// The pseudo model id that stands for Apple Intelligence (Foundation Models) in requests.
+public enum AppleIntelligenceModel {
+	public static let id = "apple-intelligence"
+}
+
 /// Settings of the optional local AI post-processing (all off by default).
 public struct PostProcessingSettings: Codable, Equatable, Sendable {
 	public var enabled = false
@@ -144,6 +149,19 @@ public struct PostProcessingSettings: Codable, Equatable, Sendable {
 	}
 
 	public func isPromptLookupOn(_ modelID: String) -> Bool { promptLookupModels.contains(modelID) }
+
+	/// The model a request uses: the server or Apple Intelligence when that source is chosen,
+	/// otherwise the selected built-in model.
+	public func effectiveModelID(_ selected: String) -> String {
+		switch source {
+		case .server: LLMEndpointModel.id
+		case .appleIntelligence: AppleIntelligenceModel.id
+		case .app: selected
+		}
+	}
+
+	public var effectiveAutoModel: String { effectiveModelID(autoModel) }
+	public var effectiveBoxModel: String { effectiveModelID(boxModel) }
 
 	// MARK: Styles
 
@@ -271,7 +289,7 @@ public struct PostProcessingSettings: Codable, Equatable, Sendable {
 		// Before sources existed the endpoint was chosen as a model of its own.
 		if let stored = try? c.decodeIfPresent(AISource.self, forKey: .source) {
 			source = stored
-		} else if endpoint.enabled, autoModel == LLMEndpointModel.id || boxModel == LLMEndpointModel.id {
+		} else if endpoint.legacyEnabled, autoModel == LLMEndpointModel.id || boxModel == LLMEndpointModel.id {
 			source = .server
 		}
 		// The former global thinking switch becomes the thinking choice of the selected models.
