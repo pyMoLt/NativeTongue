@@ -140,6 +140,7 @@ private struct FlowShell<Detail: View>: View {
   @ViewBuilder let detail: Detail
   @AppStorage("FlowSidebarWidth") private var sidebarWidth: Double = 0
   @AppStorage("FlowSidebarCollapsed") private var sidebarCollapsed = false
+  @State private var pulling = false
   @Environment(\.flowTheme) private var theme
 
   var body: some View {
@@ -158,8 +159,9 @@ private struct FlowShell<Detail: View>: View {
         detail
       }
       .overlay(alignment: .leading) {
-        if collapsed {
-          FlowSidebarPullZone(width: $sidebarWidth, collapsed: $sidebarCollapsed, metrics: metrics)
+        // The zone stays while a pull is under way, so the drag goes on after the sidebar opens.
+        if collapsed || pulling {
+          FlowSidebarPullZone(width: $sidebarWidth, collapsed: $sidebarCollapsed, isDragging: $pulling, metrics: metrics)
         }
       }
     }
@@ -206,11 +208,17 @@ struct FlowSidebar: View {
       iconsOnly = 52 * max(1, scale)
     }
 
-    /// The width to show for a stored width (0 = standard).
+    /// The width to show for a stored value: 0 = standard, below 0 = icons only, otherwise a
+    /// share of the standard width, so the state survives a change of text size.
     func shownWidth(_ stored: Double) -> CGFloat {
-      guard stored > 0 else { return standard }
-      let width = CGFloat(stored)
-      return width < minimum ? iconsOnly : min(width, maximum)
+      if stored < 0 { return iconsOnly }
+      guard stored > 0, stored <= 2 else { return standard }
+      return min(max(standard * CGFloat(stored), minimum), maximum)
+    }
+
+    /// The value to store for a shown width.
+    func stored(_ width: CGFloat) -> Double {
+      width <= iconsOnly ? -1 : Double(width / standard)
     }
 
     /// The width a drag proposes: below the text minimum it snaps to icons only.
@@ -376,7 +384,7 @@ private struct FlowSidebarResizeHandle: View {
           } else {
             var transaction = Transaction()
             transaction.disablesAnimations = true
-            withTransaction(transaction) { width = Double(metrics.snapped(proposed)) }
+            withTransaction(transaction) { width = metrics.stored(metrics.snapped(proposed)) }
           }
         }
         .onEnded { _ in dragStart = nil }
@@ -394,10 +402,10 @@ private struct FlowSidebarResizeHandle: View {
 private struct FlowSidebarPullZone: View {
   @Binding var width: Double
   @Binding var collapsed: Bool
+  @Binding var isDragging: Bool
   let metrics: FlowSidebar.Metrics
   @Environment(\.flowTheme) private var theme
   @State private var isHovered = false
-  @State private var isDragging = false
   @State private var pointerY: CGFloat?
   @State private var height: CGFloat = 0
   private static let grip: CGFloat = 48
@@ -441,9 +449,12 @@ private struct FlowSidebarPullZone: View {
           }
           var transaction = Transaction()
           transaction.disablesAnimations = true
-          withTransaction(transaction) { width = Double(metrics.snapped(metrics.iconsOnly + value.translation.width)) }
+          withTransaction(transaction) { width = metrics.stored(metrics.snapped(metrics.iconsOnly + value.translation.width)) }
         }
-        .onEnded { _ in isDragging = false }
+        .onEnded { _ in
+          isDragging = false
+          isHovered = false
+        }
     )
     .onTapGesture {
       withAnimation(theme.animation()) { collapsed = false }

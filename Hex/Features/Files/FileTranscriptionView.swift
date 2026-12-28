@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 struct FileTranscriptionView: View {
   @Bindable var store: StoreOf<FileTranscriptionFeature>
+  @Environment(\.flowTheme) private var theme
   @State private var isDropTargeted = false
   @State private var customPromptJobID: FileTranscriptionFeature.Job.ID?
   @State private var customPrompt = ""
@@ -35,8 +36,9 @@ struct FileTranscriptionView: View {
       VStack(alignment: .leading, spacing: FlowMetrics.groupSpacing) {
         PageHeader(title: "Files", subtitle: "Transcribe recordings and videos on this Mac", symbol: "waveform.badge.plus")
         HStack(alignment: .top, spacing: 12) {
+          // The queue column grows with the text size, so its controls never spill over.
           queue
-            .frame(width: 262)
+            .frame(width: 262 * max(1, theme.textScale))
           editor
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
