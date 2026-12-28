@@ -221,8 +221,52 @@ final class PolishChunkerTests: XCTestCase {
 		let text = [paragraph, paragraph, paragraph].joined(separator: "\n\n")
 		let chunks = PolishChunker.chunks(text, maxWords: 100)
 		XCTAssertGreaterThan(chunks.count, 1)
-		XCTAssertTrue(chunks.allSatisfy { PolishGuard.words($0).count <= 100 })
+		// The size is a guide: sections end at the next sentence or paragraph end, never past twice the size.
+		XCTAssertTrue(chunks.allSatisfy { PolishGuard.words($0).count <= 200 })
+		XCTAssertTrue(chunks.allSatisfy { $0.hasSuffix(".") })
 		XCTAssertEqual(chunks.flatMap { PolishGuard.words($0) }.count, PolishGuard.words(text).count)
+	}
+
+	/// Decimals, dates and abbreviations are no sentence ends, so a section never ends inside them.
+	func testSectionsNeverEndInsideNumbersOrAbbreviations() {
+		let sentence = "Der Patient bekommt 2.5 mg Ramipril am 14.3. um 9 Uhr, z. B. nach dem Frühstück mit Dr. Meier. "
+		let text = String(repeating: sentence, count: 12)
+		let split = PolishChunker.split(text, maxWords: 40)
+		XCTAssertGreaterThan(split.chunks.count, 2)
+		for chunk in split.chunks {
+			XCTAssertTrue(chunk.hasSuffix("Meier."), chunk)
+			XCTAssertTrue(chunk.hasPrefix("Der Patient"), chunk)
+		}
+		XCTAssertEqual(PolishChunker.join(split.chunks, separators: split.separators), text.trimmingCharacters(in: .whitespaces))
+	}
+
+	/// Once the size is reached, a paragraph end shortly after is preferred to the next sentence end.
+	func testAParagraphEndShortlyAfterIsPreferred() {
+		let sentence = "Hier steht ein ganz normaler Satz mit zehn Wörtern drin. "
+		let first = String(repeating: sentence, count: 6).trimmingCharacters(in: .whitespaces)
+		let second = String(repeating: sentence, count: 6).trimmingCharacters(in: .whitespaces)
+		let text = first + "\n\n" + second
+		let split = PolishChunker.split(text, maxWords: 50, hardMaxWords: 200)
+		XCTAssertEqual(split.chunks, [first, second])
+		XCTAssertEqual(split.separators, ["\n\n", ""])
+	}
+
+	/// Text without any punctuation is cut between words, never past the hard limit.
+	func testTextWithoutPunctuationIsCutAtTheHardLimit() {
+		let text = Array(repeating: "wort", count: 500).joined(separator: " ")
+		let split = PolishChunker.split(text, maxWords: 100)
+		XCTAssertGreaterThan(split.chunks.count, 1)
+		XCTAssertTrue(split.chunks.allSatisfy { PolishGuard.words($0).count <= 200 })
+		XCTAssertEqual(PolishChunker.join(split.chunks, separators: split.separators), text)
+	}
+
+	/// A very small rest joins the section before it; line breaks inside a paragraph stay as they were.
+	func testSmallRestJoinsThePreviousSectionAndLineBreaksStay() {
+		let sentence = "Ein Satz mit genau acht Wörtern steht hier.\n"
+		let text = String(repeating: sentence, count: 13) + "Kurz."
+		let split = PolishChunker.split(text, maxWords: 50)
+		XCTAssertFalse(split.chunks.contains("Kurz."))
+		XCTAssertEqual(PolishChunker.join(split.chunks, separators: split.separators), text)
 	}
 
 	/// A long paragraph split at sentences must not gain paragraph breaks.

@@ -149,6 +149,17 @@ final class PostProcessingTests: XCTestCase {
     XCTAssertFalse(LLMHost.issues(of: "Der Patient bekommt heute 50 mg Ramipril am Morgen.", looped: false, request: checked).isEmpty)
   }
 
+  /// A small model that returns the example from the instructions instead of the text fails the check.
+  func testExampleFromTheInstructionsIsNotAccepted() {
+    let style = AIStyleCatalog.builtIns.first { $0.id == AIStyleCatalog.cleanID }!
+    let input = "ähm der patient bekommt 2,5 mg rivaroxaban einmal täglich"
+    let request = PolishRequest(text: input, style: style, modelID: "qwen35-0.8b-8bit", settings: PostProcessingSettings())
+    let echo = "Befund: keine Blutung (links). Das Wort Klammer steht im Bericht."
+    XCTAssertTrue(LLMHost.issues(of: echo, looped: false, request: request).contains { $0.kind == .metaAnswer })
+    XCTAssertFalse(LLMHost.issues(of: "Der Patient bekommt 2,5 mg Rivaroxaban einmal täglich.", looped: false, request: request)
+      .contains { $0.kind == .metaAnswer })
+  }
+
   /// Single AI changes go back to the original by a click or a selection; the rest of the AI
   /// version and the line breaks stay.
   func testBoxAIChangesCanKeepTheOriginalOneByOne() async {

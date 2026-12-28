@@ -59,25 +59,45 @@ enum AppleIntelligence {
   /// text and answer together.
   static let maxWordsPerPart = 500
 
-  /// Runs the style on Apple's model, part by part for long texts. `retry` samples instead of
-  /// decoding greedily, so a second attempt can differ.
+  enum Failure: Error, LocalizedError {
+    /// The style works on the whole text, and the text does not fit the on-device context.
+    case textTooLong
+
+    var errorDescription: String? {
+      String(localized: "The text is too long for Apple Intelligence in this style.")
+    }
+  }
+
+  /// Runs the style on Apple's model. Styles that work section by section (`splits`) are split
+  /// into parts that fit the context; any other style needs the whole text to fit. `retry` samples
+  /// instead of decoding greedily, so a second attempt can differ. `sectionTimeout` (seconds)
+  /// applies to each part.
   static func generate(
-    system: String, text: String, factor: Double, retry: Bool, onText: (@Sendable (String) -> Void)?
+    system: String, text: String, factor: Double, splits: Bool, retry: Bool, sectionTimeout: Int,
+    onText: (@Sendable (String) -> Void)?
   ) async throws -> String {
-    let model = SystemLanguageModel(useCase: .general, guardrails: .permissiveContentTransformations)
     let instructions = system + "\n\nThe person's locale is \(Locale.current.identifier). Answer in the language of the text."
-    let split = PolishChunker.split(text, maxWords: maxWordsPerPart)
+    let split: PolishChunker.Split
+    if splits {
+      split = PolishChunker.split(text, maxWords: maxWordsPerPart * 7 / 10, hardMaxWords: maxWordsPerPart)
+    } else {
+      guard text.split(whereSeparator: \.isWhitespace).count <= maxWordsPerPart else { throw Failure.textTooLong }
+      split = PolishChunker.Split(chunks: [text], separators: [""])
+    }
     var done: [String] = []
     for part in split.chunks {
       try Task.checkCancellation()
-      let session = LanguageModelSession(model: model, instructions: instructions)
-      let options = GenerationOptions(
-        sampling: retry ? .random(top: 40, seed: 7) : .greedy,
-        temperature: retry ? 0.6 : nil,
-        maximumResponseTokens: PolishPrompt.maxTokens(for: part, factor: factor)
-      )
-      let response = try await session.respond(to: PolishPrompt.user(part), options: options)
-      done.append(PolishOutputSanitizer.clean(response.content, input: part))
+      let content = try await withTimeout(seconds: sectionTimeout) {
+        let model = SystemLanguageModel(useCase: .general, guardrails: .permissiveContentTransformations)
+        let session = LanguageModelSession(model: model, instructions: instructions)
+        let options = GenerationOptions(
+          sampling: retry ? .random(top: 40, seed: 7) : .greedy,
+          temperature: retry ? 0.6 : nil,
+          maximumResponseTokens: PolishPrompt.maxTokens(for: part, factor: factor)
+        )
+        return try await session.respond(to: PolishPrompt.user(part), options: options).content
+      }
+      done.append(PolishOutputSanitizer.clean(content, input: part))
       onText?(PolishChunker.join(done, separators: split.separators))
     }
     return PolishChunker.join(done, separators: split.separators)

@@ -1,4 +1,5 @@
 import Foundation
+import NaturalLanguage
 
 /// A difference between the original dictation and the AI result that the
 /// safety check considers risky.
@@ -334,9 +335,8 @@ public enum PolishGuard {
 
 /// Splits long dictations so a small model never has to rewrite pages at once.
 public enum PolishChunker {
-	/// Chunks plus the separator that followed each one in the input
-	/// (`"\n\n"` between paragraphs, `" "` inside a split paragraph); the last
-	/// separator is empty. `join` restores exactly this structure.
+	/// Chunks plus the whitespace that followed each one in the input; the last separator is
+	/// empty. `join` restores exactly this structure.
 	public struct Split: Equatable, Sendable {
 		public var chunks: [String]
 		public var separators: [String]
@@ -347,64 +347,156 @@ public enum PolishChunker {
 		}
 	}
 
-	/// Paragraphs are kept whole when possible; long ones split at sentence ends.
 	public static func chunks(_ text: String, maxWords: Int = 160) -> [String] {
 		split(text, maxWords: maxWords).chunks
 	}
 
-	public static func split(_ text: String, maxWords: Int = 160) -> Split {
-		guard PolishGuard.words(text).count > maxWords else { return Split(chunks: [text], separators: [""]) }
-		var result = Split(chunks: [], separators: [])
-		func emit(_ chunk: String, separator: String) {
-			result.chunks.append(chunk)
-			result.separators.append(separator)
+	/// Sections of about `maxWords` words. The size is a guide, not a cut: a section ends at the
+	/// next boundary once the size is reached, and a paragraph end shortly after is preferred to a
+	/// sentence end. Sentences come from `NLTokenizer`, so decimals, dates and abbreviations
+	/// ("2.5 mg", "14.3.", "z. B.") stay whole. No section grows past `hardMaxWords`
+	/// (default twice the size); only text without a sentence end that long is cut at a comma or
+	/// between words. A very small last section joins the one before it.
+	public static func split(_ text: String, maxWords: Int = 160, hardMaxWords: Int? = nil) -> Split {
+		let total = PolishGuard.words(text).count
+		guard maxWords > 0, total > maxWords else { return Split(chunks: [text], separators: [""]) }
+		let hardMax = max(hardMaxWords ?? maxWords * 2, maxWords)
+		let units = units(of: text, hardMaxWords: hardMax)
+		var chunks: [String] = []
+		var separators: [String] = []
+		var current = ""
+		var currentWords = 0
+		var pendingSeparator = ""
+		func close(separator: String) {
+			chunks.append(current)
+			separators.append(separator)
+			current = ""
+			currentWords = 0
 		}
-		var current: [String] = []
-		var count = 0
-		func flush() {
-			if !current.isEmpty { emit(current.joined(separator: "\n\n"), separator: "\n\n") }
-			current = []
-			count = 0
+		for (index, unit) in units.enumerated() {
+			// Never past the hard limit: close before a unit that would exceed it.
+			if currentWords > 0, currentWords + unit.words > hardMax {
+				close(separator: pendingSeparator)
+			} else if currentWords > 0 {
+				current += pendingSeparator
+			}
+			current += unit.text
+			currentWords += unit.words
+			pendingSeparator = unit.separator
+			guard index < units.count - 1, currentWords >= maxWords else { continue }
+			if unit.endsParagraph || !paragraphEndsSoon(after: index, in: units, within: maxWords / 2) {
+				close(separator: unit.separator)
+			}
 		}
-		for paragraph in text.components(separatedBy: "\n\n") {
-			let paragraphWords = PolishGuard.words(paragraph).count
-			if paragraphWords > maxWords {
-				flush()
-				var sentenceChunk = ""
-				var sentenceWords = 0
-				for sentence in sentences(paragraph) {
-					let words = PolishGuard.words(sentence).count
-					if sentenceWords + words > maxWords, !sentenceChunk.isEmpty {
-						emit(sentenceChunk.trimmingCharacters(in: .whitespaces), separator: " ")
-						sentenceChunk = ""
-						sentenceWords = 0
-					}
-					sentenceChunk += sentence
-					sentenceWords += words
-				}
-				if !sentenceChunk.isEmpty { emit(sentenceChunk.trimmingCharacters(in: .whitespaces), separator: "\n\n") }
+		if !current.isEmpty { close(separator: "") }
+		if chunks.count > 1, PolishGuard.words(chunks[chunks.count - 1]).count < maxWords / 4,
+		   PolishGuard.words(chunks[chunks.count - 2]).count + PolishGuard.words(chunks[chunks.count - 1]).count <= hardMax {
+			let last = chunks.removeLast()
+			separators.removeLast()
+			chunks[chunks.count - 1] += separators[separators.count - 1] + last
+		}
+		if !separators.isEmpty { separators[separators.count - 1] = "" }
+		return Split(chunks: chunks, separators: separators)
+	}
+
+	/// A piece the sections are built from: a paragraph, a sentence, or (text without sentence
+	/// ends) a run of words; `separator` is the whitespace after it.
+	struct Unit {
+		var text: String
+		var separator: String
+		var words: Int
+		var endsParagraph: Bool
+	}
+
+	private static func paragraphEndsSoon(after index: Int, in units: [Unit], within words: Int) -> Bool {
+		var ahead = 0
+		var next = index + 1
+		while next < units.count {
+			ahead += units[next].words
+			if ahead > words { return false }
+			if units[next].endsParagraph { return true }
+			next += 1
+		}
+		return false
+	}
+
+	static func units(of text: String, hardMaxWords: Int) -> [Unit] {
+		let recognizer = NLLanguageRecognizer()
+		recognizer.processString(String(text.prefix(2_000)))
+		let language = recognizer.dominantLanguage
+		var result: [Unit] = []
+		for (paragraph, gap) in paragraphs(text) {
+			let words = PolishGuard.words(paragraph).count
+			if words <= hardMaxWords / 2 {
+				result.append(Unit(text: paragraph, separator: gap, words: words, endsParagraph: true))
 				continue
 			}
-			if count + paragraphWords > maxWords { flush() }
-			current.append(paragraph)
-			count += paragraphWords
+			let parts = sentences(paragraph, language: language).flatMap { cut($0.text, space: $0.space, hardMaxWords: hardMaxWords) }
+			for (index, part) in parts.enumerated() {
+				let last = index == parts.count - 1
+				result.append(Unit(text: part.text, separator: last ? gap : part.space, words: PolishGuard.words(part.text).count, endsParagraph: last))
+			}
 		}
-		flush()
-		if !result.separators.isEmpty { result.separators[result.separators.count - 1] = "" }
 		return result
 	}
 
-	static func sentences(_ text: String) -> [String] {
-		var result: [String] = []
+	/// Paragraphs (separated by a blank line) with the whitespace that follows each.
+	static func paragraphs(_ text: String) -> [(text: String, gap: String)] {
+		let pattern = try! NSRegularExpression(pattern: #"[ \t]*\n[ \t]*\n\s*"#)
+		let ns = text as NSString
+		var result: [(String, String)] = []
+		var start = 0
+		for match in pattern.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+			let body = ns.substring(with: NSRange(location: start, length: match.range.location - start))
+			if !body.isEmpty { result.append((body, ns.substring(with: match.range))) }
+			start = match.range.location + match.range.length
+		}
+		let tail = ns.substring(from: start)
+		let trimmed = tail.replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression)
+		if !trimmed.isEmpty { result.append((trimmed, String(tail.dropFirst(trimmed.count)))) }
+		return result
+	}
+
+	/// Sentences of a paragraph with the whitespace after each.
+	static func sentences(_ paragraph: String, language: NLLanguage? = nil) -> [(text: String, space: String)] {
+		let tokenizer = NLTokenizer(unit: .sentence)
+		tokenizer.string = paragraph
+		if let language { tokenizer.setLanguage(language) }
+		var result: [(String, String)] = []
+		tokenizer.enumerateTokens(in: paragraph.startIndex ..< paragraph.endIndex) { range, _ in
+			let token = String(paragraph[range])
+			let core = token.replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression)
+			result.append((core, String(token.dropFirst(core.count))))
+			return true
+		}
+		return result.isEmpty ? [(paragraph, "")] : result
+	}
+
+	/// A sentence longer than the hard limit (dictation without punctuation): cut after a comma,
+	/// semicolon or colon once half the limit is reached, otherwise between words at the limit.
+	static func cut(_ sentence: String, space: String, hardMaxWords: Int) -> [(text: String, space: String)] {
+		guard PolishGuard.words(sentence).count > hardMaxWords else { return [(sentence, space)] }
+		let tokens = sentence.matches(of: /\S+\s*/).map { String($0.output) }
+		var result: [(String, String)] = []
 		var current = ""
-		for character in text {
-			current.append(character)
-			if ".!?".contains(character) {
-				result.append(current)
+		var count = 0
+		for token in tokens {
+			current += token
+			count += 1
+			let word = token.trimmingCharacters(in: .whitespaces)
+			let clauseEnd = word.hasSuffix(",") || word.hasSuffix(";") || word.hasSuffix(":")
+			if count >= hardMaxWords || (count >= hardMaxWords / 2 && clauseEnd) {
+				let core = current.replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression)
+				result.append((core, String(current.dropFirst(core.count))))
 				current = ""
+				count = 0
 			}
 		}
-		if !current.isEmpty { result.append(current) }
+		if !current.isEmpty {
+			let core = current.replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression)
+			result.append((core, String(current.dropFirst(core.count))))
+		}
+		if let lastIndex = result.indices.last { result[lastIndex].1 = space }
 		return result
 	}
 

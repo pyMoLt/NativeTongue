@@ -14861,6 +14861,16 @@
         }
       }
     },
+    "The text is too long for Apple Intelligence in this style." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Text ist für Apple Intelligence in diesem Stil zu lang."
+          }
+        }
+      }
+    },
     "The transcript and its timings stay unchanged." : {
       "localizations" : {
         "de" : {

@@ -254,16 +254,17 @@ actor LLMHost {
       let started = Date()
       let priority = Self.performance(for: request).resolvedPriority(onACPower: PowerSourceMonitor.shared.isOnACPower)
       let timeout = request.timeoutSeconds ?? request.settings.timeoutSeconds
-      var (ai, looped) = try await withTimeout(seconds: timeout) { [engine] in
-        try await EnginePriority.run(priority) { try await Self.generate(request, engine: engine, onText: onText) }
+      // The time limit applies to each section, so long texts are not cut off as a whole.
+      var (ai, looped) = try await EnginePriority.run(priority) { [engine] in
+        try await Self.generate(request, engine: engine, sectionTimeout: timeout, onText: onText)
       }
       guard !Task.isCancelled else { return fallback }
       var issues = Self.issues(of: ai, looped: looped, request: request)
       if Self.shouldRetry(request, issues: issues) {
         var retry = request
         retry.samplingOverride = Self.retrySampling(for: request)
-        if let second = try? await withTimeout(seconds: timeout, operation: { [engine] in
-          try await EnginePriority.run(priority) { try await Self.generate(retry, engine: engine, onText: onText) }
+        if let second = try? await EnginePriority.run(priority, { [engine] in
+          try await Self.generate(retry, engine: engine, sectionTimeout: timeout, onText: onText)
         }), !Task.isCancelled {
           let secondIssues = Self.issues(of: second.text, looped: second.looped, request: request)
           llmLogger.notice("AI result retried once; issues \(issues.count) -> \(secondIssues.count)")
@@ -298,15 +299,16 @@ actor LLMHost {
     let factor = request.style.outputFactor
     do {
       let started = Date()
-      var ai = try await withTimeout(seconds: timeout) {
-        try await AppleIntelligence.generate(system: system, text: original, factor: factor, retry: false, onText: onText)
-      }
+      let splits = request.chunked ?? request.style.chunked
+      var ai = try await AppleIntelligence.generate(
+        system: system, text: original, factor: factor, splits: splits, retry: false, sectionTimeout: timeout, onText: onText
+      )
       guard !Task.isCancelled else { return PolishOutcome(text: original, original: original, aiText: nil, issues: [], failed: true) }
       var issues = Self.issues(of: ai, looped: false, request: request)
       if Self.shouldRetry(request, issues: issues),
-         let second = try? await withTimeout(seconds: timeout, operation: {
-           try await AppleIntelligence.generate(system: system, text: original, factor: factor, retry: true, onText: onText)
-         }), !Task.isCancelled {
+         let second = try? await AppleIntelligence.generate(
+           system: system, text: original, factor: factor, splits: splits, retry: true, sectionTimeout: timeout, onText: onText
+         ), !Task.isCancelled {
         let secondIssues = Self.issues(of: second, looped: false, request: request)
         if secondIssues.count < issues.count { (ai, issues) = (second, secondIssues) }
       }
@@ -329,15 +331,13 @@ actor LLMHost {
       let started = Date()
       // The profile's limit, or longer when the request asks for more (long files).
       let timeout = max(request.settings.endpoint.timeoutSeconds, request.timeoutSeconds ?? 0)
-      var (ai, _) = try await withTimeout(seconds: timeout) {
-        try await Self.generate(request, engine: nil, onText: onText)
-      }
+      var (ai, _) = try await Self.generate(request, engine: nil, sectionTimeout: timeout, onText: onText)
       guard !Task.isCancelled else { return nil }
       var issues = Self.issues(of: ai, looped: false, request: request)
       if Self.shouldRetry(request, issues: issues) {
         var retry = request
         retry.samplingOverride = Self.retrySampling(for: request)
-        if let second = try? await withTimeout(seconds: timeout, operation: { try await Self.generate(retry, engine: nil, onText: onText) }),
+        if let second = try? await Self.generate(retry, engine: nil, sectionTimeout: timeout, onText: onText),
            !Task.isCancelled {
           let secondIssues = Self.issues(of: second.text, looped: false, request: request)
           if secondIssues.count < issues.count { (ai, issues) = (second.text, secondIssues) }
@@ -366,7 +366,23 @@ actor LLMHost {
       lenient: request.purpose != .normalDictation, outputFactor: guardOn ? request.style.outputFactor : nil
     )
     if looped, !issues.contains(where: { $0.kind == .repetition }) { issues.append(PolishGuardIssue(kind: .repetition)) }
+    // Small models sometimes return the example from the instructions instead of the text.
+    let system = PolishPrompt.system(for: request.style, settings: request.settings, context: request.context)
+    if !issues.contains(where: { $0.kind == .metaAnswer }), echoesInstructions(result, system: system, input: request.text) {
+      issues.append(PolishGuardIssue(kind: .metaAnswer))
+    }
     return issues
+  }
+
+  /// True when the result is text from the instructions (an example) that the input does not contain.
+  static func echoesInstructions(_ result: String, system: String, input: String) -> Bool {
+    func normalized(_ text: String) -> String {
+      text.lowercased().filter { $0.isLetter || $0.isNumber || $0 == " " }
+        .split(separator: " ").joined(separator: " ")
+    }
+    let answer = normalized(result)
+    guard answer.count >= 24 else { return false }
+    return normalized(system).contains(answer) && !normalized(input).contains(answer)
   }
 
   /// One retry when the result failed and the user allows retries for this purpose.
@@ -425,8 +441,9 @@ actor LLMHost {
 
   /// Runs the style on the built-in engine, or on the external endpoint when `engine` is nil.
   /// `looped` is true when the loop guard stopped a part.
+  /// Runs the style section by section; `sectionTimeout` (seconds) applies to each section.
   private static func generate(
-    _ request: PolishRequest, engine: LocalLLMEngine?, onText: (@Sendable (String) -> Void)?
+    _ request: PolishRequest, engine: LocalLLMEngine?, sectionTimeout: Int, onText: (@Sendable (String) -> Void)?
   ) async throws -> (text: String, looped: Bool) {
     let system = PolishPrompt.system(for: request.style, settings: request.settings, context: request.context)
     let factor = request.style.outputFactor
@@ -478,27 +495,33 @@ actor LLMHost {
         onText?(prefix.isEmpty ? current : PolishChunker.join(finished + [current], separators: separators))
       }
       let raw: String
+      let sectionOptions = options
       if let engine {
-        raw = try await engine.generate(
-          system: system,
-          user: PolishPrompt.user(part),
-          maxTokens: budget + thinkingBudget,
-          stopSequences: PolishOutputSanitizer.generationStopSequences,
-          options: options,
-          onText: stream
-        )
+        raw = try await withTimeout(seconds: sectionTimeout) {
+          try await engine.generate(
+            system: system,
+            user: PolishPrompt.user(part),
+            maxTokens: budget + thinkingBudget,
+            stopSequences: PolishOutputSanitizer.generationStopSequences,
+            options: sectionOptions,
+            onText: stream
+          )
+        }
         if await engine.lastStats?.loopDetected == true { looped = true }
       } else {
-        raw = try await LocalEndpointClient.generate(
-          request.settings.endpoint,
-          system: system,
-          user: PolishPrompt.user(part),
-          maxTokens: budget + thinkingBudget,
-          stopSequences: PolishOutputSanitizer.generationStopSequences,
-          gpuPowerLimitWatts: powerLimitWatts,
-          sampling: sampling,
-          onText: stream
-        )
+        let endpoint = request.settings.endpoint
+        raw = try await withTimeout(seconds: sectionTimeout) {
+          try await LocalEndpointClient.generate(
+            endpoint,
+            system: system,
+            user: PolishPrompt.user(part),
+            maxTokens: budget + thinkingBudget,
+            stopSequences: PolishOutputSanitizer.generationStopSequences,
+            gpuPowerLimitWatts: powerLimitWatts,
+            sampling: sampling,
+            onText: stream
+          )
+        }
       }
       // Reasoning cut off, or nothing but reasoning: the original text is used (marked as failed).
       let reasoning = PolishReasoning.strip(raw)
@@ -608,7 +631,7 @@ actor LLMHost {
 }
 
 /// Runs `operation`, cancelling it after `seconds` (0 = no limit).
-private func withTimeout<T: Sendable>(seconds: Int, operation: @escaping @Sendable () async throws -> T) async throws -> T {
+func withTimeout<T: Sendable>(seconds: Int, operation: @escaping @Sendable () async throws -> T) async throws -> T {
   guard seconds > 0 else { return try await operation() }
   return try await withThrowingTaskGroup(of: T.self) { group in
     group.addTask { try await operation() }
