@@ -318,7 +318,9 @@ actor LLMHost {
     guard AppleIntelligence.state().isAvailable else {
       return PolishOutcome(text: original, original: original, aiText: nil, issues: [], failed: false)
     }
-    let system = PolishPrompt.system(for: request.style, settings: request.settings, context: request.context)
+    let (system, plain) = AppleIntelligence.instruction(
+      for: request.style, fallback: PolishPrompt.system(for: request.style, settings: request.settings, context: request.context)
+    )
     let timeout = request.timeoutSeconds ?? request.settings.timeLimit(for: request.purpose)
     do {
       let started = Date()
@@ -334,7 +336,7 @@ actor LLMHost {
       let write: SectionWriter = { job, partial in
         let text = try await AppleIntelligence.respond(
           system: job.system ?? system, text: job.input, factor: job.factor ?? factor, retry: job.retry,
-          timeout: timeout
+          timeout: timeout, plain: plain && job.system == nil
         )
         partial(text)
         return (text, false)

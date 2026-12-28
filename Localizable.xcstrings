@@ -1056,6 +1056,16 @@
         }
       }
     },
+    "AI only" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur KI"
+          }
+        }
+      }
+    },
     "AI performance" : {
       "localizations" : {
         "de" : {
@@ -2198,6 +2208,16 @@
         }
       }
     },
+    "Apple speech recognition" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple-Spracherkennung"
+          }
+        }
+      }
+    },
     "Apple speech recognition does not support %@ on this Mac." : {
       "localizations" : {
         "de" : {
@@ -2907,16 +2927,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Für den Einsatz auf dem Gerät gebaut und sehr schnell. Deutsch wird offiziell unterstützt; eine gute leichte Wahl für automatisches Bereinigen."
-          }
-        }
-      }
-    },
-    "Built into macOS, small system download. Fewer features (experimental)." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In macOS eingebaut, kleiner Systemdownload. Weniger Funktionen (experimentell)."
           }
         }
       }
@@ -3665,7 +3675,14 @@
       }
     },
     "Cohere Transcribe 2" : {
-      "shouldTranslate" : false
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cohere Transcribe 2"
+          }
+        }
+      }
     },
     "Cohere Transcribe 2 Nano (Core AI) is not installed. Install it under Models." : {
       "localizations" : {
@@ -6254,6 +6271,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Deutsch"
+          }
+        }
+      }
+    },
+    "German and English · built into macOS, no large download" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deutsch und Englisch · in macOS eingebaut, kein großer Download"
           }
         }
       }
@@ -8978,6 +9005,16 @@
         }
       }
     },
+    "Most accurate · German, English and more" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Am genauesten · Deutsch, Englisch und mehr"
+          }
+        }
+      }
+    },
     "Motion" : {
       "localizations" : {
         "de" : {
@@ -10058,6 +10095,16 @@
         }
       }
     },
+    "One is enough to start." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eins reicht für den Start."
+          }
+        }
+      }
+    },
     "One line shown in the style list." : {
       "localizations" : {
         "de" : {
@@ -10439,16 +10486,6 @@
         }
       }
     },
-    "Or: Apple speech recognition" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Oder: Apple-Spracherkennung"
-          }
-        }
-      }
-    },
     "Original" : {
       "localizations" : {
         "de" : {
@@ -10616,6 +10653,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Parakeet-CTC-Booster"
+          }
+        }
+      }
+    },
+    "Parakeet Ultra" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parakeet Ultra"
           }
         }
       }
@@ -12089,6 +12136,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reguläre Ausdrücke für jedes Transkript."
+          }
+        }
+      }
+    },
+    "Reliable punctuation · many languages" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuverlässige Satzzeichen · viele Sprachen"
           }
         }
       }
@@ -16385,6 +16442,16 @@
         }
       }
     },
+    "Very fast on the Neural Engine · German, English and more" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sehr schnell auf der Neural Engine · Deutsch, Englisch und mehr"
+          }
+        }
+      }
+    },
     "Very reliable in Literal mode" : {
       "localizations" : {
         "de" : {
@@ -16657,7 +16724,14 @@
       }
     },
     "Whisper Large v3 Turbo" : {
-      "shouldTranslate" : false
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Whisper Large v3 Turbo"
+          }
+        }
+      }
     },
     "Whisper Large v3 Turbo on MLX at full FP16 precision. Same model as the 8-bit version at full precision and twice the size." : {
       "localizations" : {

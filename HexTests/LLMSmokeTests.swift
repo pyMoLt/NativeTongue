@@ -187,6 +187,47 @@ final class LLMSmokeTests: XCTestCase {
     try report.write(to: directory.appendingPathComponent("server-batching.txt"), atomically: true, encoding: .utf8)
   }
 
+  /// Apple Intelligence through the production pipeline, when the on-device model is available:
+  /// a short clean-up and a long meeting as key facts (split into parts that fit the context).
+  func testAppleIntelligenceSource() async throws {
+    guard AppleIntelligence.state().isAvailable else { throw XCTSkip("Apple Intelligence is not available") }
+    var settings = PostProcessingSettings()
+    settings.source = .appleIntelligence
+    settings.retry.files = true
+    let host = LLMHost()
+    let directory = URL(fileURLWithPath: "/private/tmp/LocalASR-LLM", isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    var report = ""
+
+    let short = "also ähm ich wollte nur sagen dass das meeting morgen um zehn uhr nicht stattfindet sondern erst am donnerstag um 14 uhr"
+    var started = Date()
+    let clean = await host.polish(
+      PolishRequest(text: short, style: AIStyleCatalog.clean, modelID: AppleIntelligenceModel.id, settings: settings),
+      keepAIResultOnIssues: true, onText: nil
+    )
+    report += "clean \(String(format: "%.1f", Date().timeIntervalSince(started))) s, failed \(clean.failed), issues \(clean.issues.map(\.kind.rawValue))\n\(clean.aiText ?? "-")\n\n"
+    XCTAssertFalse(clean.failed)
+    XCTAssertTrue((clean.aiText ?? "").contains("14"), clean.aiText ?? "")
+
+    let topics = ["Serverumzug", "Budget", "Schulung", "Webseite", "Datenbank", "Urlaubsplanung", "Druckerkauf", "Sicherheitsaudit",
+                  "Kundentermin", "Messestand", "Newsletter", "Lieferant"]
+    let meeting = topics.enumerated().map { index, topic in
+      "Anna: Kommen wir zum Thema \(topic). Ben hat die Zahlen geprüft, es gibt zwei Möglichkeiten und eine ist deutlich günstiger. "
+        + "Wir entscheiden uns beim Thema \(topic) für die günstigere Möglichkeit, Ben kümmert sich bis zum \(index + 3). März darum. "
+        + "Ben: Einverstanden. Offen ist beim Thema \(topic) nur noch, wer die Abnahme macht; das klären wir beim nächsten Treffen."
+    }.joined(separator: "\n\n")
+    let keyFacts = try XCTUnwrap(AIStyleCatalog.builtIn(id: AIStyleCatalog.keyFactsID))
+    started = Date()
+    let facts = await host.polish(
+      PolishRequest(text: meeting, style: keyFacts, modelID: AppleIntelligenceModel.id, settings: settings, purpose: .file),
+      keepAIResultOnIssues: true, onText: nil
+    )
+    report += "key facts \(String(format: "%.1f", Date().timeIntervalSince(started))) s, failed \(facts.failed), issues \(facts.issues.map(\.kind.rawValue)), notice \(facts.notice ?? "-")\n\(facts.text)\n"
+    try report.write(to: directory.appendingPathComponent("apple-intelligence.txt"), atomically: true, encoding: .utf8)
+    XCTAssertFalse(facts.failed, facts.notice ?? facts.text)
+    XCTAssertTrue(facts.text.contains("Serverumzug") && facts.text.contains("Lieferant"), facts.text)
+  }
+
   func testConciseDefaultPreservesEverydayTextAndCodeSwitching() async throws {
     let settings = PostProcessingSettings()
     let modelID = "qwen35-2b-8bit"

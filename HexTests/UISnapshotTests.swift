@@ -480,6 +480,7 @@ final class UISnapshotTests: XCTestCase {
     onboarding.microphonePermission = .granted
     onboarding.accessibilityPermission = .notDetermined
     try render(OnboardingView(store: makeStore(onboarding)), name: "13-onboarding", size: NSSize(width: 620, height: 470))
+    try render(OnboardingView(store: makeStore(onboarding), step: 2), name: "13b-onboarding-modell", size: NSSize(width: 620, height: 470))
   }
 
   /// Pages for text processing (commands, vocabulary with snippets and

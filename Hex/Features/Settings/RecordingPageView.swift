@@ -58,7 +58,7 @@ struct RecordingPageView: View {
       .flowRow("Stop key")
       FlowSegmented(
         selection: Binding(get: { settings.stopAIFirst }, set: { value in store.$hexSettings.withLock { $0.stopAIFirst = value } }),
-        options: [FlowOption(true, "AI first"), FlowOption(false, "Everything")]
+        options: [FlowOption(true, "AI only"), FlowOption(false, "Everything")]
       )
       .flowRow("Stops", caption: settings.stopAIFirst ? "A press stops the AI; a second one right after stops the dictation." : nil)
     }

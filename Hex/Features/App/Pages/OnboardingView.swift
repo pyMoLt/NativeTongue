@@ -6,9 +6,13 @@ import SwiftUI
 struct OnboardingView: View {
   @Bindable var store: StoreOf<AppFeature>
   @Environment(\.flowTheme) private var theme
-  @State private var step = 0
+  @State private var step: Int
   @State private var isImporterPresented = false
-  private let recommendedModel = "openai_whisper-large-v3-v20240930_turbo"
+
+  init(store: StoreOf<AppFeature>, step: Int = 0) {
+    self.store = store
+    _step = State(initialValue: step)
+  }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -85,68 +89,48 @@ struct OnboardingView: View {
     }
   }
 
+  /// The models offered at the start: one is enough, more are under Models.
+  private static let startModels: [(name: String, title: String, detail: String)] = [
+    ("parakeet-ultra-coreml", "Parakeet Ultra", "Very fast on the Neural Engine · German, English and more"),
+    ("cohere-transcribe-2-8bit-mlx", "Cohere Transcribe 2", "Most accurate · German, English and more"),
+    ("whisper-large-v3-turbo-8bit-mlx", "Whisper Large v3 Turbo", "Reliable punctuation · many languages"),
+    ("apple-speechanalyzer-dictation", "Apple speech recognition", "German and English · built into macOS, no large download"),
+  ]
+
   private var model: some View {
-    let installed = store.settings.modelDownload.availableModels.first { $0.name == recommendedModel }?.isDownloaded ?? false
-    let downloading = store.settings.modelDownload.downloadingModelName == recommendedModel
-    return VStack(alignment: .leading, spacing: 12) {
-      title("Install a model", "Recommended: Whisper Large v3 Turbo – reliable punctuation, many languages.", symbol: "cpu")
-      FlowBlock {
-        HStack {
-          VStack(alignment: .leading, spacing: 4) {
-            Text("Whisper Large v3 Turbo").flowFont(.headline)
-            Text("\((try? LocalASRModelCatalog.descriptor(named: recommendedModel))?.storageSize ?? "~1.64 GB") · German and English, automatic language").flowFont(.caption).foregroundStyle(.secondary)
-            LocalASRLiteralRating.reliable.badge
-          }
-          Spacer()
-          if installed {
-            Label("Installed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-          } else if downloading {
-            ProgressView(value: store.settings.modelDownload.downloadProgress).frame(width: 120)
-          } else {
-            Button {
-              store.send(.settings(.modelDownload(.selectModel(recommendedModel))))
-              store.send(.settings(.modelDownload(.downloadModel(recommendedModel))))
-            } label: {
-              Label("Install", systemImage: "arrow.down.circle")
-            }
-            .buttonStyle(.flowPrimary)
-          }
+    VStack(alignment: .leading, spacing: 10) {
+      title("Choose a model", "One is enough to start.", symbol: "cpu")
+      FlowGroup {
+        ForEach(Self.startModels, id: \.name) { entry in
+          modelChoice(entry.name, title: entry.title, detail: entry.detail)
         }
       }
-      appleSpeechChoice
       Text("More models under Models. Nothing downloads unless you choose it.")
         .flowFont(.callout)
         .foregroundStyle(.secondary)
     }
   }
 
-  /// Apple's speech recognition as a lighter start: a small system download instead of a model.
-  private var appleSpeechChoice: some View {
-    let name = "apple-speechanalyzer-dictation"
-    let entry = store.settings.modelDownload.availableModels.first { $0.name == name }
-    let installed = entry?.isDownloaded ?? false
-    let downloading = store.settings.modelDownload.downloadingModelName == name
-    return FlowBlock {
-      HStack {
-        VStack(alignment: .leading, spacing: 4) {
-          Text("Or: Apple speech recognition").flowFont(.headline)
-          Text("Built into macOS, small system download. Fewer features (experimental).")
-            .flowFont(.caption).foregroundStyle(.secondary)
+  private func modelChoice(_ name: String, title: String, detail: String) -> some View {
+    let download = store.settings.modelDownload
+    let installed = download.availableModels.first { $0.name == name }?.isDownloaded ?? false
+    let downloading = download.downloadingModelName == name
+    let size = (try? LocalASRModelCatalog.descriptor(named: name))?.storageSize
+    let caption = size.map { $0 == "system-managed" ? detail.uiLocalized : "\(detail.uiLocalized) · \($0)" } ?? detail.uiLocalized
+    return FlowRow(title, caption: caption) {
+      if installed, store.hexSettings.selectedModel == name {
+        Label("In use", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+      } else if downloading {
+        ProgressView(value: download.downloadProgress).frame(width: 110)
+      } else {
+        Button {
+          store.send(.settings(.modelDownload(.selectModel(name))))
+          if !installed { store.send(.settings(.modelDownload(.downloadModel(name)))) }
+        } label: {
+          if installed { Text("Use") } else { Label("Install", systemImage: "arrow.down.circle") }
         }
-        Spacer()
-        if installed, store.hexSettings.selectedModel == name {
-          Label("In use", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-        } else if downloading {
-          ProgressView(value: store.settings.modelDownload.downloadProgress).frame(width: 120)
-        } else {
-          Button {
-            store.send(.settings(.modelDownload(.selectModel(name))))
-            if !installed { store.send(.settings(.modelDownload(.downloadModel(name)))) }
-          } label: {
-            Label(installed ? "Use" : "Install", systemImage: installed ? "checkmark" : "arrow.down.circle")
-          }
-          .buttonStyle(.flow)
-        }
+        .buttonStyle(.flowCompact)
+        .disabled(download.downloadingModelName != nil)
       }
     }
   }

@@ -68,10 +68,25 @@ enum AppleIntelligence {
     }
   }
 
+  /// Short instructions for the built-in clean-up styles: with the block layout written for the
+  /// app models, Apple's on-device model returns the dictation almost unchanged, while a few plain
+  /// sentences and the bare text work. Lists and minutes keep the full instruction, which it
+  /// follows well. Edited and custom styles keep their own instruction.
+  static func instruction(for style: AIStyle, fallback: String) -> (text: String, plain: Bool) {
+    guard let builtIn = AIStyleCatalog.builtIn(id: style.id), builtIn.instruction == style.instruction,
+          let short = shortInstructions[style.id] else { return (fallback, false) }
+    return (short + " Answer in the language of the text.", true)
+  }
+
+  private static let shortInstructions: [String: String] = [
+    AIStyleCatalog.cleanID: "You correct dictated text. Add punctuation and capital letters, fix obvious recognition errors and remove filler words such as \"ähm\". Keep every other word, every number and the meaning. Answer with the corrected text only.",
+    AIStyleCatalog.cleanSentencesID: "Turn the dictated text into clean written sentences. Remove fillers, repetitions and false starts. Keep every fact, number, name and negation. Answer with the text only.",
+  ]
+
   /// Runs one section on Apple's model; it must fit the on-device context (`maxWordsPerPart`).
   /// `retry` samples instead of decoding greedily, so a second attempt can differ. `timeout`
   /// (seconds) applies to this section.
-  static func respond(system: String, text: String, factor: Double, retry: Bool, timeout: Int) async throws -> String {
+  static func respond(system: String, text: String, factor: Double, retry: Bool, timeout: Int, plain: Bool = false) async throws -> String {
     let instructions = system + "\n\nThe person's locale is \(Locale.current.identifier). Answer in the language of the text."
     try Task.checkCancellation()
     let content = try await withTimeout(seconds: timeout) {
@@ -82,7 +97,8 @@ enum AppleIntelligence {
         temperature: retry ? 0.6 : nil,
         maximumResponseTokens: PolishPrompt.maxTokens(for: text, factor: factor)
       )
-      return try await session.respond(to: PolishPrompt.user(text), options: options).content
+      // With a short instruction the bare text: the model treats the bracketed frame as text to keep.
+      return try await session.respond(to: plain ? text : PolishPrompt.user(text), options: options).content
     }
     return PolishOutputSanitizer.clean(content, input: text)
   }
