@@ -614,11 +614,22 @@ public enum PolishChunker {
 	/// ("2.5 mg", "14.3.", "z. B.") stay whole. No section grows past `hardMaxWords`
 	/// (default twice the size); only text without a sentence end that long is cut at a comma or
 	/// between words. A very small last section joins the one before it.
-	public static func split(_ text: String, maxWords: Int = 160, hardMaxWords: Int? = nil) -> Split {
+	///
+	/// `pauses` (word index → seconds of silence after that word, from the speech engine's
+	/// timestamps) mark a new thought: a sentence end followed by a long pause counts like a
+	/// paragraph end, so sections break where the speaker paused.
+	public static func split(_ text: String, maxWords: Int = 160, hardMaxWords: Int? = nil, pauses: [Int: Double] = [:]) -> Split {
 		let total = PolishGuard.words(text).count
 		guard maxWords > 0, total > maxWords else { return Split(chunks: [text], separators: [""]) }
 		let hardMax = max(hardMaxWords ?? maxWords * 2, maxWords)
-		let units = units(of: text, hardMaxWords: hardMax)
+		var units = units(of: text, hardMaxWords: hardMax)
+		if !pauses.isEmpty {
+			var wordsBefore = 0
+			for index in units.indices {
+				wordsBefore += units[index].words
+				if (pauses[wordsBefore - 1] ?? 0) >= longPause { units[index].endsThought = true }
+			}
+		}
 		var chunks: [String] = []
 		var separators: [String] = []
 		var current = ""
@@ -641,7 +652,7 @@ public enum PolishChunker {
 			currentWords += unit.words
 			pendingSeparator = unit.separator
 			guard index < units.count - 1, currentWords >= maxWords else { continue }
-			if unit.endsParagraph || !paragraphEndsSoon(after: index, in: units, within: maxWords / 2) {
+			if unit.isBreak || !paragraphEndsSoon(after: index, in: units, within: maxWords / 2) {
 				close(separator: unit.separator)
 			}
 		}
@@ -663,7 +674,13 @@ public enum PolishChunker {
 		var separator: String
 		var words: Int
 		var endsParagraph: Bool
+		/// A long speech pause follows (see `longPause`).
+		var endsThought = false
+		var isBreak: Bool { endsParagraph || endsThought }
 	}
+
+	/// Silence after a sentence that marks a new thought (seconds).
+	public static let longPause = 1.2
 
 	private static func paragraphEndsSoon(after index: Int, in units: [Unit], within words: Int) -> Bool {
 		var ahead = 0
@@ -671,7 +688,7 @@ public enum PolishChunker {
 		while next < units.count {
 			ahead += units[next].words
 			if ahead > words { return false }
-			if units[next].endsParagraph { return true }
+			if units[next].isBreak { return true }
 			next += 1
 		}
 		return false

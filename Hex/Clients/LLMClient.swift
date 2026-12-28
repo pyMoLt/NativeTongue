@@ -27,6 +27,9 @@ struct PolishRequest: Sendable {
   var purpose: PolishPurpose = .normalDictation
   /// Sampling of the retry; nil = the model's own settings.
   var samplingOverride: ResolvedSampling?
+  /// Seconds of silence after words of `text` (word index → seconds) from the speech engine's
+  /// timestamps; a long pause is a preferred place to split. Never sent to the model.
+  var pauses: [Int: Double] = [:]
   /// Called with (section being written, number of sections) while a split text runs (files).
   var onProgress: (@Sendable (_ section: Int, _ sections: Int) -> Void)?
 }
@@ -295,7 +298,9 @@ actor LLMHost {
       let started = Date()
       // The on-device context holds about 500 words: forms that may split do so; a style that
       // needs the whole text fails visibly when the text does not fit.
-      let plan = SplitPlan.make(text: original, form: request.style.longTextForm, contextWords: AppleIntelligence.maxWordsPerPart)
+      let plan = SplitPlan.make(
+        text: original, form: request.style.longTextForm, contextWords: AppleIntelligence.maxWordsPerPart, pauses: request.pauses
+      )
       if !plan.isSplit, original.split(whereSeparator: \.isWhitespace).count > AppleIntelligence.maxWordsPerPart {
         throw AppleIntelligence.Failure.textTooLong
       }
@@ -469,7 +474,7 @@ actor LLMHost {
   static func plan(for request: PolishRequest) -> SplitPlan {
     SplitPlan.make(
       text: request.text, form: request.style.longTextForm,
-      settings: request.settings.generationSettings(forKey: generationKey(for: request))
+      settings: request.settings.generationSettings(forKey: generationKey(for: request)), pauses: request.pauses
     )
   }
 

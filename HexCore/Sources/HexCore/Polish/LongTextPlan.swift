@@ -75,19 +75,20 @@ public struct SplitPlan: Equatable, Sendable {
 	/// most a section may hold (Apple Intelligence); a longer text in the form "All"
 	/// stays in one piece, and the caller decides what to do with it.
 	public static func make(
-		text: String, form: LongTextForm, settings: ModelGenerationSettings = ModelGenerationSettings(), contextWords: Int? = nil
+		text: String, form: LongTextForm, settings: ModelGenerationSettings = ModelGenerationSettings(), contextWords: Int? = nil,
+		pauses: [Int: Double] = [:]
 	) -> SplitPlan {
 		let words = wordCount(text)
 		if let contextWords {
 			guard words > contextWords, form != .whole else { return .single(text, form: form) }
-			let split = PolishChunker.split(text, maxWords: contextWords * 7 / 10, hardMaxWords: contextWords)
+			let split = PolishChunker.split(text, maxWords: contextWords * 7 / 10, hardMaxWords: contextWords, pauses: pauses)
 			return SplitPlan(form: form, chunks: split.chunks, separators: split.separators)
 		}
 		guard form != .whole, settings.splitLongTexts, words >= (settings.splitFromWords ?? defaultSplitFromWords) else {
 			return .single(text, form: form)
 		}
 		let size = sectionWords(form: form, size: settings.sectionSize, text: text)
-		let split = PolishChunker.split(text, maxWords: size, hardMaxWords: size * 2)
+		let split = PolishChunker.split(text, maxWords: size, hardMaxWords: size * 2, pauses: pauses)
 		let chunks = form == .points || form == .headings ? withSpeakers(split.chunks, separators: split.separators) : split.chunks
 		return SplitPlan(form: form, chunks: chunks, separators: split.separators)
 	}
@@ -288,5 +289,58 @@ public enum PolishMerge {
 			.trimmingCharacters(in: CharacterSet(charactersIn: "-*•[] ").union(.whitespaces))
 			.trimmingCharacters(in: CharacterSet(charactersIn: ".!"))
 		return ["", "keine", "keiner", "nichts", "none", "nothing", "n/a", "–", "-", "keine offenen punkte", "no open points"].contains(text)
+	}
+}
+
+/// Speech pauses as split hints: which words of a text are followed by silence. Only the
+/// splitting uses them; the model never sees timestamps.
+public enum SpeechPauses {
+	/// Shorter gaps are ordinary breathing between words.
+	public static let minimum = 0.4
+
+	/// Pauses after the words of `text` (index into its whitespace-separated words → seconds),
+	/// from the engine's word timings. The text may differ from the recognised words (commands,
+	/// numbers, punctuation); words are matched in order and unmatched ones get no pause.
+	public static func afterWords(of text: String, timings: [TranscriptWordTiming]) -> [Int: Double] {
+		guard timings.count > 1 else { return [:] }
+		let words = text.split(whereSeparator: \.isWhitespace).map { normalized(String($0)) }
+		let spoken = timings.map { normalized($0.word) }
+		var pauses: [Int: Double] = [:]
+		var next = 0
+		// The silence before a matched word belongs to the text word before it, even when that one
+		// was written differently ("zwei Punkt" → "2.").
+		for (index, word) in words.enumerated() where !word.isEmpty {
+			guard let match = (next ..< min(next + 6, spoken.count)).first(where: { spoken[$0] == word }) else { continue }
+			next = match + 1
+			guard index > 0, match > 0 else { continue }
+			let gap = timings[match].startTime - timings[match - 1].endTime
+			if gap >= minimum { pauses[index - 1] = gap }
+		}
+		return pauses
+	}
+
+	/// The plain text of a file transcript as `TranscriptExporter.plainText` writes it, with the
+	/// pauses between its segments.
+	public static func fileText(_ segments: [TranscriptSegment], speakerNames: [Int: String] = [:]) -> (text: String, pauses: [Int: Double]) {
+		var pauses: [Int: Double] = [:]
+		var wordCount = 0
+		let groups = TranscriptExporter.paragraphs(segments)
+		for (groupIndex, group) in groups.enumerated() {
+			if let name = TranscriptExporter.speakerName(group[0].speaker, names: speakerNames) {
+				wordCount += "\(name):".split(whereSeparator: \.isWhitespace).count
+			}
+			for (segmentIndex, segment) in group.enumerated() {
+				wordCount += segment.text.split(whereSeparator: \.isWhitespace).count
+				let following = segmentIndex + 1 < group.count ? group[segmentIndex + 1] : (groupIndex + 1 < groups.count ? groups[groupIndex + 1][0] : nil)
+				if let following, wordCount > 0, following.start - segment.end >= minimum {
+					pauses[wordCount - 1] = following.start - segment.end
+				}
+			}
+		}
+		return (TranscriptExporter.plainText(segments, speakerNames: speakerNames), pauses)
+	}
+
+	static func normalized(_ word: String) -> String {
+		word.lowercased().filter { $0.isLetter || $0.isNumber }
 	}
 }

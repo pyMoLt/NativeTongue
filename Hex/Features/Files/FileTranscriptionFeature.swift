@@ -454,8 +454,10 @@ struct FileTranscriptionFeature {
         let ownInstruction = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
         let style = ownInstruction.isEmpty ? post.style(id: styleID) : AIStyle.oneOff(instruction: ownInstruction)
         state.jobs[id: id]?.ai = AIResult(styleName: style.name, styleSymbol: style.symbol)
-        let text = TranscriptExporter.plainText(job.segments, speakerNames: job.shownSpeakerNames)
-        var request = PolishRequest(text: text, style: style, modelID: model.id, settings: post)
+        // Pauses between segments are preferred places to split long transcripts.
+        let input = SpeechPauses.fileText(job.segments, speakerNames: job.shownSpeakerNames)
+        var request = PolishRequest(text: input.text, style: style, modelID: model.id, settings: post)
+        request.pauses = input.pauses
         request.purpose = .file
         return .run { [llm, lexicon] send in
           var request = request

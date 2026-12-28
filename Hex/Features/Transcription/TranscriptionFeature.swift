@@ -302,7 +302,8 @@ struct TranscriptionFeature {
           duration: duration,
           isRecovery: isRecovery,
           protectedTerms: output.document.corrections.map(\.replacement),
-          edits: output.document.unappliedEdits
+          edits: output.document.unappliedEdits,
+          wordTimings: output.wordTimings
         )
 
       case let .polishCompleted(warning):
@@ -802,7 +803,8 @@ private extension TranscriptionFeature {
     duration: TimeInterval,
     isRecovery: Bool,
     protectedTerms: [String] = [],
-    edits: [EditCommand] = []
+    edits: [EditCommand] = [],
+    wordTimings: [TranscriptWordTiming] = []
   ) -> Effect<Action> {
     state.isTranscribing = false
     state.isPrewarming = false
@@ -881,7 +883,9 @@ private extension TranscriptionFeature {
     let transcriptionHistory = state.$transcriptionHistory
     let saveTranscriptionHistory = state.hexSettings.saveTranscriptionHistory
     let maxHistoryEntries = state.hexSettings.maxHistoryEntries
-    let polish = isRecovery || state.isRemappingScratchpadFocused ? nil : Self.automaticPolish(for: contextualResult, settings: state.sessionSettings, contextPrompt: contextPrompt)
+    var polish = isRecovery || state.isRemappingScratchpadFocused ? nil : Self.automaticPolish(for: contextualResult, settings: state.sessionSettings, contextPrompt: contextPrompt)
+    // Engines with word timestamps tell where the speaker paused: preferred places to split.
+    if !wordTimings.isEmpty { polish?.pauses = SpeechPauses.afterWords(of: contextualResult, timings: wordTimings) }
     let contextTerms = hints?.terms ?? []
     if polish != nil {
       // Still "processing": a hotkey press is dropped and Esc cancels.

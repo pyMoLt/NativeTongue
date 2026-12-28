@@ -181,4 +181,44 @@ final class LongTextPlanTests: XCTestCase {
 		XCTAssertNil(SplitPlan.speakerLabel(atStartOf: "wir sehen uns morgen: um neun"))
 		XCTAssertEqual(SplitPlan.speakerLabel(atStartOf: "Speaker 2: Ja."), "Speaker 2")
 	}
+
+	func testALongSpeechPauseIsPreferredAsCutPoint() {
+		// One long paragraph of 60 sentences (10 words each); a pause follows sentence 33.
+		let sentences = (0 ..< 60).map { i in "Satz \(i) " + (0 ..< 8).map { "wort\($0)" }.joined(separator: " ") + "." }
+		let text = sentences.joined(separator: " ")
+		let plain = PolishChunker.split(text, maxWords: 300)
+		XCTAssertEqual(PolishGuard.words(plain.chunks[0]).count, 300)
+		let pauses = [329: 2.0]
+		let paused = PolishChunker.split(text, maxWords: 300, pauses: pauses)
+		XCTAssertEqual(PolishGuard.words(paused.chunks[0]).count, 330)
+		XCTAssertEqual(PolishChunker.join(paused.chunks, separators: paused.separators), text)
+	}
+
+	func testPausesAreMappedFromWordTimingsOntoTheFormattedText() {
+		let timings = [
+			TranscriptWordTiming(word: "der", startTime: 0, endTime: 0.2), TranscriptWordTiming(word: "wert", startTime: 0.3, endTime: 0.5),
+			TranscriptWordTiming(word: "ist", startTime: 0.6, endTime: 0.7), TranscriptWordTiming(word: "zwei", startTime: 0.8, endTime: 1.0),
+			TranscriptWordTiming(word: "punkt", startTime: 1.1, endTime: 1.3), TranscriptWordTiming(word: "neues", startTime: 3.0, endTime: 3.2),
+			TranscriptWordTiming(word: "thema", startTime: 3.3, endTime: 3.6),
+		]
+		let pauses = SpeechPauses.afterWords(of: "Der Wert ist 2. Neues Thema", timings: timings)
+		// "zwei Punkt" became "2.": the pause before "Neues" belongs to "2.".
+		XCTAssertEqual(pauses.count, 1)
+		XCTAssertEqual(pauses[3] ?? 0, 1.7, accuracy: 0.001)
+		let words = SpeechPauses.afterWords(of: "Der Wert ist zwei Punkt neues Thema", timings: timings)
+		XCTAssertEqual(words[4] ?? 0, 1.7, accuracy: 0.001)
+	}
+
+	func testFilePausesFollowThePlainText() {
+		let segments = [
+			TranscriptSegment(id: 0, start: 0, end: 2, text: "Erster Teil hier.", speaker: 0),
+			TranscriptSegment(id: 1, start: 4, end: 6, text: "Zweiter Teil.", speaker: 0),
+			TranscriptSegment(id: 2, start: 6.1, end: 8, text: "Antwort.", speaker: 1),
+		]
+		let result = SpeechPauses.fileText(segments, speakerNames: [0: "Anna", 1: "Ben"])
+		XCTAssertEqual(result.text, TranscriptExporter.plainText(segments, speakerNames: [0: "Anna", 1: "Ben"]))
+		// "Anna: Erster Teil hier." = 4 words; a 2 s pause follows word index 3.
+		XCTAssertEqual(result.pauses[3] ?? 0, 2, accuracy: 0.001)
+		XCTAssertNil(result.pauses[5])
+	}
 }
