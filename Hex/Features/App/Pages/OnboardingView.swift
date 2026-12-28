@@ -72,7 +72,7 @@ struct OnboardingView: View {
       bullet("lock.shield", "No cloud: recording, recognition and correction stay on your Mac.")
       bullet("waveform", "Normal mode: natural text for chats and AI agents, inserted directly.")
       bullet("paragraphsign", "Literal: only spoken punctuation, with a box for demanding texts.")
-      bullet("character.book.closed", "Domain vocabulary (medicine, Latin, technology) is corrected and suggested.")
+      bullet("character.book.closed", "Domain terms, e.g. from medicine or technology, are corrected and suggested.")
     }
   }
 
@@ -121,7 +121,7 @@ struct OnboardingView: View {
 
   private var packs: some View {
     VStack(alignment: .leading, spacing: 12) {
-      title("Word packs (optional)", "Word lists (medicine, anatomy, tech) for suggestions and corrections.", symbol: "character.book.closed")
+      title("Word packs (optional)", "Word lists, e.g. for medicine or technology, for suggestions and corrections.", symbol: "character.book.closed")
       Text("Import word pack files. They stay on this Mac.")
         .foregroundStyle(.secondary)
       Button {

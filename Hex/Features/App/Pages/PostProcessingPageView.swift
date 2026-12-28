@@ -147,7 +147,7 @@ struct PostProcessingPageView: View {
       if let error = models.error {
         FlowNote(error, systemImage: "exclamationmark.triangle.fill", tone: .warning)
       }
-      FlowGroup("Recommended", footer: "One per class: fast, all-round and medical.", grouped: false) {
+      FlowGroup("Recommended", footer: "One per class, e.g. fast, all-round or specialised.", grouped: false) {
         ForEach(featured) { model in modelRow(model, slot: model.featuredSlot) }
       }
       if !installedOthers.isEmpty {
@@ -477,11 +477,11 @@ struct PostProcessingPageView: View {
   }
 
   private func styleCaption(_ style: AIStyle) -> String {
-    var parts = ["Safety check: \(style.strictness.displayName)"]
-    if style.id == post.autoStyleID, post.autoEnabled { parts.append("automatic") }
-    if style.id == post.boxStyleID, post.boxButtonEnabled { parts.append("Dictation Box") }
+    var parts = [String(localized: "Safety check: \(style.strictness.displayName.uiLocalized)")]
+    if style.id == post.autoStyleID, post.autoEnabled { parts.append(String(localized: "automatic")) }
+    if style.id == post.boxStyleID, post.boxButtonEnabled { parts.append(String(localized: "Dictation Box")) }
     let meta = parts.joined(separator: " · ")
-    return style.summary.isEmpty ? meta : "\(style.summary)\n\(meta)"
+    return style.summary.isEmpty ? meta : "\(style.summary.uiLocalized)\n\(meta)"
   }
 
   private func stylePicker(_ selection: Binding<String>, title: String, caption: String? = nil) -> some View {

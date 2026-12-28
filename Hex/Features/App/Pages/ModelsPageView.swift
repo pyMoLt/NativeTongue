@@ -259,7 +259,7 @@ struct ModelsPageView: View {
     let normal = all.filter { $0.recommendedFor.contains(.normal) }.map(Self.shortName).joined(separator: ", ")
     let literal = all.filter { $0.recommendedFor.contains(.literal) }.map(Self.shortName).joined(separator: ", ")
     let streaming = all.filter(\.recommendedForStreaming).map(Self.shortName).joined(separator: ", ")
-    return String(localized: "Recommended · Normal: \(normal) · Literal: \(literal) · Streaming: \(streaming).")
+    return String(localized: "★ Recommended · Normal: \(normal) · Literal: \(literal) · Streaming: \(streaming).")
   }
 
   private func pickerLabel(_ model: LocalASRModelDescriptor, recommended: Bool) -> String {

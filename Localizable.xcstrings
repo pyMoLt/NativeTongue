@@ -766,6 +766,26 @@
         }
       }
     },
+    "A clear, structured prompt for an AI assistant." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein klarer, gegliederter Prompt für einen KI-Assistenten."
+          }
+        }
+      }
+    },
+    "A friendly e-mail with greeting and closing." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine freundliche E-Mail mit Anrede und Gruß."
+          }
+        }
+      }
+    },
     "A local model polishes your dictation. Nothing leaves this Mac." : {
       "localizations" : {
         "de" : {
@@ -816,6 +836,26 @@
         }
       }
     },
+    "A short list of decisions, numbers, dates and tasks." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kurze Liste mit Entscheidungen, Zahlen, Terminen und Aufgaben."
+          }
+        }
+      }
+    },
+    "A short task or list of steps from a train of thought." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine kurze Aufgabe oder Schrittliste aus einem Gedankengang."
+          }
+        }
+      }
+    },
     "A small drafter model proposes the next words and %@ checks them in one step, so the quality stays the same and the text arrives sooner." : {
       "localizations" : {
         "de" : {
@@ -832,6 +872,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ein kleines Hilfsmodell entwirft Wörter: gleiche Qualität, schneller. Braucht Download und Speicher."
+          }
+        }
+      }
+    },
+    "A tidy Markdown note with title and bullet points." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine ordentliche Markdown-Notiz mit Titel und Stichpunkten."
           }
         }
       }
@@ -3235,6 +3285,16 @@
         }
       }
     },
+    "Clean written sentences without fillers and false starts." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saubere Sätze ohne Füllwörter und Versprecher."
+          }
+        }
+      }
+    },
     "Clear" : {
       "localizations" : {
         "de" : {
@@ -4696,12 +4756,12 @@
         }
       }
     },
-    "Domain vocabulary (medicine, Latin, technology) is corrected and suggested." : {
+    "Domain terms, e.g. from medicine or technology, are corrected and suggested." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fachvokabular (Medizin, Latein, Technik) wird korrigiert und vorgeschlagen."
+            "value" : "Fachbegriffe, z. B. aus Medizin oder Technik, werden korrigiert und vorgeschlagen."
           }
         }
       }
@@ -5377,6 +5437,16 @@
         }
       }
     },
+    "Factual, formal text in full sentences and paragraphs." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sachlicher, formeller Text in ganzen Sätzen und Absätzen."
+          }
+        }
+      }
+    },
     "Failed to export recorded audio: %@" : {
       "localizations" : {
         "de" : {
@@ -5563,6 +5633,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Feste Größe. Symbole und Zeilen wachsen mit dem Text."
+          }
+        }
+      }
+    },
+    "Fixes recognition errors and punctuation; keeps every word." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Korrigiert Erkennungsfehler und Satzzeichen; jedes Wort bleibt."
           }
         }
       }
@@ -6104,6 +6184,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Deutsch"
+          }
+        }
+      }
+    },
+    "German becomes English, English becomes German." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus Deutsch wird Englisch, aus Englisch Deutsch."
           }
         }
       }
@@ -9605,12 +9695,12 @@
         }
       }
     },
-    "Number or dose changed: %@" : {
+    "Number changed: %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zahl oder Dosis geändert: %@"
+            "value" : "Zahl geändert: %@"
           }
         }
       }
@@ -9908,12 +9998,12 @@
         }
       }
     },
-    "One per class: fast, all-round and medical." : {
+    "One per class, e.g. fast, all-round or specialised." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eins je Klasse: schnell, Allround und medizinisch."
+            "value" : "Eins je Klasse, z. B. schnell, Allround oder spezialisiert."
           }
         }
       }
@@ -9924,6 +10014,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Immer nur ein Sprachmodell; das KI-Modell folgt dieser Regel."
+          }
+        }
+      }
+    },
+    "One to three natural sentences for a chat." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein bis drei natürliche Sätze für den Chat."
           }
         }
       }
@@ -11683,16 +11783,6 @@
         }
       }
     },
-    "Recommended · Normal: %@ · Literal: %@ · Streaming: %@." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Empfohlen · Normal: %@ · Literal: %@ · Streaming: %@."
-          }
-        }
-      }
-    },
     "Recommended: Whisper Large v3 Turbo – reliable punctuation, many languages." : {
       "localizations" : {
         "de" : {
@@ -12559,6 +12649,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sicherheitsprüfung"
+          }
+        }
+      }
+    },
+    "Safety check: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sicherheitsprüfung: %@"
           }
         }
       }
@@ -14167,6 +14267,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vorgeschlagen"
+          }
+        }
+      }
+    },
+    "Summary, decisions, tasks and open points of a meeting." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zusammenfassung, Entscheidungen, Aufgaben und offene Punkte einer Besprechung."
           }
         }
       }
@@ -16472,22 +16582,22 @@
         }
       }
     },
-    "Word lists (medicine, anatomy, tech) for suggestions and corrections." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wortlisten (Medizin, Anatomie, Technik) für Vorschläge und Korrekturen."
-          }
-        }
-      }
-    },
     "Word lists for suggestions and corrections. They stay on this Mac." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wortlisten für Vorschläge und Korrekturen. Sie bleiben auf deinem Mac."
+          }
+        }
+      }
+    },
+    "Word lists, e.g. for medicine or technology, for suggestions and corrections." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wortlisten, z. B. für Medizin oder Technik, für Vorschläge und Korrekturen."
           }
         }
       }
@@ -16632,6 +16742,16 @@
         }
       }
     },
+    "Your own instruction." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine eigene Anweisung."
+          }
+        }
+      }
+    },
     "Your past dictations – only if saving is on. All stays on this Mac." : {
       "localizations" : {
         "de" : {
@@ -16699,6 +16819,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Verkleinern"
+          }
+        }
+      }
+    },
+    "automatic" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatik"
           }
         }
       }
@@ -17153,6 +17283,16 @@
     },
     "⌘C" : {
       "shouldTranslate" : false
+    },
+    "★ Recommended · Normal: %@ · Literal: %@ · Streaming: %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "★ Empfohlen · Normal: %@ · Literal: %@ · Streaming: %@."
+          }
+        }
+      }
     },
     "⚠︎ AI check failed — ⇄ shows the changes" : {
       "localizations" : {

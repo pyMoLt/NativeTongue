@@ -99,7 +99,7 @@ struct SamplingParametersSection: View {
       }
       if settings.splitLongTexts {
         FlowPicker(selection: value(\.splitFromWords), options: [FlowOption<Int?>(nil, String(localized: "Automatic (\(SplitPlan.defaultSplitFromWords) words)"))]
-          + [300, 450, 600, 900, 1_200, 2_000].map { FlowOption<Int?>($0, String(localized: "\($0) words")) })
+          + [300, 450, 600, 900, 1_200, 2_000].map { (words: Int) in FlowOption<Int?>(words, String(localized: "\(words) words")) })
           .flowRow("Split from", caption: "Shorter texts stay whole. 130 words ≈ 1 min.")
         FlowSegmented(selection: value(\.sectionSize), options: SectionSize.allCases.map { FlowOption($0, $0.title) }, compact: true, width: 320)
           .flowRow("Section size", caption: "Automatic: smaller without punctuation.")

@@ -302,7 +302,8 @@ actor LLMHost {
       let factor = request.style.outputFactor
       let write: SectionWriter = { job, partial in
         let text = try await AppleIntelligence.respond(
-          system: job.system ?? system, text: job.input, factor: job.factor ?? factor, retry: job.retry, timeout: timeout
+          system: job.system ?? system, text: job.input, factor: job.factor ?? factor, retry: job.retry,
+          timeout: Self.sectionLimit(timeout, input: job.input, purpose: request.purpose)
         )
         partial(text)
         return (text, false)
@@ -463,6 +464,14 @@ actor LLMHost {
 
   /// Sections sent to a server at the same time when its profile has Batching on.
   static let serverBatchSize = 4
+
+  /// Time limit of one model call: the setting for Normal dictations (the text is waited for);
+  /// where the result stays visible (Literal, Dictation Box, files) at least one second per five
+  /// words of the input, so long sections on slower models are not cut off.
+  static func sectionLimit(_ base: Int, input: String, purpose: PolishPurpose) -> Int {
+    guard purpose != .normalDictation else { return base }
+    return max(base, input.split(whereSeparator: \.isWhitespace).count / 5)
+  }
 
   /// The sections of a request: the style's form with the model's split settings.
   static func plan(for request: PolishRequest) -> SplitPlan {
@@ -655,11 +664,12 @@ actor LLMHost {
     }
     let budget = job.system == nil ? (sampling.maxTokens ?? PolishPrompt.maxTokens(for: part, factor: factor)) : PolishPrompt.maxTokens(for: part, factor: factor)
     let stream: @Sendable (String) -> Void = { partial in onText(PolishOutputSanitizer.clean(partial, input: part)) }
+    let limit = sectionLimit(sectionTimeout, input: part, purpose: request.purpose)
     let raw: String
     var looped = false
     let sectionOptions = options
     if let engine {
-      raw = try await withTimeout(seconds: sectionTimeout) {
+      raw = try await withTimeout(seconds: limit) {
         try await engine.generate(
           system: system,
           user: PolishPrompt.user(part),
@@ -673,7 +683,7 @@ actor LLMHost {
     } else {
       let endpoint = request.settings.endpoint
       let powerLimitWatts = powerMilliwatts(for: request).map { $0 / 1000 }
-      raw = try await withTimeout(seconds: sectionTimeout) {
+      raw = try await withTimeout(seconds: limit) {
         try await LocalEndpointClient.generate(
           endpoint,
           system: system,
