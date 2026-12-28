@@ -11,6 +11,8 @@ import UniformTypeIdentifiers
 @MainActor
 final class StatusItemController: NSObject, NSPopoverDelegate {
   private let store: StoreOf<AppFeature>
+  /// The settings window; the Dictation Box and other panels do not count.
+  private let mainWindow: () -> NSWindow?
   private let openSettings: () -> Void
   private let statusItem: NSStatusItem
   private let popover: NSPopover
@@ -19,8 +21,9 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
   private var currentImageName = ""
   private var isStopped = false
 
-  init(store: StoreOf<AppFeature>, openSettings: @escaping () -> Void) {
+  init(store: StoreOf<AppFeature>, mainWindow: @escaping () -> NSWindow? = { nil }, openSettings: @escaping () -> Void) {
     self.store = store
+    self.mainWindow = mainWindow
     self.openSettings = openSettings
     statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     popover = NSPopover()
@@ -36,7 +39,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
 
       let overlay = StatusBarInteractionView(frame: button.bounds)
       overlay.autoresizingMask = [.width, .height]
-      overlay.onLeftClick = { [weak self] in self?.togglePopover() }
+      overlay.onLeftClick = { [weak self] in self?.handleLeftClick() }
       overlay.onRightClick = { [weak self] in self?.showContextMenu() }
       overlay.onFilesDropped = { [weak self] urls in self?.handleDroppedFiles(urls) }
       button.addSubview(overlay)
@@ -65,6 +68,24 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
   }
 
   // MARK: Panel popover
+
+  /// Left click on the icon: an open settings window comes to the front on its own; without
+  /// one the menu panel opens (or closes).
+  func handleLeftClick() {
+    let window = mainWindow()
+    if Self.bringsWindowForward(panelShown: popover.isShown, windowVisible: window?.isVisible == true,
+                                windowMinimized: window?.isMiniaturized == true), let window {
+      window.makeKeyAndOrderFront(nil)
+      NSApp.activate(ignoringOtherApps: true)
+      return
+    }
+    togglePopover()
+  }
+
+  /// True when a click should only bring the settings window forward instead of the menu panel.
+  nonisolated static func bringsWindowForward(panelShown: Bool, windowVisible: Bool, windowMinimized: Bool) -> Bool {
+    !panelShown && windowVisible && !windowMinimized
+  }
 
   func togglePopover() {
     if popover.isShown {

@@ -67,9 +67,11 @@ class HexAppDelegate: NSObject, NSApplicationDelegate {
 		modeHUDController = ModeHUDPanelController {
 			HexApp.appStore.withState { $0.hexSettings.appearance }
 		}
-		statusItemController = StatusItemController(store: HexApp.appStore) { [weak self] in
-			self?.presentSettingsView()
-		}
+		statusItemController = StatusItemController(
+			store: HexApp.appStore,
+			mainWindow: { [weak self] in self?.settingsWindow },
+			openSettings: { [weak self] in self?.presentSettingsView() }
+		)
 
 		guard shouldOpenForegroundUIOnLaunch else {
 			appLogger.notice("Suppressing foreground windows for login launch")
