@@ -26,9 +26,9 @@ enum ParakeetClipPreparer {
     var errorDescription: String? {
       switch self {
       case .unsupportedFormat:
-        return "Parakeet can only pad mono Float32 PCM recordings."
+        return String(localized: "Parakeet can only pad mono Float32 PCM recordings.")
       case .bufferAllocationFailed:
-        return "Unable to allocate buffer while preparing Parakeet audio clip."
+        return String(localized: "Unable to allocate buffer while preparing Parakeet audio clip.")
       }
     }
   }

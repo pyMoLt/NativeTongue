@@ -131,7 +131,7 @@ final class RecordingRaceTests: XCTestCase {
     await store.receive(\.transcriptionError) {
       $0.isTranscribing = false
       $0.isPrewarming = false
-      $0.error = "Failed to export recorded audio: copy failed"
+      $0.error = RecordingFailure.fallbackExportFailed("copy failed").localizedDescription
     }
   }
 

@@ -51,7 +51,7 @@ struct OverviewActivityCard: View {
       kpi("Words today", today.wordCount.formatted(), symbol: "text.word.spacing")
       kpi("Spoken today", Self.duration(today.audioSeconds), symbol: "waveform")
       kpi("All time", activity.stats.allTime.dictationCount.formatted(), symbol: "sum",
-          caption: "\(Self.duration(activity.stats.allTime.audioSeconds)) spoken")
+          caption: String(localized: "\(Self.duration(activity.stats.allTime.audioSeconds)) spoken"))
     }
   }
 
@@ -112,8 +112,8 @@ struct OverviewActivityCard: View {
     }
     let selected = selectedDay.flatMap { key in days.first { $0.dateKey == key } }
     return VStack(alignment: .leading, spacing: 6) {
-      chartTitle("Dictations", detail: selected.map { "\(Self.dayLabel($0.dateKey)): \($0.normalCount) normal · \($0.literalCount) literal · \($0.streamingCount) streaming" }
-        ?? "Last \(Self.chartDays) days by mode")
+      chartTitle("Dictations", detail: selected.map { String(localized: "\(Self.dayLabel($0.dateKey)): \($0.normalCount) normal · \($0.literalCount) literal · \($0.streamingCount) streaming") }
+        ?? String(localized: "Last \(Self.chartDays) days by mode"))
       Chart(points) { point in
         BarMark(
           x: .value("Day", point.day),
@@ -138,8 +138,8 @@ struct OverviewActivityCard: View {
     let selected = selectedSpokenDay.flatMap { key in days.first { $0.dateKey == key } }
     let color = modeColors[0]
     return VStack(alignment: .leading, spacing: 6) {
-      chartTitle("Spoken time", detail: selected.map { "\(Self.dayLabel($0.dateKey)): \(Self.duration($0.audioSeconds)) · \($0.wordCount.formatted()) words" }
-        ?? "Minutes per day, last \(Self.chartDays) days")
+      chartTitle("Spoken time", detail: selected.map { String(localized: "\(Self.dayLabel($0.dateKey)): \(Self.duration($0.audioSeconds)) · \($0.wordCount.formatted()) words") }
+        ?? String(localized: "Minutes per day, last \(Self.chartDays) days"))
       Chart {
         ForEach(days, id: \.dateKey) { day in
           AreaMark(x: .value("Day", day.dateKey), y: .value("Minutes", day.audioSeconds / 60))
@@ -223,7 +223,7 @@ struct OverviewActivityCard: View {
       if let run = activity.stats.lastASRRun, let factor = run.realtimeFactor {
         HStack(spacing: 10) {
           Image(systemName: "clock.arrow.circlepath").foregroundStyle(.secondary).frame(width: 18)
-          Text("Last dictation: \(Self.asrName(run.modelName)) · \(String(format: "%.1f s", run.elapsedSeconds)) · \(String(format: "%.0f× real time", factor))")
+          Text("Last dictation: \(Self.asrName(run.modelName)) · \(String(format: "%.1f s", run.elapsedSeconds)) · \(String(format: String(localized: "%.0f× real time"), factor))")
             .flowFont(.caption)
             .foregroundStyle(.secondary)
             .monospacedDigit()
@@ -238,7 +238,7 @@ struct OverviewActivityCard: View {
         .foregroundStyle(name == nil ? AnyShapeStyle(.tertiary) : AnyShapeStyle(theme.accent))
         .frame(width: 18)
       VStack(alignment: .leading, spacing: 1) {
-        Text(name ?? "\(kind): not loaded")
+        Text(name ?? String(localized: "\(kind.uiLocalized): not loaded"))
           .flowFont(.callout, weight: name == nil ? .regular : .medium)
           .foregroundStyle(name == nil ? .secondary : .primary)
         if name != nil {

@@ -43,8 +43,8 @@ struct FlowFilterChip<Value: Hashable>: View {
   var body: some View {
     let active = selection != defaultValue
     Menu {
-      Picker(title, selection: $selection) {
-        ForEach(options) { Text($0.title).tag($0.value) }
+      Picker(title.uiLocalized, selection: $selection) {
+        ForEach(options) { Text($0.title.uiLocalized).tag($0.value) }
       }
       .pickerStyle(.inline)
       .labelsHidden()
@@ -89,7 +89,7 @@ struct FlowBrowseSection<Filters: View, Results: View>: View {
             .flowFont(size: 13, weight: .semibold)
             .foregroundStyle(isExpanded ? theme.accent : .secondary)
             .frame(width: 20)
-          Text("\(title) (\(count))").flowFont(.body, weight: .medium).foregroundStyle(.primary)
+          Text(verbatim: "\(title.uiLocalized) (\(count))").flowFont(.body, weight: .medium).foregroundStyle(.primary)
           Spacer(minLength: 8)
           Image(systemName: "chevron.right")
             .flowFont(.caption, weight: .semibold)

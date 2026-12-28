@@ -80,7 +80,7 @@ actor NemotronStreamingEngine: StreamingEngine {
   func load(chunkMs: Int) async throws {
     let directory = Self.variantDirectory(chunkMs: chunkMs)
     guard Self.isInstalled(chunkMs: chunkMs) else {
-      throw NSError(domain: "Streaming", code: 1, userInfo: [NSLocalizedDescriptionKey: "Nemotron \(chunkMs) ms is not installed. Install it under Models or Streaming."])
+      throw NSError(domain: "Streaming", code: 1, userInfo: [NSLocalizedDescriptionKey: String(localized: "Nemotron \(chunkMs) ms is not installed. Install it under Models or Streaming.")])
     }
     if manager != nil, loadedDirectory == directory { return }
     await unload()
@@ -97,7 +97,7 @@ actor NemotronStreamingEngine: StreamingEngine {
   }
 
   func begin(language: String?) async throws {
-    guard let manager else { throw NSError(domain: "Streaming", code: 2, userInfo: [NSLocalizedDescriptionKey: "Streaming model not loaded."]) }
+    guard let manager else { throw NSError(domain: "Streaming", code: 2, userInfo: [NSLocalizedDescriptionKey: String(localized: "Streaming model not loaded.")]) }
     await manager.reset()
     await manager.setLanguage(Self.languageCode(language))
     emitted.reset()
@@ -181,13 +181,13 @@ actor VoxtralStreamingEngine: StreamingEngine {
   func load() async throws {
     guard model == nil else { return }
     guard Self.isInstalled() else {
-      throw NSError(domain: "Streaming", code: 1, userInfo: [NSLocalizedDescriptionKey: "Voxtral is not installed. Install it under Models."])
+      throw NSError(domain: "Streaming", code: 1, userInfo: [NSLocalizedDescriptionKey: String(localized: "Voxtral is not installed. Install it under Models.")])
     }
     model = try VoxtralRealtimeModel.fromDirectory(Self.modelDirectory)
   }
 
   func begin(language: String?) async throws {
-    guard let model else { throw NSError(domain: "Streaming", code: 2, userInfo: [NSLocalizedDescriptionKey: "Streaming model not loaded."]) }
+    guard let model else { throw NSError(domain: "Streaming", code: 2, userInfo: [NSLocalizedDescriptionKey: String(localized: "Streaming model not loaded.")]) }
     session = model.makeStreamSession(temperature: 0, transcriptionDelayMs: delayMs)
     @Shared(.hexSettings) var hexSettings: HexSettings
     GPUPowerTargetController.shared.end(powerJob)
@@ -278,7 +278,7 @@ actor AppleStreamingEngine: StreamingEngine {
       attributeOptions: []
     )
     guard await AssetInventory.status(forModules: [module]) == .installed else {
-      throw NSError(domain: "Streaming", code: 1, userInfo: [NSLocalizedDescriptionKey: "Apple speech assets are not installed. Install them under Models."])
+      throw NSError(domain: "Streaming", code: 1, userInfo: [NSLocalizedDescriptionKey: String(localized: "Apple speech assets are not installed. Install them under Models.")])
     }
     let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module])
       ?? AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!

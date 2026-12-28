@@ -298,7 +298,7 @@ struct PostProcessingPageView: View {
     FlowGroup("Limits & safety") {
       FlowStepperRow(
         title: "Minimum length for auto-polish",
-        valueText: "\(post.minimumWords) words",
+        valueText: String(localized: "\(post.minimumWords) words"),
         value: binding(\.minimumWords),
         range: 1 ... 50
       )
@@ -575,6 +575,9 @@ struct LLMModelRow: View {
   var onPromptLookup: (Bool) -> Void = { _ in }
   @State private var confirmRemove = false
   @State private var showsDetails = false
+  /// Heights of the description in two lines and in full; "Details" appears when they differ.
+  @State private var shownBlurbHeight: CGFloat = 0
+  @State private var fullBlurbHeight: CGFloat = 0
   @Environment(\.flowTheme) private var theme
 
   var body: some View {
@@ -596,11 +599,19 @@ struct LLMModelRow: View {
       }
       HStack(alignment: .top, spacing: 12) {
         VStack(alignment: .leading, spacing: 2) {
-          Text(model.blurb)
+          Text(model.blurb.uiLocalized)
             .flowFont(.callout).foregroundStyle(.secondary)
             .lineLimit(showsDetails ? nil : 2)
             .fixedSize(horizontal: false, vertical: true)
-          if model.blurb.count > 150 {
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shownBlurbHeight = $0 }
+            .background(alignment: .topLeading) {
+              Text(model.blurb.uiLocalized)
+                .flowFont(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+                .hidden()
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fullBlurbHeight = $0 }
+            }
+          if showsDetails || fullBlurbHeight > shownBlurbHeight + 1 {
             Button(showsDetails ? "Less" : "Details") { showsDetails.toggle() }
               .buttonStyle(.plain)
               .flowFont(.caption, weight: .medium)
@@ -722,7 +733,9 @@ struct LLMModelRow: View {
   }
 
   static func paramsText(_ value: Double) -> String {
-    value < 1 ? "\(Int((value * 1000).rounded()))M params" : String(format: value.truncatingRemainder(dividingBy: 1) == 0 ? "%.0fB params" : "%.1fB params", value)
+    let size = value < 1 ? "\(Int((value * 1000).rounded()))M"
+      : String(format: value.truncatingRemainder(dividingBy: 1) == 0 ? "%.0fB" : "%.1fB", value)
+    return String(localized: "\(size) params")
   }
 
   private var speedText: String {

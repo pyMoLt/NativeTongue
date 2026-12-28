@@ -64,7 +64,7 @@ enum CoreAIQwenStore {
 			progress(mapped)
 		}
 		for path in [decoderPath, encoderPath] where !FileManager.default.fileExists(atPath: directory.appendingPathComponent(path).path) {
-			throw NSError(domain: "CoreAIQwen", code: 1, userInfo: [NSLocalizedDescriptionKey: "The Qwen3-ASR (Core AI) download is incomplete."])
+			throw NSError(domain: "CoreAIQwen", code: 1, userInfo: [NSLocalizedDescriptionKey: String(localized: "The Qwen3-ASR (Core AI) download is incomplete.")])
 		}
 		let manifest = Manifest(repository: repository, revision: revision, bytes: directorySize(directory.appendingPathComponent("gpu-pipelined")))
 		try JSONEncoder().encode(manifest).write(to: directory.appendingPathComponent(manifestName), options: .atomic)
@@ -86,7 +86,7 @@ enum CoreAIQwenStore {
 	}
 
 	static func unsupported() -> NSError {
-		NSError(domain: "CoreAIQwen", code: 3, userInfo: [NSLocalizedDescriptionKey: "Qwen3-ASR (Core AI) needs macOS 27 or later."])
+		NSError(domain: "CoreAIQwen", code: 3, userInfo: [NSLocalizedDescriptionKey: String(localized: "Qwen3-ASR (Core AI) needs macOS 27 or later.")])
 	}
 
 	/// Qwen3-ASR names languages in its prompt ("German"); nil = auto-detect.
@@ -116,7 +116,7 @@ actor CoreAIQwenEngine {
 	func load() async throws {
 		guard runtime == nil else { return }
 		guard CoreAIQwenStore.isInstalled() else {
-			throw NSError(domain: "CoreAIQwen", code: 4, userInfo: [NSLocalizedDescriptionKey: "Qwen3-ASR (Core AI) is not installed. Install it under Models."])
+			throw NSError(domain: "CoreAIQwen", code: 4, userInfo: [NSLocalizedDescriptionKey: String(localized: "Qwen3-ASR (Core AI) is not installed. Install it under Models.")])
 		}
 		let directory = try CoreAIQwenStore.modelDirectory()
 		runtime = try await ASRRuntime(

@@ -102,7 +102,7 @@ actor WhisperMLXClient {
 			try FileManager.default.copyItem(at: tokenizerFolder.appendingPathComponent(Self.tokenizerFile), to: tokenizerTarget)
 		}
 		guard Self.requiredFiles(variant).allSatisfy({ FileManager.default.fileExists(atPath: directory.appendingPathComponent($0).path) }) else {
-			throw NSError(domain: "WhisperMLX", code: 1, userInfo: [NSLocalizedDescriptionKey: "The \(variant.title) download is incomplete."])
+			throw NSError(domain: "WhisperMLX", code: 1, userInfo: [NSLocalizedDescriptionKey: String(localized: "The \(variant.title) download is incomplete.")])
 		}
 		let size = try directory.appendingPathComponent(variant.weightFile).resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
 		let manifest = Manifest(repository: variant.repository, revision: variant.revision, weightBytes: UInt64(size))
@@ -117,7 +117,7 @@ actor WhisperMLXClient {
 		if loadedName == variant.modelName, model != nil { return }
 		unload()
 		guard isInstalled(variant) else {
-			throw NSError(domain: "WhisperMLX", code: 2, userInfo: [NSLocalizedDescriptionKey: "\(variant.title) is not installed. Install it under Models."])
+			throw NSError(domain: "WhisperMLX", code: 2, userInfo: [NSLocalizedDescriptionKey: String(localized: "\(variant.title) is not installed. Install it under Models.")])
 		}
 		MLXMemoryControl.capCacheLimit(Self.cacheLimitBytes)
 		model = try WhisperMLXModel.fromDirectory(try Self.modelDirectory(variant))
@@ -143,7 +143,7 @@ actor WhisperMLXClient {
 	/// same punctuation mask as the WhisperKit path, before argMax.
 	func transcribe(_ variant: Variant, samples: [Float], options: RequestOptions) throws -> EngineResult {
 		try load(variant)
-		guard let model else { throw NSError(domain: "WhisperMLX", code: 3, userInfo: [NSLocalizedDescriptionKey: "\(variant.title) is not loaded."]) }
+		guard let model else { throw NSError(domain: "WhisperMLX", code: 3, userInfo: [NSLocalizedDescriptionKey: String(localized: "\(variant.title) is not loaded.")]) }
 		let suppress = options.punctuation == .suppressed
 		let performance = TranscriptionClientLive.performance(for: options)
 		let onACPower = PowerSourceMonitor.shared.isOnACPower

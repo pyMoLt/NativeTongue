@@ -13,7 +13,7 @@ enum MediaAudioLoader {
   static func loadSamples(from url: URL, sampleRate: Double = 16_000) async throws -> [Float] {
     let asset = AVURLAsset(url: url)
     guard let track = try await asset.loadTracks(withMediaType: .audio).first else {
-      throw LoadError(message: "The file has no audio track.")
+      throw LoadError(message: String(localized: "The file has no audio track."))
     }
     let reader = try AVAssetReader(asset: asset)
     let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
@@ -26,10 +26,10 @@ enum MediaAudioLoader {
       AVLinearPCMIsBigEndianKey: false,
     ])
     output.alwaysCopiesSampleData = false
-    guard reader.canAdd(output) else { throw LoadError(message: "The audio track cannot be decoded.") }
+    guard reader.canAdd(output) else { throw LoadError(message: String(localized: "The audio track cannot be decoded.")) }
     reader.add(output)
     guard reader.startReading() else {
-      throw LoadError(message: reader.error?.localizedDescription ?? "The audio could not be read.")
+      throw LoadError(message: reader.error?.localizedDescription ?? String(localized: "The audio could not be read."))
     }
     // The whole signal is needed for pause segmentation and subtitle timing.
     // Reserving it up front avoids the growth copies (peak ≈ 2× the audio) and
@@ -51,7 +51,7 @@ enum MediaAudioLoader {
       }
     }
     if reader.status == .failed {
-      throw LoadError(message: reader.error?.localizedDescription ?? "The audio could not be read.")
+      throw LoadError(message: reader.error?.localizedDescription ?? String(localized: "The audio could not be read."))
     }
     return samples
   }

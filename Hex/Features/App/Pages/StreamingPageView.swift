@@ -30,7 +30,7 @@ struct StreamingPageView: View {
         .filter { $0.streaming != .none && $0.isSupportedOnThisMac }
         .map { model in
           let name = model.displayName.components(separatedBy: " · ").first ?? model.displayName
-          let kind = model.streaming == .native ? "live" : "pauses"
+          let kind = model.streaming == .native ? "live".uiLocalized : "pauses".uiLocalized
           return FlowOption(model.internalName, "\(name) (\(kind))")
         }
   }

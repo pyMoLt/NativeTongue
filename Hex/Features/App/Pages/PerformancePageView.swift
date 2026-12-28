@@ -263,7 +263,7 @@ struct PerformancePageView: View {
           + [10, 15, 20, 25, 30].map { FlowOption(Optional($0), "\($0) W") })
           .flowRow("GPU power target")
         FlowPicker(selection: tuning(\.llmUnloadMinutes), options: [FlowOption<Int?>(nil, "Auto"), FlowOption(Optional(0), "Never")]
-          + [1, 2, 5, 15].map { FlowOption(Optional($0), "After \($0) min") })
+          + [1, 2, 5, 15].map { FlowOption(Optional($0), String(localized: "After \($0) min")) })
           .flowRow("Unload AI model", caption: "Auto: after 2 minutes in Low Energy, otherwise the AI memory setting.")
         FlowRow("Reset this mode") {
           Button("Back to Auto") {

@@ -147,7 +147,7 @@ struct LexiconView: View {
     FlowGroup("Learned from your corrections", footer: "Corrections made by hand in the dictation box are counted; once the threshold is reached, NativeTongue offers to always replace them.") {
       ForEach(store.learnedCorrections) { item in
         FlowRow("\(item.original) → \(item.replacement)",
-                caption: item.declined ? "\(item.count)× · not offered again" : "\(item.count)×") {
+                caption: item.declined ? String(localized: "\(item.count)× · not offered again") : "\(item.count)×") {
           Button(role: .destructive) {
             store.send(.deleteLearnedCorrection(item.id))
           } label: {
@@ -181,7 +181,7 @@ struct LexiconView: View {
         } else {
           ForEach(store.packs) { pack in
             FlowRow(Self.packName(pack.id),
-                    caption: "\(pack.entryCount.formatted()) terms · \(ByteCountFormatter.string(fromByteCount: Int64(pack.fileBytes), countStyle: .file))\(pack.license.map { " · \($0)" } ?? "")") {
+                    caption: String(localized: "\(pack.entryCount.formatted()) terms") + " · \(ByteCountFormatter.string(fromByteCount: Int64(pack.fileBytes), countStyle: .file))\(pack.license.map { " · \($0)" } ?? "")") {
               HStack(spacing: 10) {
                 Button(role: .destructive) {
                   store.send(.removePack(pack.id))

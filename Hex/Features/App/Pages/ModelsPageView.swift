@@ -345,7 +345,7 @@ private struct ModelCard: View {
       header
       HStack(alignment: .top, spacing: 12) {
         if let blurb = model.blurb {
-          Text(blurb)
+          Text(blurb.uiLocalized)
             .flowFont(.callout)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
@@ -450,7 +450,7 @@ private struct ModelCard: View {
       Label("Needs macOS \(model.minimumOS ?? "")", systemImage: "lock")
         .flowFont(.caption, weight: .medium)
         .foregroundStyle(.secondary)
-        .help("This model uses Apple's Core AI runtime, available from macOS \(model.minimumOS ?? "") on.")
+        .help(String(localized: "This model uses Apple's Core AI runtime, available from macOS \(model.minimumOS ?? "") on."))
     } else {
       Button(action: onInstall) {
         Label("Install · \(model.storageSize)", systemImage: "arrow.down.circle")

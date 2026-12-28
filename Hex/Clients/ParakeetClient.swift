@@ -64,7 +64,7 @@ actor ParakeetClient {
       throw NSError(
         domain: "Parakeet",
         code: -4,
-        userInfo: [NSLocalizedDescriptionKey: "Unsupported Parakeet variant: \(modelName)"]
+        userInfo: [NSLocalizedDescriptionKey: String(localized: "Unsupported Parakeet variant: \(modelName)")]
       )
     }
     if currentVariant == variant, asr != nil { return }
@@ -126,7 +126,7 @@ actor ParakeetClient {
       throw NSError(
         domain: "Parakeet",
         code: -4,
-        userInfo: [NSLocalizedDescriptionKey: "Unsupported Parakeet variant: \(modelName)"]
+        userInfo: [NSLocalizedDescriptionKey: String(localized: "Unsupported Parakeet variant: \(modelName)")]
       )
     }
     if currentVariant == variant, asr != nil, loadedEncoderUnits == Self.encoderComputeOverride {
@@ -141,7 +141,7 @@ actor ParakeetClient {
       throw NSError(
         domain: "Parakeet",
         code: -5,
-        userInfo: [NSLocalizedDescriptionKey: "This Parakeet model is not installed. Download it in Model Settings before dictating."]
+        userInfo: [NSLocalizedDescriptionKey: String(localized: "This Parakeet model is not installed. Download it in Model Settings before dictating.")]
       )
     }
 
@@ -243,7 +243,7 @@ actor ParakeetClient {
   }
 
   func transcribe(_ url: URL) async throws -> TranscriptionOutput {
-    guard let asr else { throw NSError(domain: "Parakeet", code: -1, userInfo: [NSLocalizedDescriptionKey: "Parakeet not initialized"]) }
+    guard let asr else { throw NSError(domain: "Parakeet", code: -1, userInfo: [NSLocalizedDescriptionKey: String(localized: "Parakeet not initialized")]) }
     let t0 = Date()
     logger.notice("Transcribing with Parakeet file=\(url.lastPathComponent)")
     var decoderState = TdtDecoderState.make(decoderLayers: await asr.decoderLayerCount)
@@ -264,7 +264,7 @@ actor ParakeetClient {
     ctcDirectory overrideCTCDirectory: URL? = nil
   ) async throws -> EngineResult {
     guard var asr, let currentVariant else {
-      throw NSError(domain: "Parakeet", code: -1, userInfo: [NSLocalizedDescriptionKey: "Parakeet not initialized"])
+      throw NSError(domain: "Parakeet", code: -1, userInfo: [NSLocalizedDescriptionKey: String(localized: "Parakeet not initialized")])
     }
     // Long recordings: decode up to `workers` chunks at once (speed setting).
     // The manager only wraps the loaded models, so swapping it is cheap.
@@ -424,16 +424,16 @@ actor ParakeetClient {
     throw NSError(
       domain: "Parakeet",
       code: -2,
-      userInfo: [NSLocalizedDescriptionKey: "Parakeet support not linked. Add Swift Package: https://github.com/FluidInference/FluidAudio.git and link FluidAudio to the app."]
+      userInfo: [NSLocalizedDescriptionKey: String(localized: "Parakeet support not linked. Add Swift Package: https://github.com/FluidInference/FluidAudio.git and link FluidAudio to the app.")]
     )
   }
   func loadInstalled(modelName: String, progress: @escaping (Progress) -> Void) async throws {
-    throw NSError(domain: "Parakeet", code: -2, userInfo: [NSLocalizedDescriptionKey: "Parakeet support not linked."])
+    throw NSError(domain: "Parakeet", code: -2, userInfo: [NSLocalizedDescriptionKey: String(localized: "Parakeet support not linked.")])
   }
   func unload() {}
-  func transcribe(_ url: URL) async throws -> TranscriptionOutput { throw NSError(domain: "Parakeet", code: -3, userInfo: [NSLocalizedDescriptionKey: "Parakeet not available"]) }
+  func transcribe(_ url: URL) async throws -> TranscriptionOutput { throw NSError(domain: "Parakeet", code: -3, userInfo: [NSLocalizedDescriptionKey: String(localized: "Parakeet not available")]) }
   func transcribe(samples: [Float], options: RequestOptions, ctcDirectory: URL? = nil) async throws -> EngineResult {
-    throw NSError(domain: "Parakeet", code: -3, userInfo: [NSLocalizedDescriptionKey: "Parakeet not available"])
+    throw NSError(domain: "Parakeet", code: -3, userInfo: [NSLocalizedDescriptionKey: String(localized: "Parakeet not available")])
   }
   static func isCtcBoosterInstalled(at directory: URL = URL(fileURLWithPath: "/dev/null")) -> Bool { false }
   static func installCtcBooster(to directory: URL = URL(fileURLWithPath: "/dev/null"), progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws {}

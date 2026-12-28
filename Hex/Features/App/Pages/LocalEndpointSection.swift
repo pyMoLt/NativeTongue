@@ -135,7 +135,7 @@ struct LocalEndpointSection: View {
     case .checking: "Checking…"
     case let .connected(count, milliseconds):
       count == 1 ? String(localized: "Connected · 1 model · \(milliseconds) ms") : String(localized: "Connected · \(count) models · \(milliseconds) ms")
-    case let .failed(message): message
+    case let .failed(message): "⚠︎ " + message
     }
   }
 

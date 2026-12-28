@@ -30,10 +30,10 @@ public struct PolishGuardIssue: Equatable, Sendable {
 		switch kind {
 		case .empty: "The AI returned no text."
 		case .lengthChanged: "The AI changed the length a lot."
-		case .numberChanged: "Number or dose changed: \(detail)"
-		case .termChanged: "Term changed: \(detail)"
+		case .numberChanged: String(localized: "Number or dose changed: \(detail)")
+		case .termChanged: String(localized: "Term changed: \(detail)")
 		case .negationChanged: "A negation was added or removed."
-		case .codeChanged: "Code or file name changed: \(detail)"
+		case .codeChanged: String(localized: "Code or file name changed: \(detail)")
 		case .repetition: "The AI repeated itself."
 		case .metaAnswer: "The AI answered about the text instead of returning it."
 		}

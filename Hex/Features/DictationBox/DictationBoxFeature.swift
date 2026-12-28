@@ -340,7 +340,7 @@ struct DictationBoxFeature {
         state.mode = mode
         state.language = state.hexSettings.outputLanguage ?? "de"
         state.$isDictationBoxPresented.withLock { $0 = true }
-        state.lastAction = targetAppName.map { "Target: \($0)" } ?? ""
+        state.lastAction = targetAppName.map { String(localized: "Target: \($0)") } ?? ""
         let captureEffect: Effect<Action> = isTesting ? .none : .run { [targetBundleID, targetAppName] send in
           let captured = await MainActor.run {
             DictationTargetTracker.shared.captureOrigin(fallbackBundleID: targetBundleID, fallbackAppName: targetAppName)
@@ -570,7 +570,7 @@ struct DictationBoxFeature {
       case let .applySuggestion(term):
         guard let suggestion = state.suggestion else { return .none }
         replace(&state, range: suggestion.range, with: term, learnFrom: suggestion.original ?? suggestion.word)
-        state.lastAction = "“\(suggestion.word)” → “\(term)”"
+        state.lastAction = String(localized: "“\(suggestion.word)” → “\(term)”")
         return saveDraft(state)
 
       case .revertCorrection:
@@ -588,7 +588,7 @@ struct DictationBoxFeature {
         }()
         let restored = needsLeadingSpace ? " \(spoken)" : spoken
         replace(&state, range: suggestion.range, with: restored, learnFrom: nil)
-        state.lastAction = "Reverted to “\(spoken)”"
+        state.lastAction = String(localized: "Reverted to “\(spoken)”")
         return saveDraft(state)
 
       case let .insertSnippet(snippet):
@@ -598,7 +598,7 @@ struct DictationBoxFeature {
         let target = BoxTextEditing.clamp(state.selection, length: state.text.length)
         insert(&state, attributed, at: target)
         state.hadText = true
-        state.lastAction = "Snippet: “\(snippet.trigger)”"
+        state.lastAction = String(localized: "Snippet: “\(snippet.trigger)”")
         return .merge(settle(&state), saveDraft(state))
 
       case let .snippetsLoaded(snippets):
@@ -634,7 +634,7 @@ struct DictationBoxFeature {
           autoReplace: true
         )
         state.suggestion = nil
-        state.lastAction = "“\(suggestion.word)” added to vocabulary"
+        state.lastAction = String(localized: "“\(suggestion.word)” added to vocabulary")
         return .run { [lexicon] _ in try? await lexicon.addUserEntries([entry]) }
 
       case .dismissSuggestions:
@@ -794,7 +794,7 @@ struct DictationBoxFeature {
           if hi - lo >= 0.05 {
             state.tape.selectionSec = lo..<hi
             state.tape.playheadSec = lo
-            state.lastAction = "Selected \(Self.formatTapeTime(lo))–\(Self.formatTapeTime(hi)) — press dictation key to replace"
+            state.lastAction = String(localized: "Selected \(Self.formatTapeTime(lo))–\(Self.formatTapeTime(hi)) — press dictation key to replace")
           } else {
             state.tape.selectionSec = nil
           }
@@ -976,7 +976,7 @@ struct DictationBoxFeature {
         let modelID = modelOverride ?? state.hexSettings.model(for: state.mode)
         let modelDisplay = (try? LocalASRModelCatalog.descriptor(named: modelID))?.displayName ?? modelID
         state.tape.isRetranscribing = true
-        state.lastAction = windowSec == nil ? "Re-transcribing with \(modelDisplay) …" : "Refining splice …"
+        state.lastAction = windowSec == nil ? String(localized: "Re-transcribing with \(modelDisplay) …") : String(localized: "Refining splice …")
         let settings = state.targetSettings
         let mode = state.mode
         let language = state.language
@@ -1058,7 +1058,7 @@ struct DictationBoxFeature {
           caseSensitive: true,
           autoReplace: true
         )
-        state.lastAction = "Added “\(clean)” to vocabulary"
+        state.lastAction = String(localized: "Added “\(clean)” to vocabulary")
         return .run { [lexicon] _ in
           try? await lexicon.addUserEntries([entry])
         }
@@ -1071,7 +1071,7 @@ struct DictationBoxFeature {
           state.targetAppName = target.name
         }
         if state.lastAction.isEmpty {
-          state.lastAction = "Target: \(target.name)"
+          state.lastAction = String(localized: "Target: \(target.name)")
         }
         return .none
 
@@ -1224,14 +1224,14 @@ struct DictationBoxFeature {
         var text = state.text.value
         for _ in 0..<count { text = BoxTextEditing.deleteLastWord(text) }
         state.text = BoxText(text)
-        state.lastAction = "Deleted last \(count) words"
+        state.lastAction = String(localized: "Deleted last \(count) words")
       case let .replace(old, new):
         if let replaced = BoxTextEditing.replaceLast(old, with: new, in: state.text.value) {
           state.snapshots.append(state.text)
           state.text = BoxText(replaced)
-          state.lastAction = "Replaced “\(old)” with “\(new)”"
+          state.lastAction = String(localized: "Replaced “\(old)” with “\(new)”")
         } else {
-          state.lastAction = "⚠︎ “\(old)” not found"
+          state.lastAction = String(localized: "⚠︎ “\(old)” not found")
         }
       case .clearAll:
         state.snapshots.append(state.text)
@@ -1254,7 +1254,7 @@ struct DictationBoxFeature {
         let original = (state.text.string as NSString).substring(with: BoxTextEditing.clamp(target, length: state.text.length))
         insert(&state, NSAttributedString(string: spelled, attributes: BoxTextStyle.attributes(font: state.baseFont)), at: target)
         state.learnCandidates.append(LearnCandidate(original: original, replacement: spelled))
-        state.lastAction = "Spelled: “\(spelled)”"
+        state.lastAction = String(localized: "Spelled: “\(spelled)”")
       }
     } else if !output.markdown.isEmpty, !output.document.isEmpty {
       let converted = BoxTextConverter.attributed(fromMarkdown: output.markdown, baseFont: state.baseFont, corrections: output.document.corrections)
@@ -1724,7 +1724,7 @@ struct DictationBoxFeature {
     state.aiPhase = .running(style.id)
     state.isShowingDiff = false
     state.suggestion = nil
-    state.lastAction = "\(style.name) …"
+    state.lastAction = String(localized: "\(style.name.uiLocalized) …")
     var prepared = PolishRequest(text: markdown, style: style, modelID: modelID, settings: settings)
     prepared.purpose = .literalDictation
     if settings.context.use != .off {

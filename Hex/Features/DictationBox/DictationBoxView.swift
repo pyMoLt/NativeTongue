@@ -345,7 +345,7 @@ private struct DictationBoxContent: View {
         Button {
           store.send(.tapeSetRecordMode(mode))
         } label: {
-          Text(mode.displayName)
+          Text(mode.displayName.uiLocalized)
             .flowFont(.caption2, weight: selected ? .semibold : .medium)
             .lineLimit(1)
             .fixedSize()
@@ -372,14 +372,14 @@ private struct DictationBoxContent: View {
           if store.tape.recordMode == mode {
             Label(mode.displayName.uiLocalized, systemImage: "checkmark")
           } else {
-            Text(mode.displayName)
+            Text(mode.displayName.uiLocalized)
           }
         }
         .help(mode.helpText)
       }
     } label: {
       HStack(spacing: 3) {
-        Text(store.tape.recordMode.displayName)
+        Text(store.tape.recordMode.displayName.uiLocalized)
           .flowFont(.caption2, weight: .semibold)
           .lineLimit(1)
         Image(systemName: "chevron.down")
@@ -543,7 +543,7 @@ private struct DictationBoxContent: View {
     .buttonStyle(.plain)
     .disabled(disabled)
     .help(help)
-    .accessibilityLabel(help)
+    .accessibilityLabel(help.uiLocalized)
   }
 
   private var tapeMoreMenu: some View {
@@ -629,7 +629,7 @@ private struct DictationBoxContent: View {
           Button {
             store.send(.tapeSetViewMode(mode))
           } label: {
-            Text(mode.displayName)
+            Text(mode.displayName.uiLocalized)
               .flowFont(.caption2, weight: selected ? .semibold : .medium)
               .foregroundStyle(selected ? Color.white : Color.secondary)
               .padding(.horizontal, 8)
@@ -905,7 +905,7 @@ private struct DictationBoxContent: View {
   @ViewBuilder
   private var fontItems: some View {
     ForEach(BoxTextStyle.fontChoices, id: \.name) { choice in
-      Button(choice.title) { store.send(.setFont(choice.name)) }
+      Button(choice.title.uiLocalized) { store.send(.setFont(choice.name)) }
     }
   }
 
@@ -1332,7 +1332,7 @@ private struct DictationBoxContent: View {
     }
     .buttonStyle(.plain)
     .help(help)
-    .accessibilityLabel(help)
+    .accessibilityLabel(help.uiLocalized)
   }
 
   // MARK: Footer

@@ -64,9 +64,9 @@ enum PolishFailure: Error, LocalizedError {
 
   var errorDescription: String? {
     switch self {
-    case .modelNotInstalled: "The selected AI model is not installed."
-    case .timedOut: "The AI model took too long."
-    case .reasoningOnly: "The AI model returned only its reasoning."
+    case .modelNotInstalled: String(localized: "The selected AI model is not installed.")
+    case .timedOut: String(localized: "The AI model took too long.")
+    case .reasoningOnly: String(localized: "The AI model returned only its reasoning.")
     }
   }
 }
@@ -327,7 +327,8 @@ actor LLMHost {
     let original = request.text
     do {
       let started = Date()
-      let timeout = request.settings.endpoint.timeoutSeconds
+      // The profile's limit, or longer when the request asks for more (long files).
+      let timeout = max(request.settings.endpoint.timeoutSeconds, request.timeoutSeconds ?? 0)
       var (ai, _) = try await withTimeout(seconds: timeout) {
         try await Self.generate(request, engine: nil, onText: onText)
       }

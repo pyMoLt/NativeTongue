@@ -351,7 +351,7 @@ struct SuggestionPopoverView: View {
     VStack(alignment: .leading, spacing: 2) {
       if let suggestion = store.suggestion {
         if let spoken = suggestion.commandOriginal {
-          menuButton("arrow.uturn.backward", "Revert to “\(spoken)”") { store.send(.revertCommandMark) }
+          menuButton("arrow.uturn.backward", String(localized: "Revert to “\(spoken)”")) { store.send(.revertCommandMark) }
           Divider().padding(.vertical, 1)
           menuButton("mic", "Re-dictate") { store.send(.prepareRedictation) }
         } else {
@@ -391,12 +391,12 @@ struct SuggestionPopoverView: View {
           }
           Divider().padding(.vertical, 1)
           if let original = suggestion.original {
-            menuButton("arrow.uturn.backward", "Original: \(original)") { store.send(.revertCorrection) }
+            menuButton("arrow.uturn.backward", String(localized: "Original: \(original)")) { store.send(.revertCorrection) }
           }
           menuButton("mic", "Re-dictate") { store.send(.prepareRedictation) }
         }
         menuButton("character.cursor.ibeam", "Spell") { store.send(.spellSelection) }
-        menuButton("text.book.closed", "„\(suggestion.word)“ ins Lexikon") { store.send(.addHoveredWordToLexicon) }
+        menuButton("text.book.closed", String(localized: "Add “\(suggestion.word)” to vocabulary")) { store.send(.addHoveredWordToLexicon) }
       }
     }
     .padding(4)

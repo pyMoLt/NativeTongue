@@ -224,7 +224,7 @@ private struct CurrentModelSummary: View {
 				.replacingOccurrences(of: "_", with: " ")
 				.capitalized
 		}
-		if let downloadingModel { return "Downloading \(downloadingModel.displayName)…" }
+		if let downloadingModel { return String(localized: "Downloading \(downloadingModel.displayName)…") }
 		return "Choose a transcription model"
 	}
 
@@ -232,7 +232,7 @@ private struct CurrentModelSummary: View {
 		if needsDownload { return "Not downloaded — transcription won't work until you download it." }
 		if let model { return "\(model.size) · \(model.storageSize)" }
 		if selectedModelName != nil { return "Installed local model" }
-		if let downloadingModel { return "\(downloadingModel.storageSize) will be stored locally on this Mac." }
+		if let downloadingModel { return String(localized: "\(downloadingModel.storageSize) will be stored locally on this Mac.") }
 		return "Download a local model to start transcribing."
 	}
 

@@ -215,7 +215,7 @@ struct FlowAdvancedSection<Content: View>: View {
       .buttonStyle(.plain)
       .flowCard()
       .accessibilityAddTraits(.isButton)
-      .accessibilityLabel(isExpanded ? "Hide \(title)" : "Show \(title)")
+      .accessibilityLabel(isExpanded ? "Hide \(title.uiLocalized)" : "Show \(title.uiLocalized)")
 
       if isExpanded {
         VStack(alignment: .leading, spacing: FlowMetrics.groupSpacing - 4) {
@@ -326,7 +326,9 @@ struct FlowRowLayout<Trailing: View>: View {
         Text(title.uiLocalized)
           .fixedSize(horizontal: false, vertical: true)
         if let caption, !caption.isEmpty {
-          Text(caption.uiLocalized).flowFont(.caption).foregroundStyle(.secondary)
+          // A caption that starts with ⚠︎ is a warning for this row and stands out.
+          Text(caption.uiLocalized).flowFont(.caption)
+            .foregroundStyle(caption.hasPrefix("⚠︎") ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.secondary))
             .fixedSize(horizontal: false, vertical: true)
         }
       }

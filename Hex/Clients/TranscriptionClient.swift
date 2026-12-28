@@ -201,7 +201,7 @@ actor TranscriptionClientLive {
         domain: "TranscriptionClient",
         code: -3,
         userInfo: [
-          NSLocalizedDescriptionKey: "Cannot download model: Empty model name",
+          NSLocalizedDescriptionKey: String(localized: "Cannot download model: Empty model name"),
         ]
       )
     }
@@ -564,7 +564,7 @@ actor TranscriptionClientLive {
         domain: "TranscriptionClient",
         code: -1,
         userInfo: [
-          NSLocalizedDescriptionKey: "Failed to initialize WhisperKit for model: \(model)",
+          NSLocalizedDescriptionKey: String(localized: "Failed to initialize WhisperKit for model: \(model)"),
         ]
       )
     }
@@ -740,7 +740,7 @@ actor TranscriptionClientLive {
   private func transcribeWhisper(samples: [Float], model: String, options: RequestOptions) async throws -> EngineResult {
     guard let loadedKit = whisperKit else {
       throw NSError(domain: "TranscriptionClient", code: -1, userInfo: [
-        NSLocalizedDescriptionKey: "Failed to initialize WhisperKit for model: \(model)",
+        NSLocalizedDescriptionKey: String(localized: "Failed to initialize WhisperKit for model: \(model)"),
       ])
     }
     guard !samples.isEmpty else { return EngineResult(text: "") }
@@ -755,7 +755,7 @@ actor TranscriptionClientLive {
     }
     guard let whisperKit = self.whisperKit else {
       throw NSError(domain: "TranscriptionClient", code: -1, userInfo: [
-        NSLocalizedDescriptionKey: "Failed to initialize WhisperKit for model: \(model)",
+        NSLocalizedDescriptionKey: String(localized: "Failed to initialize WhisperKit for model: \(model)"),
       ])
     }
     var decode = DecodingOptions(
@@ -837,7 +837,7 @@ actor TranscriptionClientLive {
   ) async throws {
     guard await isModelDownloaded(variant) else {
       throw NSError(domain: "TranscriptionClient", code: -4, userInfo: [
-        NSLocalizedDescriptionKey: "This model is not installed. Choose Download in Model Settings before dictating.",
+        NSLocalizedDescriptionKey: String(localized: "This model is not installed. Choose Download in Model Settings before dictating."),
       ])
     }
 
@@ -1018,7 +1018,7 @@ actor TranscriptionClientLive {
     guard let tokenizerFolder = whisperTokenizerFolderCandidates(for: variant)
       .first(where: containsRequiredWhisperTokenizerFiles(in:)) else {
       throw NSError(domain: "TranscriptionClient", code: -7, userInfo: [
-        NSLocalizedDescriptionKey: "The Whisper tokenizer download did not include tokenizer.json and tokenizer_config.json.",
+        NSLocalizedDescriptionKey: String(localized: "The Whisper tokenizer download did not include tokenizer.json and tokenizer_config.json."),
       ])
     }
     try await validateWhisperTokenizer(in: tokenizerFolder)
@@ -1036,7 +1036,7 @@ actor TranscriptionClientLive {
     let missingTokens = requiredTokens.filter { tokenizer.convertTokenToId($0) == nil }
     guard missingTokens.isEmpty else {
       throw NSError(domain: "TranscriptionClient", code: -8, userInfo: [
-        NSLocalizedDescriptionKey: "The local Whisper tokenizer is missing required special tokens: \(missingTokens.joined(separator: ", ")).",
+        NSLocalizedDescriptionKey: String(localized: "The local Whisper tokenizer is missing required special tokens: \(missingTokens.joined(separator: ", "))."),
       ])
     }
   }
@@ -1049,25 +1049,25 @@ actor TranscriptionClientLive {
 
   static func unknownWhisperMLX(_ descriptor: LocalASRModelDescriptor) -> NSError {
     NSError(domain: "TranscriptionClient", code: -11, userInfo: [
-      NSLocalizedDescriptionKey: "\(descriptor.displayName) is not a known Whisper MLX variant.",
+      NSLocalizedDescriptionKey: String(localized: "\(descriptor.displayName) is not a known Whisper MLX variant."),
     ])
   }
 
   static func unknownCohere(_ descriptor: LocalASRModelDescriptor) -> NSError {
     NSError(domain: "TranscriptionClient", code: -8, userInfo: [
-      NSLocalizedDescriptionKey: "\(descriptor.displayName) is not a known Cohere Transcribe 2 variant.",
+      NSLocalizedDescriptionKey: String(localized: "\(descriptor.displayName) is not a known Cohere Transcribe 2 variant."),
     ])
   }
 
   static func streamingOnlyError(_ descriptor: LocalASRModelDescriptor) -> NSError {
     NSError(domain: "TranscriptionClient", code: -7, userInfo: [
-      NSLocalizedDescriptionKey: "\(descriptor.displayName) works in Streaming mode only. Choose another model for Normal or Literal.",
+      NSLocalizedDescriptionKey: String(localized: "\(descriptor.displayName) works in Streaming mode only. Choose another model for Normal or Literal."),
     ])
   }
 
   private func operationBusyError() -> NSError {
     NSError(domain: "TranscriptionClient", code: -6, userInfo: [
-      NSLocalizedDescriptionKey: "A model is currently being installed or used. Please try again when that operation finishes.",
+      NSLocalizedDescriptionKey: String(localized: "A model is currently being installed or used. Please try again when that operation finishes."),
     ])
   }
 
@@ -1217,14 +1217,14 @@ actor TranscriptionClientLive {
     guard let selectedTokenizerFolder = whisperTokenizerFolderCandidates(for: modelName)
       .first(where: containsRequiredWhisperTokenizerFiles(in:)) else {
       throw NSError(domain: "TranscriptionClient", code: -9, userInfo: [
-        NSLocalizedDescriptionKey: "The local Whisper tokenizer is incomplete. Reinstall the model while online, then dictate again.",
+        NSLocalizedDescriptionKey: String(localized: "The local Whisper tokenizer is incomplete. Reinstall the model while online, then dictate again."),
       ])
     }
     do {
       try await validateWhisperTokenizer(in: selectedTokenizerFolder)
     } catch {
       throw NSError(domain: "TranscriptionClient", code: -10, userInfo: [
-        NSLocalizedDescriptionKey: "The local Whisper tokenizer could not be validated, so transcription was stopped before WhisperKit could try a Hub fallback. Reinstall this model while online. Details: \(error.localizedDescription)",
+        NSLocalizedDescriptionKey: String(localized: "The local Whisper tokenizer could not be validated, so transcription was stopped before WhisperKit could try a Hub fallback. Reinstall this model while online. Details: \(error.localizedDescription)"),
       ])
     }
 

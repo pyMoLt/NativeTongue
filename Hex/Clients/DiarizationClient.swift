@@ -100,7 +100,7 @@ actor DiarizationLive {
       progress(value.fractionCompleted)
     }
     guard isComplete() else {
-      throw NSError(domain: "Diarization", code: 1, userInfo: [NSLocalizedDescriptionKey: "The speaker separation download is incomplete."])
+      throw NSError(domain: "Diarization", code: 1, userInfo: [NSLocalizedDescriptionKey: String(localized: "The speaker separation download is incomplete.")])
     }
     // The previous pipeline's models are no longer used.
     if Self.rootOverride == nil, let legacy = try? Self.legacyDirectory(), FileManager.default.fileExists(atPath: legacy.path) {
@@ -119,7 +119,7 @@ actor DiarizationLive {
   /// family resident; files are rare, so the load is not kept).
   func diarize(_ samples: [Float], options: DiarizationOptions) async throws -> [SpeakerTurn] {
     guard isComplete() else {
-      throw NSError(domain: "Diarization", code: 2, userInfo: [NSLocalizedDescriptionKey: "Speaker separation is not installed. Install it in the Files options."])
+      throw NSError(domain: "Diarization", code: 2, userInfo: [NSLocalizedDescriptionKey: String(localized: "Speaker separation is not installed. Install it in the Files options.")])
     }
     ModelHub.offlineMode = true
     let models = try await OfflineDiarizerModels.load(from: try Self.directory())

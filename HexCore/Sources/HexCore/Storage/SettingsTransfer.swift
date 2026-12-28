@@ -32,7 +32,7 @@ public struct SettingsTransfer: Codable, Equatable, Sendable {
 		decoder.dateDecodingStrategy = .iso8601
 		let transfer = try decoder.decode(SettingsTransfer.self, from: data)
 		guard transfer.format == "nativetongue-settings", transfer.version <= currentVersion else {
-			throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "This is not a NativeTongue settings file."])
+			throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: String(localized: "This is not a NativeTongue settings file.")])
 		}
 		return transfer
 	}

@@ -55,7 +55,7 @@ struct RecordingPageView: View {
   }
 
   private var inputDeviceOptions: [FlowOption<String>] {
-    var options = [FlowOption(Self.systemDefaultTag, store.defaultInputDeviceName.map { "Default (\($0))" } ?? "System default")]
+    var options = [FlowOption(Self.systemDefaultTag, store.defaultInputDeviceName.map { String(localized: "Default (\($0))") } ?? "System default")]
     options += store.availableInputDevices.map { FlowOption($0.id, $0.name) }
     if let missingSelectedDeviceID {
       options.append(FlowOption(missingSelectedDeviceID, "Unavailable device"))
@@ -123,7 +123,7 @@ struct RecordingPageView: View {
             ),
             options: Modifier.Side.allCases.map { FlowOption($0, $0.displayName) }
           )
-          .flowRow("\(kind.symbol) \(kind.displayName) side", caption: "Which side of the keyboard triggers dictation.")
+          .flowRow(String(localized: "\(kind.symbol) \(kind.displayName.uiLocalized) side"), caption: "Which side of the keyboard triggers dictation.")
         }
       }
       if !settings.hotkeyTapToggle {
@@ -262,7 +262,7 @@ struct RecordingPageView: View {
           .sorted { $0.key.rawValue < $1.key.rawValue }
           .map { "\($0.key.shortLabel) conflicts with \($0.value.joined(separator: ", "))" }
           .joined(separator: " · ")
-        FlowNote("Duplicate shortcut: \(summary).", systemImage: "exclamationmark.triangle.fill", tone: .warning)
+        FlowNote(String(localized: "Duplicate shortcut: \(summary)."), systemImage: "exclamationmark.triangle.fill", tone: .warning)
       }
     }
   }

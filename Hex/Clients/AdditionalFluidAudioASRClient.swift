@@ -72,14 +72,14 @@ enum OmiMedicalInstallationValidator {
 		for (relativePath, expectedHash) in weightSHA256 {
 			let url = directory.appendingPathComponent(relativePath)
 			guard try Self.sha256(of: url) == expectedHash else {
-				throw installationError("Omi Med STT weight checksum failed for \(relativePath).")
+				throw installationError(String(localized: "Omi Med STT weight checksum failed for \(relativePath)."))
 			}
 		}
 	}
 
 	static func createManifest(at directory: URL) throws {
 		guard containsRequiredComponents(at: directory) else {
-			throw installationError("The Omi download is missing required FluidAudio Core ML components.")
+			throw installationError(String(localized: "The Omi download is missing required FluidAudio Core ML components."))
 		}
 		let data = try JSONEncoder().encode(expectedManifest)
 		try data.write(to: directory.appendingPathComponent(manifestName), options: .atomic)
@@ -194,7 +194,7 @@ actor AdditionalFluidAudioASRClient {
 		guard isSupported(descriptor) else { throw unsupportedModel(descriptor.internalName) }
 		guard isModelAvailable(descriptor) else {
 			throw NSError(domain: "LocalASR", code: -20, userInfo: [
-				NSLocalizedDescriptionKey: "This model is not completely installed. Use Download in Model Settings first.",
+				NSLocalizedDescriptionKey: String(localized: "This model is not completely installed. Use Download in Model Settings first."),
 			])
 		}
 		if loadedModelName == descriptor.internalName,
@@ -230,7 +230,7 @@ actor AdditionalFluidAudioASRClient {
 		try validateLanguage(descriptor, language: language)
 		guard loadedModelName == descriptor.internalName else {
 			throw NSError(domain: "LocalASR", code: -21, userInfo: [
-				NSLocalizedDescriptionKey: "The selected local model is not loaded.",
+				NSLocalizedDescriptionKey: String(localized: "The selected local model is not loaded."),
 			])
 		}
 		switch descriptor.internalName {
@@ -379,7 +379,7 @@ actor AdditionalFluidAudioASRClient {
 		guard !Task.isCancelled else { throw CancellationError() }
 		let target = try OmiMedicalInstallationValidator.modelDirectory()
 		guard !FileManager.default.fileExists(atPath: target.path) else {
-			throw installationError("An incomplete Omi Med STT installation already exists. Delete it in Model Settings before retrying.")
+			throw installationError(String(localized: "An incomplete Omi Med STT installation already exists. Delete it in Model Settings before retrying."))
 		}
 		let staging = target.deletingLastPathComponent().appendingPathComponent(".omi-med-stage-\(UUID().uuidString)", isDirectory: true)
 		try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
@@ -387,7 +387,7 @@ actor AdditionalFluidAudioASRClient {
 		for name in OmiMedicalInstallationValidator.requiredComponents {
 			let source = repoDirectory.appendingPathComponent(name)
 			guard FileManager.default.fileExists(atPath: source.path) else {
-				throw installationError("Omi Med STT download is missing \(name).")
+				throw installationError(String(localized: "Omi Med STT download is missing \(name)."))
 			}
 			try FileManager.default.copyItem(at: source, to: staging.appendingPathComponent(name))
 		}
@@ -441,7 +441,7 @@ actor AdditionalFluidAudioASRClient {
 		case OmiMedicalInstallationValidator.modelName where descriptor.backend == .omiMedicalParakeetCoreML:
 			try OmiMedicalInstallationValidator.modelDirectory()
 		default:
-			throw NSError(domain: "LocalASR", code: -24, userInfo: [NSLocalizedDescriptionKey: "Unsupported FluidAudio model: \(descriptor.internalName)"])
+			throw NSError(domain: "LocalASR", code: -24, userInfo: [NSLocalizedDescriptionKey: String(localized: "Unsupported FluidAudio model: \(descriptor.internalName)")])
 		}
 	}
 
@@ -451,7 +451,7 @@ actor AdditionalFluidAudioASRClient {
 
 	private static func modelsRootDirectory() throws -> URL {
 		guard let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
-			throw NSError(domain: "LocalASR", code: -22, userInfo: [NSLocalizedDescriptionKey: "Application Support is unavailable."])
+			throw NSError(domain: "LocalASR", code: -22, userInfo: [NSLocalizedDescriptionKey: String(localized: "Application Support is unavailable.")])
 		}
 		return support.appendingPathComponent("FluidAudio/Models", isDirectory: true)
 	}
@@ -468,20 +468,20 @@ actor AdditionalFluidAudioASRClient {
 
 	private func languageRequired(_ name: String, supported: [String]) -> NSError {
 		NSError(domain: "LocalASR", code: -23, userInfo: [
-			NSLocalizedDescriptionKey: "\(name) needs a language selection (\(supported.joined(separator: ", "))). Set German or English under Language settings, or select Whisper/Qwen for automatic language detection.",
+			NSLocalizedDescriptionKey: String(localized: "\(name) needs a language selection (\(supported.joined(separator: ", "))). Set German or English under Language settings, or select Whisper/Qwen for automatic language detection."),
 		])
 	}
 
 	private func unsupportedModel(_ name: String) -> NSError {
-		NSError(domain: "LocalASR", code: -24, userInfo: [NSLocalizedDescriptionKey: "Unsupported FluidAudio model: \(name)"])
+		NSError(domain: "LocalASR", code: -24, userInfo: [NSLocalizedDescriptionKey: String(localized: "Unsupported FluidAudio model: \(name)")])
 	}
 
 	private func modelNotLoaded(_ name: String) -> NSError {
-		NSError(domain: "LocalASR", code: -25, userInfo: [NSLocalizedDescriptionKey: "\(name) is not loaded."])
+		NSError(domain: "LocalASR", code: -25, userInfo: [NSLocalizedDescriptionKey: String(localized: "\(name) is not loaded.")])
 	}
 
 	private func modelFilesMissing(_ name: String) -> NSError {
-		NSError(domain: "LocalASR", code: -26, userInfo: [NSLocalizedDescriptionKey: "Required local model files for \(name) are missing."])
+		NSError(domain: "LocalASR", code: -26, userInfo: [NSLocalizedDescriptionKey: String(localized: "Required local model files for \(name) are missing.")])
 	}
 }
 
@@ -489,7 +489,7 @@ enum CanaryPromptFactory {
 	static func prompt(language: String?, vocabulary: [Int: String], punctuation: Bool = true) throws -> [Int32] {
 		guard let code = language?.lowercased(), ["en", "de", "fr", "es"].contains(code) else {
 			throw NSError(domain: "Canary", code: -1, userInfo: [
-				NSLocalizedDescriptionKey: "Canary requires an explicit English, German, French, or Spanish language selection.",
+				NSLocalizedDescriptionKey: String(localized: "Canary requires an explicit English, German, French, or Spanish language selection."),
 			])
 		}
 		let pnc = punctuation ? "<|pnc|>" : "<|nopnc|>"
@@ -499,7 +499,7 @@ enum CanaryPromptFactory {
 			guard let id = vocabulary.first(where: { $0.value == token })?.key,
 			      let narrowID = Int32(exactly: id) else {
 				throw NSError(domain: "Canary", code: -2, userInfo: [
-					NSLocalizedDescriptionKey: "Canary tokenizer is missing required prompt token \(token).",
+					NSLocalizedDescriptionKey: String(localized: "Canary tokenizer is missing required prompt token \(token)."),
 				])
 			}
 			ids[token] = narrowID
@@ -518,16 +518,16 @@ enum CanaryPromptFactory {
 actor AdditionalFluidAudioASRClient {
 	func isModelAvailable(_ descriptor: LocalASRModelDescriptor) -> Bool { false }
 	func validateLanguage(_ descriptor: LocalASRModelDescriptor, language: String?) throws {
-		throw NSError(domain: "LocalASR", code: -30, userInfo: [NSLocalizedDescriptionKey: "FluidAudio is not linked."])
+		throw NSError(domain: "LocalASR", code: -30, userInfo: [NSLocalizedDescriptionKey: String(localized: "FluidAudio is not linked.")])
 	}
 	func ensureLoaded(_ descriptor: LocalASRModelDescriptor, progress: @escaping (Progress) -> Void) async throws {
-		throw NSError(domain: "LocalASR", code: -30, userInfo: [NSLocalizedDescriptionKey: "FluidAudio is not linked."])
+		throw NSError(domain: "LocalASR", code: -30, userInfo: [NSLocalizedDescriptionKey: String(localized: "FluidAudio is not linked.")])
 	}
 	func loadInstalled(_ descriptor: LocalASRModelDescriptor, progress: @escaping (Progress) -> Void) async throws {
-		throw NSError(domain: "LocalASR", code: -30, userInfo: [NSLocalizedDescriptionKey: "FluidAudio is not linked."])
+		throw NSError(domain: "LocalASR", code: -30, userInfo: [NSLocalizedDescriptionKey: String(localized: "FluidAudio is not linked.")])
 	}
 	func transcribe(_ descriptor: LocalASRModelDescriptor, url: URL, language: String?) async throws -> TranscriptionOutput {
-		throw NSError(domain: "LocalASR", code: -30, userInfo: [NSLocalizedDescriptionKey: "FluidAudio is not linked."])
+		throw NSError(domain: "LocalASR", code: -30, userInfo: [NSLocalizedDescriptionKey: String(localized: "FluidAudio is not linked.")])
 	}
 	func deleteModel(_ descriptor: LocalASRModelDescriptor) throws {}
 	func unload() {}

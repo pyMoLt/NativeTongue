@@ -64,7 +64,7 @@ enum CoreAIParakeetStore {
 		let archive = snapshot.appendingPathComponent(archiveName)
 		guard try sha256(of: archive) == archiveSHA256 else {
 			try? FileManager.default.removeItem(at: downloads)
-			throw NSError(domain: "CoreAIParakeet", code: 1, userInfo: [NSLocalizedDescriptionKey: "The Parakeet Ultra (Core AI) download is damaged. Please try again."])
+			throw NSError(domain: "CoreAIParakeet", code: 1, userInfo: [NSLocalizedDescriptionKey: String(localized: "The Parakeet Ultra (Core AI) download is damaged. Please try again.")])
 		}
 		let unpacked = base.appendingPathComponent("unpacked", isDirectory: true)
 		try? FileManager.default.removeItem(at: unpacked)
@@ -74,7 +74,7 @@ enum CoreAIParakeetStore {
 		try ditto.run()
 		ditto.waitUntilExit()
 		guard ditto.terminationStatus == 0 else {
-			throw NSError(domain: "CoreAIParakeet", code: 2, userInfo: [NSLocalizedDescriptionKey: "Could not unpack Parakeet Ultra (Core AI)."])
+			throw NSError(domain: "CoreAIParakeet", code: 2, userInfo: [NSLocalizedDescriptionKey: String(localized: "Could not unpack Parakeet Ultra (Core AI).")])
 		}
 		let bundle = try bundleDirectory()
 		try? FileManager.default.removeItem(at: bundle)
@@ -97,7 +97,7 @@ enum CoreAIParakeetStore {
 	}
 
 	static func unsupported() -> NSError {
-		NSError(domain: "CoreAIParakeet", code: 3, userInfo: [NSLocalizedDescriptionKey: "Parakeet Ultra (Core AI) needs macOS 27 or later."])
+		NSError(domain: "CoreAIParakeet", code: 3, userInfo: [NSLocalizedDescriptionKey: String(localized: "Parakeet Ultra (Core AI) needs macOS 27 or later.")])
 	}
 
 	private static func fraction(_ value: Double) -> Progress {
@@ -133,7 +133,7 @@ actor CoreAIParakeetEngine {
 	func load() async throws {
 		guard model == nil else { return }
 		guard CoreAIParakeetStore.isInstalled() else {
-			throw NSError(domain: "CoreAIParakeet", code: 4, userInfo: [NSLocalizedDescriptionKey: "Parakeet Ultra (Core AI) is not installed. Install it under Models."])
+			throw NSError(domain: "CoreAIParakeet", code: 4, userInfo: [NSLocalizedDescriptionKey: String(localized: "Parakeet Ultra (Core AI) is not installed. Install it under Models.")])
 		}
 		model = try await SpeechRecognitionModel(resourcesAt: try CoreAIParakeetStore.bundleDirectory())
 		HexLog.models.info("Loaded Parakeet Ultra (Core AI)")

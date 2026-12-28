@@ -33,7 +33,7 @@ enum QwenInstallationValidator {
 		for name in requiredMetadataFiles {
 			let url = directory.appendingPathComponent(name)
 			guard fileManager.fileExists(atPath: url.path) else {
-				throw validationError("Missing required Qwen file: \(name)")
+				throw validationError(String(localized: "Missing required Qwen file: \(name)"))
 			}
 			files.append(url)
 		}
@@ -47,7 +47,7 @@ enum QwenInstallationValidator {
 			.filter { $0.pathExtension == "safetensors" }
 			.sorted { $0.lastPathComponent < $1.lastPathComponent }
 		guard !weights.isEmpty else {
-			throw validationError("No Qwen safetensors weights were found.")
+			throw validationError(String(localized: "No Qwen safetensors weights were found."))
 		}
 		files.append(contentsOf: weights)
 
@@ -57,15 +57,15 @@ enum QwenInstallationValidator {
 			guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
 			      let weightMap = root["weight_map"] as? [String: String]
 			else {
-				throw validationError("The Qwen safetensors index is malformed.")
+				throw validationError(String(localized: "The Qwen safetensors index is malformed."))
 			}
 			for shard in Set(weightMap.values) {
 				guard !shard.contains(".."), !shard.hasPrefix("/") else {
-					throw validationError("The Qwen index contains an unsafe shard path.")
+					throw validationError(String(localized: "The Qwen index contains an unsafe shard path."))
 				}
 				let shardURL = directory.appendingPathComponent(shard)
 				guard fileManager.fileExists(atPath: shardURL.path) else {
-					throw validationError("Missing Qwen weight shard: \(shard)")
+					throw validationError(String(localized: "Missing Qwen weight shard: \(shard)"))
 				}
 			}
 			files.append(indexURL)
@@ -74,7 +74,7 @@ enum QwenInstallationValidator {
 		for file in files {
 			let values = try file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
 			guard values.isRegularFile == true, (values.fileSize ?? 0) > 0 else {
-				throw validationError("Qwen file is empty or not a regular file: \(file.lastPathComponent)")
+				throw validationError(String(localized: "Qwen file is empty or not a regular file: \(file.lastPathComponent)"))
 			}
 		}
 		return files
@@ -97,7 +97,7 @@ enum QwenInstallationValidator {
 		      manifest.runtimeSourceCommit == qwenRuntimeSourceCommit,
 		      !manifest.files.isEmpty
 		else {
-			throw validationError("The Qwen installation manifest does not match this catalog entry.")
+			throw validationError(String(localized: "The Qwen installation manifest does not match this catalog entry."))
 		}
 		return manifest
 	}
@@ -137,19 +137,19 @@ enum QwenInstallationValidator {
 		let requiredNames = Set(try requiredFiles(in: directory).map(\.lastPathComponent))
 		let recordedNames = Set(manifest.files.map(\.path))
 		guard requiredNames == recordedNames else {
-			throw validationError("The Qwen installation file set changed after download.")
+			throw validationError(String(localized: "The Qwen installation file set changed after download."))
 		}
 
 		for record in manifest.files {
 			guard !record.path.contains(".."), !record.path.contains("/") else {
-				throw validationError("The Qwen manifest contains an unsafe file path.")
+				throw validationError(String(localized: "The Qwen manifest contains an unsafe file path."))
 			}
 			let file = directory.appendingPathComponent(record.path)
 			let values = try file.resourceValues(forKeys: [.fileSizeKey])
 			guard UInt64(values.fileSize ?? 0) == record.size,
 			      try sha256(of: file) == record.sha256
 			else {
-				throw validationError("Qwen file integrity check failed: \(record.path)")
+				throw validationError(String(localized: "Qwen file integrity check failed: \(record.path)"))
 			}
 		}
 	}
@@ -276,7 +276,7 @@ actor QwenASRClient {
 	) throws -> TranscriptionOutput {
 		guard let model else {
 			throw NSError(domain: "QwenASR", code: 2, userInfo: [
-				NSLocalizedDescriptionKey: "Qwen3-ASR is not loaded.",
+				NSLocalizedDescriptionKey: String(localized: "Qwen3-ASR is not loaded."),
 			])
 		}
 		let samples = try AudioFileLoader.load(url: url, targetSampleRate: 16_000)
@@ -310,7 +310,7 @@ actor QwenASRClient {
 	///   decoded again without context.
 	func transcribe(samples: [Float], options: RequestOptions) throws -> EngineResult {
 		guard let model else {
-			throw NSError(domain: "QwenASR", code: 2, userInfo: [NSLocalizedDescriptionKey: "Qwen3-ASR is not loaded."])
+			throw NSError(domain: "QwenASR", code: 2, userInfo: [NSLocalizedDescriptionKey: String(localized: "Qwen3-ASR is not loaded.")])
 		}
 		guard !samples.isEmpty else { return EngineResult(text: "") }
 		var decoding = Qwen3DecodingOptions(language: options.language)
@@ -377,7 +377,7 @@ actor QwenASRClient {
 
 	private func unsupportedModel(_ name: String) -> NSError {
 		NSError(domain: "QwenASR", code: 1, userInfo: [
-			NSLocalizedDescriptionKey: "Unsupported Qwen3-ASR catalog entry: \(name)",
+			NSLocalizedDescriptionKey: String(localized: "Unsupported Qwen3-ASR catalog entry: \(name)"),
 		])
 	}
 }

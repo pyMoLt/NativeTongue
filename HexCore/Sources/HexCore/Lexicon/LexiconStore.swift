@@ -56,7 +56,7 @@ public struct LexiconStore: Sendable {
 		let data = try Data(contentsOf: source)
 		let pack = try JSONDecoder().decode(LexiconPack.self, from: data)
 		guard Self.isValidPackID(pack.id), !pack.entries.isEmpty else {
-			throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "The file is not a Local ASR word pack."])
+			throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: String(localized: "The file is not a NativeTongue word pack.")])
 		}
 		try FileManager.default.createDirectory(at: packsDirectory, withIntermediateDirectories: true)
 		try data.write(to: packURL(id: pack.id), options: .atomic)

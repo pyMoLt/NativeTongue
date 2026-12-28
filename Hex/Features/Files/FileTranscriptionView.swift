@@ -216,7 +216,7 @@ struct FileTranscriptionView: View {
       if store.diarizeByDefault {
         FlowPicker(
           selection: $store.expectedSpeakers,
-          options: ExpectedSpeakers.allCases.map { FlowOption($0, $0 == .automatic ? "Automatic" : "\($0.title) speakers") },
+          options: ExpectedSpeakers.allCases.map { FlowOption($0, $0 == .automatic ? "Automatic" : String(localized: "\($0.title) speakers")) },
           width: Self.pickerWidth
         )
         .flowRow("Speakers")
@@ -379,7 +379,7 @@ struct FileTranscriptionView: View {
         Menu {
           Section("Copy as") {
             ForEach(TranscriptExporter.Format.allCases, id: \.self) { format in
-              Button(format.title) { store.send(.copy(job.id, format)) }
+              Button(format.title.uiLocalized) { store.send(.copy(job.id, format)) }
             }
           }
           if let ai = job.ai, !ai.isRunning, !ai.text.isEmpty {
@@ -392,7 +392,7 @@ struct FileTranscriptionView: View {
         .disabled(job.segments.isEmpty)
         Menu {
           ForEach(TranscriptExporter.Format.allCases, id: \.self) { format in
-            Button(format.title) { store.send(.export(job.id, format)) }
+            Button(format.title.uiLocalized) { store.send(.export(job.id, format)) }
           }
           if let ai = job.ai, !ai.isRunning, !ai.text.isEmpty {
             Divider()

@@ -255,7 +255,7 @@ private struct MenuPanelContent: View {
           set: { value in store.$hexSettings.withLock { $0.profiles.switchByApp = value } }
         ))
       } label: {
-        Label(settings.profiles.profile(id: settings.profiles.manualProfileID).name, systemImage: settings.profiles.profile(id: settings.profiles.manualProfileID).symbol)
+        Label(settings.profiles.profile(id: settings.profiles.manualProfileID).name.uiLocalized, systemImage: settings.profiles.profile(id: settings.profiles.manualProfileID).symbol)
       }
       .help(settings.profiles.switchByApp ? "Profile for apps without their own profile" : "Profile")
       Menu {
@@ -267,7 +267,7 @@ private struct MenuPanelContent: View {
       }
       .help("Language")
       Spacer(minLength: 4)
-      Text(descriptor?.displayName.components(separatedBy: " · ").first ?? "No model")
+      Text(descriptor?.displayName.components(separatedBy: " · ").first ?? "No model".uiLocalized)
         .flowFont(.caption)
         .foregroundStyle(.secondary)
         .lineLimit(1)

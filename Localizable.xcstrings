@@ -54,6 +54,16 @@
         }
       }
     },
+    "%.0f× real time" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%.0f× Echtzeit"
+          }
+        }
+      }
+    },
     "%.1fB params" : {
       "localizations" : {
         "de" : {
@@ -75,6 +85,16 @@
       },
       "shouldTranslate" : false
     },
+    "%@ %@ side" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ %@ Seite"
+          }
+        }
+      }
+    },
     "%@ %lld %%" : {
       "shouldTranslate" : false
     },
@@ -94,6 +114,16 @@
     "%@ / %@" : {
       "shouldTranslate" : false
     },
+    "%@ The newest is from %@. Recovering will transcribe it locally." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Die neueste ist vom %@. Beim Wiederherstellen wird sie lokal transkribiert."
+          }
+        }
+      }
+    },
     "%@ accent" : {
       "localizations" : {
         "de" : {
@@ -104,12 +134,42 @@
         }
       }
     },
+    "%@ cannot detect the language; German is used." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ kann die Sprache nicht erkennen; es wird Deutsch verwendet."
+          }
+        }
+      }
+    },
     "%@ for %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ für %@"
+          }
+        }
+      }
+    },
+    "%@ is not a known Cohere Transcribe 2 variant." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ist keine bekannte Variante von Cohere Transcribe 2."
+          }
+        }
+      }
+    },
+    "%@ is not a known Whisper MLX variant." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ist keine bekannte Whisper-MLX-Variante."
           }
         }
       }
@@ -134,12 +194,92 @@
         }
       }
     },
+    "%@ needs a language selection (%@). Set German or English under Language settings, or select Whisper/Qwen for automatic language detection." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ braucht eine Sprachwahl (%@). Unter Sprache Deutsch oder Englisch einstellen oder Whisper/Qwen für die automatische Spracherkennung wählen."
+          }
+        }
+      }
+    },
+    "%@ params" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Parameter"
+          }
+        }
+      }
+    },
+    "%@ speakers" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Sprecher"
+          }
+        }
+      }
+    },
+    "%@ spoken" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ gesprochen"
+          }
+        }
+      }
+    },
+    "%@ terms" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Begriffe"
+          }
+        }
+      }
+    },
+    "%@ tokens" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Tokens"
+          }
+        }
+      }
+    },
+    "%@ will be stored locally on this Mac." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ werden lokal auf diesem Mac gespeichert."
+          }
+        }
+      }
+    },
     "%@ with %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ mit %@"
+          }
+        }
+      }
+    },
+    "%@ works in Streaming mode only. Choose another model for Normal or Literal." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ funktioniert nur im Modus Streaming. Für Normal oder Literal ein anderes Modell wählen."
           }
         }
       }
@@ -177,6 +317,16 @@
         }
       }
     },
+    "%@ …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ …"
+          }
+        }
+      }
+    },
     "%@, scale up to %@" : {
       "localizations" : {
         "de" : {
@@ -190,6 +340,36 @@
     "%@: %@" : {
       "shouldTranslate" : false
     },
+    "%@: %@ · %@ words" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: %@ · %@ Wörter"
+          }
+        }
+      }
+    },
+    "%@: %lld normal · %lld literal · %lld streaming" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: %lld normal · %lld literal · %lld Streaming"
+          }
+        }
+      }
+    },
+    "%@: not loaded" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: nicht geladen"
+          }
+        }
+      }
+    },
     "%@–%@" : {
       "shouldTranslate" : false
     },
@@ -202,6 +382,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld Änderungen behalten das Original"
+          }
+        }
+      }
+    },
+    "%lld interrupted recordings are still stored on this Mac." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld unterbrochene Aufnahmen liegen noch auf diesem Mac."
           }
         }
       }
@@ -268,6 +458,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld-Kern-GPU"
+          }
+        }
+      }
+    },
+    "%lld× · not offered again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld× · wird nicht mehr angeboten"
           }
         }
       }
@@ -556,6 +756,16 @@
         }
       }
     },
+    "A mixture-of-experts model: knowledge of an 8B model at roughly the speed of a 1B one, but it needs about 5 GB of memory." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Mixture-of-Experts-Modell: Wissen eines 8B-Modells bei etwa dem Tempo eines 1B-Modells, braucht aber rund 5 GB Speicher."
+          }
+        }
+      }
+    },
     "A model is currently being installed or used. Please try again when that operation finishes." : {
       "localizations" : {
         "de" : {
@@ -602,6 +812,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ein kleines Entwurfsmodell schlägt Wörter vor, die das Modell in einem Schritt prüft. Kostet einen zusätzlichen Download, Arbeitsspeicher und etwas mehr GPU-Arbeit pro Schritt; bei sehr kurzen Texten kaum Gewinn."
+          }
+        }
+      }
+    },
+    "A tiny, very fast model. Only for simple clean-up of short texts; expect mistakes on German grammar." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein winziges, sehr schnelles Modell. Nur für einfaches Bereinigen kurzer Texte; bei deutscher Grammatik sind Fehler zu erwarten."
           }
         }
       }
@@ -1108,12 +1328,32 @@
         }
       }
     },
+    "Add “%@” to vocabulary" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ zum Vokabular hinzufügen"
+          }
+        }
+      }
+    },
     "Added from a Hugging Face link. Not tested by NativeTongue — check the result before relying on it." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Über einen Hugging-Face-Link hinzugefügt. Nicht von NativeTongue getestet – prüfe das Ergebnis, bevor du dich darauf verlässt."
+          }
+        }
+      }
+    },
+    "Added “%@” to vocabulary" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ zum Vokabular hinzugefügt"
           }
         }
       }
@@ -1154,6 +1394,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Erweitert"
+          }
+        }
+      }
+    },
+    "Affine 4-bit build of the all-round Qwen3.5 4B: strong German and English grammar and reliable handling of names and mixed-language text." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affine 4-Bit-Fassung des Allround-Modells Qwen3.5 4B: starke deutsche und englische Grammatik und zuverlässiger Umgang mit Namen und gemischtsprachigem Text."
+          }
+        }
+      }
+    },
+    "After %lld min" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach %lld min"
           }
         }
       }
@@ -1218,6 +1478,26 @@
         }
       }
     },
+    "After each task" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach jeder Aufgabe"
+          }
+        }
+      }
+    },
+    "After idle time" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach Leerlaufzeit"
+          }
+        }
+      }
+    },
     "Against repeating itself; 0 is off." : {
       "localizations" : {
         "de" : {
@@ -1234,6 +1514,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alle"
+          }
+        }
+      }
+    },
+    "All commands" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Befehle"
           }
         }
       }
@@ -1448,6 +1738,16 @@
         }
       }
     },
+    "An English model fine-tuned on clinical conversations. Try it for English medical dictation; it does not understand German." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein englisches Modell, feinabgestimmt auf klinische Gespräche. Für englische medizinische Diktate; Deutsch versteht es nicht."
+          }
+        }
+      }
+    },
     "An app belongs to one profile; adding it here removes it from another." : {
       "localizations" : {
         "de" : {
@@ -1474,6 +1774,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Analysieren"
+          }
+        }
+      }
+    },
+    "Analyse the text field" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Textfeld analysieren"
           }
         }
       }
@@ -1728,6 +2038,26 @@
         }
       }
     },
+    "Apple speech recognition does not support %@ on this Mac." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Apple-Spracherkennung unterstützt %@ auf diesem Mac nicht."
+          }
+        }
+      }
+    },
+    "Apple's built-in on-device speech recognition. No model download; macOS manages the language assets." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apples eingebaute Spracherkennung auf dem Gerät. Kein Modell-Download; macOS verwaltet die Sprachdateien."
+          }
+        }
+      }
+    },
     "Apple's on-device model (experimental)." : {
       "localizations" : {
         "de" : {
@@ -1838,6 +2168,16 @@
         }
       }
     },
+    "Apps" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apps"
+          }
+        }
+      }
+    },
     "Are you sure you want to delete all transcripts? This action cannot be undone." : {
       "comment" : "Delete transcript history confirm",
       "localizations" : {
@@ -1845,6 +2185,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bist du sicher, dass du alle Transkripte löschen möchtest? Das kann nicht rückgängig gemacht werden."
+          }
+        }
+      }
+    },
+    "Around playhead" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um den Abspielkopf"
           }
         }
       }
@@ -2142,6 +2492,16 @@
         }
       }
     },
+    "Basic: Punkt, Komma, ?, !" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einfach: Punkt, Komma, ?, !"
+          }
+        }
+      }
+    },
     "Battery" : {
       "localizations" : {
         "de" : {
@@ -2198,6 +2558,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Beere"
+          }
+        }
+      }
+    },
+    "Best for %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Am besten für %@"
           }
         }
       }
@@ -2362,6 +2732,26 @@
         }
       }
     },
+    "Built for live dictation: words appear while you speak and are never rewritten afterwards, so they can be typed straight into any app. Runs on the Neural Engine and handles German well." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für Live-Diktat gebaut: Wörter erscheinen beim Sprechen und werden danach nicht mehr umgeschrieben, sodass sie direkt in jede App getippt werden können. Läuft auf der Neural Engine und kommt gut mit Deutsch zurecht."
+          }
+        }
+      }
+    },
+    "Built for on-device use and very fast. German is officially supported; a good light choice for automatic clean-up." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für den Einsatz auf dem Gerät gebaut und sehr schnell. Deutsch wird offiziell unterstützt; eine gute leichte Wahl für automatisches Bereinigen."
+          }
+        }
+      }
+    },
     "Built-in style – edit its prompt and restore it any time" : {
       "localizations" : {
         "de" : {
@@ -2408,6 +2798,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Canary braucht eine feste Sprachwahl: Englisch, Deutsch, Französisch oder Spanisch."
+          }
+        }
+      }
+    },
+    "Canary tokenizer is missing required prompt token %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dem Canary-Tokenizer fehlt das benötigte Prompt-Token %@."
           }
         }
       }
@@ -2925,6 +3325,16 @@
         }
       }
     },
+    "Close / prompt" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schließen / Abfrage"
+          }
+        }
+      }
+    },
     "Close brace" : {
       "localizations" : {
         "de" : {
@@ -3065,6 +3475,16 @@
         }
       }
     },
+    "Code or file name changed: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code oder Dateiname geändert: %@"
+          }
+        }
+      }
+    },
     "Cohere Transcribe 2" : {
       "shouldTranslate" : false
     },
@@ -3138,12 +3558,32 @@
         }
       }
     },
+    "Command" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Befehl"
+          }
+        }
+      }
+    },
     "Command + Return inserts; Return stays a normal line break." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Befehl + Return fügt ein; Return bleibt ein normaler Zeilenumbruch."
+          }
+        }
+      }
+    },
+    "Command Mode" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Command Mode"
           }
         }
       }
@@ -3214,6 +3654,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kompakt (< 2B)"
+          }
+        }
+      }
+    },
+    "Compact IBM Granite 4.2 model with German support in an official 4-bit MLX build." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kompaktes IBM-Granite-4.2-Modell mit Deutsch-Unterstützung in einer offiziellen 4-Bit-MLX-Fassung."
+          }
+        }
+      }
+    },
+    "Compact and fast 14-language model with low memory usage and clean Normal-mode output that removes speech fillers. Recommended as a lightweight Normal-mode model; Literal mode suppresses model punctuation, though rapid unpaused commands can still be missed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kompaktes, schnelles Modell für 14 Sprachen mit wenig Speicher und sauberer Ausgabe im Modus Normal, die Füllwörter entfernt. Empfohlen als leichtes Modell für Normal; im Modus Literal werden Modell-Satzzeichen unterdrückt, schnelle Befehle ohne Pause können aber verloren gehen."
+          }
+        }
+      }
+    },
+    "Compact community 4-bit MLX conversion aimed at lightweight local text clean-up." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kompakte 4-Bit-MLX-Umwandlung aus der Community für leichtes lokales Bereinigen."
+          }
+        }
+      }
+    },
+    "Compact, fast on-device chat model by OpenBMB with a small memory footprint." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kompaktes, schnelles Chat-Modell von OpenBMB für das Gerät mit geringem Speicherbedarf."
           }
         }
       }
@@ -3308,12 +3788,32 @@
         }
       }
     },
+    "Continue in the new app" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In der neuen App weitermachen"
+          }
+        }
+      }
+    },
     "Continue the text" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Text fortsetzen"
+          }
+        }
+      }
+    },
+    "Control" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Control"
           }
         }
       }
@@ -3633,6 +4133,16 @@
         }
       }
     },
+    "Default (%@)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard (%@)"
+          }
+        }
+      }
+    },
     "Default style on click; its menu offers all styles." : {
       "localizations" : {
         "de" : {
@@ -3792,6 +4302,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Transkript löschen"
+          }
+        }
+      }
+    },
+    "Deleted last %lld words" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzte %lld Wörter gelöscht"
           }
         }
       }
@@ -4276,6 +4796,16 @@
         }
       }
     },
+    "Downloading %@…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ wird geladen …"
+          }
+        }
+      }
+    },
     "Downloading…" : {
       "localizations" : {
         "de" : {
@@ -4312,6 +4842,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Audio- oder Videodateien hier ablegen"
+          }
+        }
+      }
+    },
+    "Duplicate shortcut: %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doppeltes Tastenkürzel: %@."
           }
         }
       }
@@ -4392,6 +4932,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bearbeiten"
+          }
+        }
+      }
+    },
+    "Either" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beide"
           }
         }
       }
@@ -4657,6 +5207,36 @@
         }
       }
     },
+    "Experimental · macOS 27 only. Cohere Transcribe 2 Nano running on the Neural Engine via Core AI: low power draw and compact memory footprint across 14 languages while keeping the GPU free. Spoken punctuation in Literal mode is limited." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Experimentell · nur macOS 27. Cohere Transcribe 2 Nano auf der Neural Engine über Core AI: wenig Strom und Speicher in 14 Sprachen, die GPU bleibt frei. Gesprochene Satzzeichen im Modus Literal sind eingeschränkt."
+          }
+        }
+      }
+    },
+    "Experimental · macOS 27 only. Parakeet Ultra on Apple's Core AI runtime with native live streaming and low memory usage across 25 European languages. Literal mode is limited because the model may convert spoken punctuation commands directly into marks." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Experimentell · nur macOS 27. Parakeet Ultra auf Apples Core-AI-Laufzeit mit eigenem Live-Streaming und wenig Speicher in 25 europäischen Sprachen. Der Modus Literal ist eingeschränkt, weil das Modell gesprochene Satzzeichen-Befehle direkt in Zeichen umsetzen kann."
+          }
+        }
+      }
+    },
+    "Experimental · macOS 27 only. Qwen3-ASR 1.7B on Apple's Core AI runtime with a smaller memory footprint than the MLX build. Limited in Literal mode because punctuation tokens cannot be suppressed in the compiled graph." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Experimentell · nur macOS 27. Qwen3-ASR 1.7B auf Apples Core-AI-Laufzeit mit weniger Speicher als die MLX-Fassung. Im Modus Literal eingeschränkt, weil sich Satzzeichen-Tokens im kompilierten Graphen nicht unterdrücken lassen."
+          }
+        }
+      }
+    },
     "Experimental. Limits GPU power only while NativeTongue transcribes or writes, then removes the limit. It applies to the whole Mac for those seconds. macOS may override it; then the status says so." : {
       "localizations" : {
         "de" : {
@@ -4683,6 +5263,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Exportieren …"
+          }
+        }
+      }
+    },
+    "Extended: also : ; ( ) „ “ - / new line, new paragraph …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erweitert: auch : ; ( ) „ “ - / neue Zeile, neuer Absatz …"
           }
         }
       }
@@ -4737,6 +5327,36 @@
         }
       }
     },
+    "Failed to export recorded audio: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufgenommenes Audio konnte nicht exportiert werden: %@"
+          }
+        }
+      }
+    },
+    "Failed to initialize WhisperKit for model: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WhisperKit konnte für dieses Modell nicht gestartet werden: %@"
+          }
+        }
+      }
+    },
+    "Failed to write captured audio: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufgenommenes Audio konnte nicht geschrieben werden: %@"
+          }
+        }
+      }
+    },
     "Fast" : {
       "localizations" : {
         "de" : {
@@ -4753,6 +5373,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Schnell & leicht"
+          }
+        }
+      }
+    },
+    "Fast and light. Good for punctuation, grammar and spoken commands; for specialist terms and mixed-language text a 4B model is the safer choice." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schnell und leicht. Gut für Satzzeichen, Grammatik und gesprochene Befehle; für Fachbegriffe und gemischtsprachige Texte ist ein 4B-Modell die sicherere Wahl."
           }
         }
       }
@@ -4793,6 +5423,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Schnelles Dekodieren beim Bearbeiten"
+          }
+        }
+      }
+    },
+    "Fast multilingual model (25 European languages) on the Neural Engine. A light, quick choice for everyday dictation." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schnelles mehrsprachiges Modell (25 europäische Sprachen) auf der Neural Engine. Eine leichte, schnelle Wahl für den Alltag."
           }
         }
       }
@@ -4873,6 +5513,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Feste Größe für NativeTongue. Symbole und Zeilen skalieren mit dem Text."
+          }
+        }
+      }
+    },
+    "Fluid" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flüssig"
+          }
+        }
+      }
+    },
+    "Follow" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folgen"
           }
         }
       }
@@ -5003,6 +5663,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Für lange Aufnahmen und Dateien."
+          }
+        }
+      }
+    },
+    "For maximum quality: Gemma 4 12B with 8-bit weights for refined phrasing in the dictation box. Requires about 13 GB of memory (recommended on Macs with 32 GB or more) and noticeably more time per sentence." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für höchste Qualität: Gemma 4 12B mit 8-Bit-Gewichten für ausgefeilte Formulierungen in der Diktierbox. Braucht etwa 13 GB Speicher (empfohlen ab 32 GB) und merklich mehr Zeit pro Satz."
+          }
+        }
+      }
+    },
+    "For maximum quality: Qwen3.5 4B with 8-bit weights for slightly more precise phrasing at around 5 GB of memory; slower than the 4-bit version." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für höchste Qualität: Qwen3.5 4B mit 8-Bit-Gewichten für etwas genauere Formulierungen bei rund 5 GB Speicher; langsamer als die 4-Bit-Fassung."
+          }
+        }
+      }
+    },
+    "For maximum quality: refined phrasing in the dictation box. Needs about 8 GB of memory (recommended on Macs with 16 GB or more) and noticeably more time per sentence." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für höchste Qualität: ausgefeilte Formulierungen in der Diktierbox. Braucht etwa 8 GB Speicher (empfohlen ab 16 GB) und merklich mehr Zeit pro Satz."
           }
         }
       }
@@ -5187,6 +5877,26 @@
         }
       }
     },
+    "From here" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ab hier"
+          }
+        }
+      }
+    },
+    "From the Barcelona Supercomputing Center, trained on 35 European languages. Uncompressed, so the download is large." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vom Barcelona Supercomputing Center, trainiert auf 35 europäischen Sprachen. Nicht komprimiert, daher großer Download."
+          }
+        }
+      }
+    },
     "From the server profile." : {
       "localizations" : {
         "de" : {
@@ -5223,6 +5933,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Milchglas"
+          }
+        }
+      }
+    },
+    "Full Whisper Large v3: very accurate and reliable in Literal mode, but slower than Turbo." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das volle Whisper Large v3: sehr genau und zuverlässig im Modus Literal, aber langsamer als Turbo."
+          }
+        }
+      }
+    },
+    "Full text" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ganzer Text"
           }
         }
       }
@@ -5318,6 +6048,16 @@
         }
       }
     },
+    "German fine-tune of Whisper Large v3 Turbo by primeline (6-bit Core ML conversion). Compact memory footprint with reliable Literal punctuation suppression; German only." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deutsche Feinabstimmung von Whisper Large v3 Turbo durch primeline (6-Bit-Core-ML-Umwandlung). Wenig Speicher und zuverlässige Satzzeichen-Unterdrückung für Literal; nur Deutsch."
+          }
+        }
+      }
+    },
     "Get word packs" : {
       "localizations" : {
         "de" : {
@@ -5384,6 +6124,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Globale Tastenkürzel"
+          }
+        }
+      }
+    },
+    "Google's efficient Gemma 4 with strong multilingual writing. The download includes image and audio parts the app does not use." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Googles effizientes Gemma 4 mit starkem mehrsprachigem Schreiben. Der Download enthält Bild- und Audioteile, die die App nicht nutzt."
+          }
+        }
+      }
+    },
+    "Google's medical Gemma for clinical wording and task lists. Not a medical device: check every result." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Googles medizinisches Gemma für klinische Formulierungen und Aufgabenlisten. Kein Medizinprodukt: jedes Ergebnis prüfen."
           }
         }
       }
@@ -5489,6 +6249,16 @@
         }
       }
     },
+    "High-accuracy 14-language model with very low word error rates, strong handling of technical terminology and mixed-language speech, and automatic filler removal in Normal mode. Recommended for Normal mode (~2.4 GB memory); Literal mode suppresses model punctuation, though rapid unpaused commands can still be missed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sehr genaues Modell für 14 Sprachen mit sehr niedrigen Fehlerraten, gutem Umgang mit Fachbegriffen und gemischtsprachiger Sprache und automatischem Entfernen von Füllwörtern im Modus Normal. Empfohlen für Normal (~2,4 GB Speicher); im Modus Literal werden Modell-Satzzeichen unterdrückt, schnelle Befehle ohne Pause können aber verloren gehen."
+          }
+        }
+      }
+    },
     "Highest GPU power since this view opened. Click to reset." : {
       "localizations" : {
         "de" : {
@@ -5560,6 +6330,16 @@
         }
       }
     },
+    "Hold to stream" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halten zum Streamen"
+          }
+        }
+      }
+    },
     "Hold to stream; release to stop" : {
       "localizations" : {
         "de" : {
@@ -5607,6 +6387,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bindestrich"
+          }
+        }
+      }
+    },
+    "IBM's 2026 compact model. Careful and literal, which suits clean-up without rewriting." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IBMs kompaktes Modell von 2026. Vorsichtig und wörtlich, passt zum Bereinigen ohne Umschreiben."
+          }
+        }
+      }
+    },
+    "IBM's hybrid model that stays light on memory. Supports German among other European languages." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IBMs Hybridmodell, das wenig Speicher braucht. Unterstützt Deutsch und weitere europäische Sprachen."
           }
         }
       }
@@ -6271,6 +7071,16 @@
         }
       }
     },
+    "Keep loaded" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geladen lassen"
+          }
+        }
+      }
+    },
     "Keep on top (pin)" : {
       "localizations" : {
         "de" : {
@@ -6411,6 +7221,16 @@
         }
       }
     },
+    "Keyboard input" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tastatureingabe"
+          }
+        }
+      }
+    },
     "Keyboard input works broadly without touching the clipboard." : {
       "localizations" : {
         "de" : {
@@ -6531,6 +7351,26 @@
         }
       }
     },
+    "Larger Qwen speech model on the GPU. More accurate than 0.6B, needs about 6 GB while dictating." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Größeres Qwen-Sprachmodell auf der GPU. Genauer als 0.6B, braucht beim Diktieren etwa 6 GB."
+          }
+        }
+      }
+    },
+    "Last %lld days by mode" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzte %lld Tage nach Modus"
+          }
+        }
+      }
+    },
     "Last dictation: %@ · %@ · %@" : {
       "localizations" : {
         "de" : {
@@ -6617,6 +7457,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aus deinen Korrekturen gelernt"
+          }
+        }
+      }
+    },
+    "Left" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Links"
+          }
+        }
+      }
+    },
+    "Length only" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur Länge"
           }
         }
       }
@@ -6741,6 +7601,16 @@
         }
       }
     },
+    "Liquid's newest compact model. Fast and best suited to short rewrites; for faithful clean-up a model built for editing is the safer choice." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das neueste kompakte Modell von Liquid. Schnell und am besten für kurze Umformulierungen; für treues Bereinigen ist ein Modell für Textbearbeitung die sicherere Wahl."
+          }
+        }
+      }
+    },
     "Lists" : {
       "localizations" : {
         "de" : {
@@ -6800,6 +7670,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nur Literal · überall im Satz"
+          }
+        }
+      }
+    },
+    "Literal punctuation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wörtliche Satzzeichen"
           }
         }
       }
@@ -7154,6 +8034,16 @@
         }
       }
     },
+    "MLX cache" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MLX-Cache"
+          }
+        }
+      }
+    },
     "Mac is hot — %@ until it cools down." : {
       "localizations" : {
         "de" : {
@@ -7176,6 +8066,26 @@
     },
     "Markdown" : {
       "shouldTranslate" : false
+    },
+    "Markdown (.md)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown (.md)"
+          }
+        }
+      }
+    },
+    "Markdown with timestamps (.md)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown mit Zeitstempeln (.md)"
+          }
+        }
+      }
     },
     "Match" : {
       "localizations" : {
@@ -7377,6 +8287,16 @@
         }
       }
     },
+    "Meta's small model with official German support. A solid reference for comparison." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das kleine Modell von Meta mit offizieller Deutsch-Unterstützung. Eine solide Referenz zum Vergleichen."
+          }
+        }
+      }
+    },
     "Microphone" : {
       "comment" : "Microphone permission.",
       "localizations" : {
@@ -7414,6 +8334,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Min P"
+          }
+        }
+      }
+    },
+    "Minimal" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minimal"
           }
         }
       }
@@ -7468,6 +8398,16 @@
         }
       }
     },
+    "Minutes per day, last %lld days" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minuten pro Tag, letzte %lld Tage"
+          }
+        }
+      }
+    },
     "Misheard as (optional)" : {
       "localizations" : {
         "de" : {
@@ -7478,12 +8418,82 @@
         }
       }
     },
+    "Missing Qwen weight shard: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qwen-Gewichtsteil fehlt: %@"
+          }
+        }
+      }
+    },
+    "Missing required Qwen file: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Benötigte Qwen-Datei fehlt: %@"
+          }
+        }
+      }
+    },
+    "Mistral's realtime speech model: very accurate live transcription in 13 languages. Larger and heavier on the GPU than Nemotron." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Echtzeit-Sprachmodell von Mistral: sehr genaue Live-Transkription in 13 Sprachen. Größer und auf der GPU anspruchsvoller als Nemotron."
+          }
+        }
+      }
+    },
+    "Mistral's small European model with official German support. A good candidate for the dictation box." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das kleine europäische Modell von Mistral mit offizieller Deutsch-Unterstützung. Ein guter Kandidat für die Diktierbox."
+          }
+        }
+      }
+    },
+    "Mixture of experts with 15B parameters and about 2.5B active per word: broad world knowledge in a mid-size download. Trained mainly for Chinese and English, so German is less tested. Needs about 10 GB of memory (Macs with 24 GB or more)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mixture of Experts mit 15B Parametern, davon etwa 2,5B je Wort aktiv: breites Weltwissen bei mittlerem Download. Vor allem für Chinesisch und Englisch trainiert, Deutsch ist weniger erprobt. Braucht etwa 10 GB Speicher (Macs mit 24 GB oder mehr)."
+          }
+        }
+      }
+    },
+    "Mixture of experts: 26B parameters, about 4B active per word, so it writes faster than its size suggests. Very good wording and broad world knowledge. Needs about 17 GB of memory (Macs with 32 GB or more)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mixture of Experts: 26B Parameter, davon etwa 4B je Wort aktiv, daher schneller, als die Größe vermuten lässt. Sehr gute Formulierungen und breites Weltwissen. Braucht etwa 17 GB Speicher (Macs mit 32 GB oder mehr)."
+          }
+        }
+      }
+    },
     "Mode" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Modus"
+          }
+        }
+      }
+    },
+    "Mode, model, performance and activity" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modus, Modell, Leistung und Aktivität"
           }
         }
       }
@@ -7788,6 +8798,16 @@
         }
       }
     },
+    "NVIDIA's multilingual Canary model on the Neural Engine, supporting German, English, French and Spanish. Useful as an alternative Core ML encoder-decoder model." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NVIDIAs mehrsprachiges Canary-Modell auf der Neural Engine, mit Deutsch, Englisch, Französisch und Spanisch. Nützlich als alternatives Core-ML-Encoder-Decoder-Modell."
+          }
+        }
+      }
+    },
     "Name" : {
       "localizations" : {
         "de" : {
@@ -7897,6 +8917,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Braucht macOS %@"
+          }
+        }
+      }
+    },
+    "Nemotron %lld ms is not installed. Install it under Models or Streaming." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nemotron %lld ms ist nicht installiert. Unter Modelle oder Streaming installieren."
           }
         }
       }
@@ -8285,6 +9315,16 @@
         }
       }
     },
+    "Normal and Literal (without dictation box)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Normal und Literal (ohne Diktierbox)"
+          }
+        }
+      }
+    },
     "Normal dictation" : {
       "localizations" : {
         "de" : {
@@ -8475,12 +9515,32 @@
         }
       }
     },
+    "Number or dose changed: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zahl oder Dosis geändert: %@"
+          }
+        }
+      }
+    },
     "Numbered item" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nummerierter Punkt"
+          }
+        }
+      }
+    },
+    "Numbers" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zahlen"
           }
         }
       }
@@ -8574,6 +9634,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die ältesten Einträge werden automatisch gelöscht, wenn das Limit erreicht ist"
+          }
+        }
+      }
+    },
+    "Omi Med STT download is missing %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im Omi-Med-STT-Download fehlt %@."
+          }
+        }
+      }
+    },
+    "Omi Med STT weight checksum failed for %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prüfsumme der Omi-Med-STT-Gewichte für %@ stimmt nicht."
           }
         }
       }
@@ -8798,6 +9878,16 @@
         }
       }
     },
+    "Only “new line” / “new paragraph”" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur „neue Zeile“ / „neuer Absatz“"
+          }
+        }
+      }
+    },
     "Opacity in the background" : {
       "localizations" : {
         "de" : {
@@ -8824,6 +9914,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open-ASR-WER Englisch"
+          }
+        }
+      }
+    },
+    "Open Dictation Box" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diktierbox öffnen"
           }
         }
       }
@@ -8878,6 +9978,16 @@
         }
       }
     },
+    "Open menu bar panel" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menüleisten-Fenster öffnen"
+          }
+        }
+      }
+    },
     "Open on Login" : {
       "comment" : "Label for general setting to open app on login.",
       "localizations" : {
@@ -8915,6 +10025,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Einfaches Anführungszeichen auf"
+          }
+        }
+      }
+    },
+    "OpenAI format" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenAI-Format"
           }
         }
       }
@@ -8965,6 +10085,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Öffnet die Release-Seite von NativeTongue mit den Wortpaketen im Browser."
+          }
+        }
+      }
+    },
+    "Option" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wahl"
           }
         }
       }
@@ -9045,6 +10175,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Original wiederhergestellt"
+          }
+        }
+      }
+    },
+    "Original: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original: %@"
           }
         }
       }
@@ -9130,6 +10270,16 @@
         }
       }
     },
+    "Overwrite" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Überschreiben"
+          }
+        }
+      }
+    },
     "Own instruction" : {
       "localizations" : {
         "de" : {
@@ -9146,6 +10296,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eigene Anweisung …"
+          }
+        }
+      }
+    },
+    "Parakeet CTC booster" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parakeet-CTC-Booster"
           }
         }
       }
@@ -9330,6 +10490,16 @@
         }
       }
     },
+    "Pause until you come back" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pausieren, bis du zurückkommst"
+          }
+        }
+      }
+    },
     "Pause-based chunking" : {
       "localizations" : {
         "de" : {
@@ -9491,6 +10661,16 @@
         }
       }
     },
+    "Plain text (.txt)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reiner Text (.txt)"
+          }
+        }
+      }
+    },
     "Plain writing surface; controls appear on hover or once there is text." : {
       "localizations" : {
         "de" : {
@@ -9638,6 +10818,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Text auf Wunsch überarbeiten und vorher/nachher vergleichen."
+          }
+        }
+      }
+    },
+    "Popovers only" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur Popovers"
           }
         }
       }
@@ -9862,6 +11052,16 @@
         }
       }
     },
+    "Press to start, press again to stop" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drücken zum Starten, erneut drücken zum Beenden"
+          }
+        }
+      }
+    },
     "Prevent System Sleep while Recording" : {
       "comment" : "Label for general setting whether to prevent system sleep while recording.",
       "localizations" : {
@@ -10033,6 +11233,36 @@
         }
       }
     },
+    "Punctuation words" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Satzzeichen-Wörter"
+          }
+        }
+      }
+    },
+    "Quantization-aware build of Gemma 4 E2B: attention in 4-bit, feed-forward layers in 8-bit. Larger and a little slower than the 4-bit build, aimed at steadier results on long texts." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quantisierungsbewusst trainierte Fassung von Gemma 4 E2B: Attention in 4 Bit, Feed-Forward-Schichten in 8 Bit. Größer und etwas langsamer als die 4-Bit-Fassung, gedacht für gleichmäßigere Ergebnisse bei langen Texten."
+          }
+        }
+      }
+    },
+    "Quantization-aware build of Gemma 4 E4B: attention in 4-bit, feed-forward layers in 8-bit. Larger and slower than the 4-bit build, aimed at steadier results on long texts." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quantisierungsbewusst trainierte Fassung von Gemma 4 E4B: Attention in 4 Bit, Feed-Forward-Schichten in 8 Bit. Größer und langsamer als die 4-Bit-Fassung, gedacht für gleichmäßigere Ergebnisse bei langen Texten."
+          }
+        }
+      }
+    },
     "Question mark" : {
       "localizations" : {
         "de" : {
@@ -10083,6 +11313,16 @@
         }
       }
     },
+    "Quit %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ beenden"
+          }
+        }
+      }
+    },
     "Quit (⌘Q)" : {
       "localizations" : {
         "de" : {
@@ -10099,6 +11339,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zitate"
+          }
+        }
+      }
+    },
+    "Qwen file integrity check failed: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prüfung der Qwen-Datei fehlgeschlagen: %@"
+          }
+        }
+      }
+    },
+    "Qwen file is empty or not a regular file: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qwen-Datei ist leer oder keine normale Datei: %@"
           }
         }
       }
@@ -10129,6 +11389,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Qwen3-ASR ist nicht geladen."
+          }
+        }
+      }
+    },
+    "Qwen3.5 2B with a little more compression: less memory, nearly the same quality." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qwen3.5 2B etwas stärker komprimiert: weniger Speicher bei fast gleicher Qualität."
           }
         }
       }
@@ -10179,6 +11449,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Neu transkribieren mit …"
+          }
+        }
+      }
+    },
+    "Re-transcribing with %@ …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neu transkribieren mit %@ …"
           }
         }
       }
@@ -10249,6 +11529,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Empfohlen (Nemotron 3.5)"
+          }
+        }
+      }
+    },
+    "Recommended all-round model for automatic clean-up and the dictation box. The NVFP4 build keeps the speed and size of 4-bit with finer-grained quantization." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empfohlenes Allround-Modell für automatisches Bereinigen und die Diktierbox. Die NVFP4-Fassung behält Tempo und Größe von 4 Bit bei feiner abgestufter Quantisierung."
+          }
+        }
+      }
+    },
+    "Recommended for Literal mode: reliable recognition of spoken punctuation commands with decoder-level punctuation suppression, broad language support and balanced speed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empfohlen für den Modus Literal: zuverlässige Erkennung gesprochener Satzzeichen-Befehle mit Satzzeichen-Unterdrückung im Decoder, breite Sprachunterstützung und ausgewogenes Tempo."
           }
         }
       }
@@ -10369,6 +11669,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tape-Bearbeitung wiederholen"
+          }
+        }
+      }
+    },
+    "Reduced" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reduziert"
           }
         }
       }
@@ -10753,6 +12063,16 @@
         }
       }
     },
+    "Replaced “%@” with “%@”" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ durch „%@“ ersetzt"
+          }
+        }
+      }
+    },
     "Replacement undone" : {
       "localizations" : {
         "de" : {
@@ -10779,6 +12099,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ersetzt eindeutig falsch verstandene Fachbegriffe; jede Änderung wird in der Diktierbox unterstrichen."
+          }
+        }
+      }
+    },
+    "Required local model files for %@ are missing." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Benötigte lokale Modelldateien für %@ fehlen."
           }
         }
       }
@@ -10933,6 +12263,26 @@
         }
       }
     },
+    "Revert to “%@”" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zurück zu „%@“"
+          }
+        }
+      }
+    },
+    "Reverted to “%@”" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zurück zu „%@“"
+          }
+        }
+      }
+    },
     "Rewrite as task" : {
       "localizations" : {
         "de" : {
@@ -10969,6 +12319,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Formatierter Text (Word, Pages, Mail)"
+          }
+        }
+      }
+    },
+    "Right" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechts"
           }
         }
       }
@@ -11363,6 +12723,16 @@
         }
       }
     },
+    "Selected %@–%@ — press dictation key to replace" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@–%@ markiert – Diktiertaste drücken zum Ersetzen"
+          }
+        }
+      }
+    },
     "Selected device not connected. System default will be used." : {
       "localizations" : {
         "de" : {
@@ -11540,6 +12910,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Einstellungen …"
+          }
+        }
+      }
+    },
+    "Shift" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umschalt"
           }
         }
       }
@@ -11765,12 +13145,62 @@
         }
       }
     },
+    "Small Qwen speech model on the GPU with strong English and Asian languages. Can use your vocabulary as context." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kleines Qwen-Sprachmodell auf der GPU, stark in Englisch und asiatischen Sprachen. Kann dein Vokabular als Kontext nutzen."
+          }
+        }
+      }
+    },
+    "Small Whisper, a step up from Tiny. Still best for testing only." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kleines Whisper, eine Stufe über Tiny. Trotzdem nur zum Testen gedacht."
+          }
+        }
+      }
+    },
+    "Small and light on-device model by OpenBMB designed for low hallucination on short edits." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kleines, leichtes Modell von OpenBMB für das Gerät, ausgelegt auf wenig Erfundenes bei kurzen Bearbeitungen."
+          }
+        }
+      }
+    },
+    "Small and quick. Good for fixing punctuation and capitalisation after every dictation; less reliable for rewriting." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klein und flink. Gut für Satzzeichen und Großschreibung nach jedem Diktat; beim Umformulieren weniger zuverlässig."
+          }
+        }
+      }
+    },
     "Smart spacing and capitalization at cursor" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Intelligente Leerzeichen und Großschreibung am Cursor"
+          }
+        }
+      }
+    },
+    "Snippet: “%@”" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Textbaustein: „%@“"
           }
         }
       }
@@ -12047,6 +13477,16 @@
         }
       }
     },
+    "Spelled: “%@”" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buchstabiert: „%@“"
+          }
+        }
+      }
+    },
     "Spelling" : {
       "localizations" : {
         "de" : {
@@ -12227,6 +13667,16 @@
         }
       }
     },
+    "Standard" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard"
+          }
+        }
+      }
+    },
     "Start-up" : {
       "localizations" : {
         "de" : {
@@ -12298,6 +13748,16 @@
         }
       }
     },
+    "Stop streaming" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streaming beenden"
+          }
+        }
+      }
+    },
     "Stream into dictation box in Literal mode" : {
       "localizations" : {
         "de" : {
@@ -12327,6 +13787,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Streaming (aktiv)"
+          }
+        }
+      }
+    },
+    "Streaming Literal" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streaming Literal"
+          }
+        }
+      }
+    },
+    "Streaming Normal" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streaming Normal"
+          }
+        }
+      }
+    },
+    "Streaming Normal + spoken commands" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streaming Normal + gesprochene Befehle"
           }
         }
       }
@@ -12377,6 +13867,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Streaming: live"
+          }
+        }
+      }
+    },
+    "Strict" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streng"
           }
         }
       }
@@ -12437,6 +13937,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stile"
+          }
+        }
+      }
+    },
+    "Subtitles (.srt)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untertitel (.srt)"
           }
         }
       }
@@ -12517,6 +14027,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zum Modus Literal wechseln"
+          }
+        }
+      }
+    },
+    "Switch to Normal mode" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Modus Normal wechseln"
+          }
+        }
+      }
+    },
+    "Switch to Streaming mode" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Modus Streaming wechseln"
           }
         }
       }
@@ -12651,6 +14181,16 @@
         }
       }
     },
+    "Tape" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tape"
+          }
+        }
+      }
+    },
     "Tape audio muted" : {
       "localizations" : {
         "de" : {
@@ -12707,6 +14247,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ziel aktualisiert"
+          }
+        }
+      }
+    },
+    "Target: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziel: %@"
           }
         }
       }
@@ -12797,6 +14347,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Begriff (z. B. SwiftUI)"
+          }
+        }
+      }
+    },
+    "Term changed: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Begriff geändert: %@"
           }
         }
       }
@@ -12941,12 +14501,72 @@
         }
       }
     },
+    "The Qwen index contains an unsafe shard path." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Qwen-Index enthält einen unsicheren Pfad."
+          }
+        }
+      }
+    },
+    "The Qwen installation file set changed after download." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Qwen-Dateien haben sich nach dem Download verändert."
+          }
+        }
+      }
+    },
+    "The Qwen installation manifest does not match this catalog entry." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Qwen-Installationsmanifest passt nicht zu diesem Katalogeintrag."
+          }
+        }
+      }
+    },
+    "The Qwen manifest contains an unsafe file path." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Qwen-Manifest enthält einen unsicheren Dateipfad."
+          }
+        }
+      }
+    },
+    "The Qwen safetensors index is malformed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Qwen-Safetensors-Index ist fehlerhaft."
+          }
+        }
+      }
+    },
     "The Qwen3-ASR (Core AI) download is incomplete." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der Download von Qwen3-ASR (Core AI) ist unvollständig."
+          }
+        }
+      }
+    },
+    "The Whisper tokenizer download did not include tokenizer.json and tokenizer_config.json." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Download des Whisper-Tokenizers enthielt weder tokenizer.json noch tokenizer_config.json."
           }
         }
       }
@@ -12971,6 +14591,26 @@
         }
       }
     },
+    "The bigger Gemma 4 for the best wording in the dictation box. Needs more memory and time." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das größere Gemma 4 für die beste Formulierung in der Diktierbox. Braucht mehr Speicher und Zeit."
+          }
+        }
+      }
+    },
+    "The dictation box was neither inserted nor discarded (%lld words). The text is stored only on this Mac." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Diktierbox wurde weder eingefügt noch verworfen (%lld Wörter). Der Text liegt nur auf diesem Mac."
+          }
+        }
+      }
+    },
     "The file has no audio track." : {
       "localizations" : {
         "de" : {
@@ -12981,12 +14621,82 @@
         }
       }
     },
+    "The file is not a NativeTongue word pack." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Datei ist kein Wortpaket von NativeTongue."
+          }
+        }
+      }
+    },
+    "The large medical Gemma (mixture of experts, about 4B active) for clinical wording and findings. Not a medical device: check every result. Needs about 17 GB of memory (Macs with 32 GB or more)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das große medizinische Gemma (Mixture of Experts, etwa 4B aktiv) für klinische Formulierungen und Befunde. Kein Medizinprodukt: jedes Ergebnis prüfen. Braucht etwa 17 GB Speicher (Macs mit 32 GB oder mehr)."
+          }
+        }
+      }
+    },
+    "The larger Llama 3.2 with official German support." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das größere Llama 3.2 mit offizieller Deutsch-Unterstützung."
+          }
+        }
+      }
+    },
+    "The larger fast Liquid model. Worth a try when the small models make too many mistakes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das größere schnelle Liquid-Modell. Einen Versuch wert, wenn die kleinen Modelle zu viele Fehler machen."
+          }
+        }
+      }
+    },
+    "The local Whisper tokenizer could not be validated, so transcription was stopped before WhisperKit could try a Hub fallback. Reinstall this model while online. Details: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der lokale Whisper-Tokenizer ließ sich nicht prüfen, deshalb wurde die Transkription angehalten, bevor WhisperKit online nachladen konnte. Das Modell mit Internetverbindung neu installieren. Details: %@"
+          }
+        }
+      }
+    },
     "The local Whisper tokenizer is incomplete. Reinstall the model while online, then dictate again." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der lokale Whisper-Tokenizer ist unvollständig. Installiere das Modell online neu und diktiere dann erneut."
+          }
+        }
+      }
+    },
+    "The local Whisper tokenizer is missing required special tokens: %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dem lokalen Whisper-Tokenizer fehlen benötigte Sondertokens: %@."
+          }
+        }
+      }
+    },
+    "The local server answered with status %lld." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der lokale Server hat mit Status %lld geantwortet."
           }
         }
       }
@@ -13047,6 +14757,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der Bericht ist fertig. Lass uns morgen die nächsten Schritte besprechen."
+          }
+        }
+      }
+    },
+    "The same small Qwen without compression, slightly more accurate than the 8-bit version." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dasselbe kleine Qwen ohne Kompression, etwas genauer als die 8-Bit-Fassung."
           }
         }
       }
@@ -13201,6 +14921,16 @@
         }
       }
     },
+    "This is not a NativeTongue settings file." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ist keine Einstellungsdatei von NativeTongue."
+          }
+        }
+      }
+    },
     "This model is not completely installed. Use Download in Model Settings first." : {
       "localizations" : {
         "de" : {
@@ -13311,6 +15041,16 @@
         }
       }
     },
+    "Tiny Whisper for quick tests. Fast but not accurate enough for real work." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Winziges Whisper für schnelle Tests. Schnell, aber nicht genau genug für echte Arbeit."
+          }
+        }
+      }
+    },
     "Today" : {
       "localizations" : {
         "de" : {
@@ -13357,6 +15097,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Top P"
+          }
+        }
+      }
+    },
+    "Trained in Europe on all EU languages. Strong German for its size; larger download because it is not compressed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Europa auf allen EU-Sprachen trainiert. Für seine Größe stark im Deutschen; größerer Download, weil es nicht komprimiert ist."
           }
         }
       }
@@ -13752,6 +15502,36 @@
         }
       }
     },
+    "Unsupported FluidAudio model: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht unterstütztes FluidAudio-Modell: %@"
+          }
+        }
+      }
+    },
+    "Unsupported Parakeet variant: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht unterstützte Parakeet-Variante: %@"
+          }
+        }
+      }
+    },
+    "Unsupported Qwen3-ASR catalog entry: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht unterstützter Qwen3-ASR-Katalogeintrag: %@"
+          }
+        }
+      }
+    },
     "Unsupported audio format for Apple speech recognition." : {
       "localizations" : {
         "de" : {
@@ -14055,6 +15835,26 @@
         }
       }
     },
+    "Very fast English model on the Neural Engine with excellent recall. English only." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sehr schnelles englisches Modell auf der Neural Engine mit ausgezeichneter Erkennungsrate. Nur Englisch."
+          }
+        }
+      }
+    },
+    "Very fast multilingual dictation on the Neural Engine across 25 European languages with a small memory footprint. Recommended for Normal mode; spoken punctuation in Literal mode is limited because the model sets punctuation on its own." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sehr schnelles mehrsprachiges Diktieren auf der Neural Engine in 25 europäischen Sprachen mit geringem Speicherbedarf. Empfohlen für den Modus Normal; im Modus Literal sind gesprochene Satzzeichen eingeschränkt, weil das Modell selbst Satzzeichen setzt."
+          }
+        }
+      }
+    },
     "Very reliable in Literal mode" : {
       "localizations" : {
         "de" : {
@@ -14182,6 +15982,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wartet in der Warteschlange"
+          }
+        }
+      }
+    },
+    "Web subtitles (.vtt)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Web-Untertitel (.vtt)"
           }
         }
       }
@@ -14318,6 +16128,26 @@
     },
     "Whisper Large v3 Turbo" : {
       "shouldTranslate" : false
+    },
+    "Whisper Large v3 Turbo on MLX at full FP16 precision. Same model as the 8-bit version at full precision and twice the size." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Whisper Large v3 Turbo auf MLX in voller FP16-Genauigkeit. Dasselbe Modell wie die 8-Bit-Fassung, in voller Genauigkeit und doppelt so groß."
+          }
+        }
+      }
+    },
+    "Whisper Large v3 Turbo running natively on the GPU with MLX: fast and memory-friendly at 8-bit. Decoder-level punctuation suppression for Literal mode and word timestamps." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Whisper Large v3 Turbo nativ auf der GPU mit MLX: schnell und speichersparend in 8 Bit. Satzzeichen-Unterdrückung im Decoder für den Modus Literal und Wort-Zeitstempel."
+          }
+        }
+      }
     },
     "Whisper Turbo" : {
       "shouldTranslate" : false
@@ -14702,6 +16532,16 @@
         }
       }
     },
+    "live" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "live"
+          }
+        }
+      }
+    },
     "macOS Low Power Mode is on" : {
       "localizations" : {
         "de" : {
@@ -14798,6 +16638,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "nur bei offener Box · als eigene Äußerung"
+          }
+        }
+      }
+    },
+    "pauses" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pausen"
           }
         }
       }
@@ -14918,6 +16768,26 @@
         }
       }
     },
+    "“%@” added to vocabulary" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ zum Vokabular hinzugefügt"
+          }
+        }
+      }
+    },
+    "“%@” → “%@”" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ → „%@“"
+          }
+        }
+      }
+    },
     "“Global” keeps the setting from the other pages" : {
       "localizations" : {
         "de" : {
@@ -15001,6 +16871,16 @@
     "•" : {
       "shouldTranslate" : false
     },
+    "↩ Enter" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "↩ Eingabe"
+          }
+        }
+      }
+    },
     "↵ New line" : {
       "localizations" : {
         "de" : {
@@ -15060,6 +16940,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "⚠︎ Das gewählte KI-Modell ist nicht installiert – installiere es unter KI-Nachbearbeitung"
+          }
+        }
+      }
+    },
+    "⚠︎ “%@” not found" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⚠︎ „%@“ nicht gefunden"
           }
         }
       }

@@ -12,10 +12,10 @@ enum LocalEndpointClient {
 
     var errorDescription: String? {
       switch self {
-      case .notLocal: "Only servers on this Mac are allowed (localhost, 127.0.0.1 or ::1)."
-      case .noModel: "Choose a model of the local server."
-      case let .server(status): "The local server answered with status \(status)."
-      case .emptyReply: "The local server sent no text."
+      case .notLocal: String(localized: "Only servers on this Mac are allowed (localhost, 127.0.0.1 or ::1).")
+      case .noModel: String(localized: "Choose a model of the local server.")
+      case let .server(status): String(localized: "The local server answered with status \(status).")
+      case .emptyReply: String(localized: "The local server sent no text.")
       }
     }
   }

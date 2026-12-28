@@ -10,7 +10,7 @@ struct DictationHomeView: View {
   private var settings: HexSettings { store.hexSettings }
 
   var body: some View {
-    FlowPage("Overview", subtitle: "Mode, model, performance and live status", symbol: "mic.fill") {
+    FlowPage("Overview", subtitle: "Mode, model, performance and activity", symbol: "mic.fill") {
       ModeSwitch(mode: settings.dictationMode) { mode in
         store.send(.settings(.setDictationMode(mode)))
       }
@@ -34,12 +34,12 @@ struct DictationHomeView: View {
         FlowBlock {
           HStack(alignment: .center, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
-              Text(activeDescriptor?.displayName ?? (settings.activeModel.isEmpty ? "No model selected" : settings.activeModel))
+              Text(activeDescriptor?.displayName ?? (settings.activeModel.isEmpty ? "No model selected".uiLocalized : settings.activeModel))
                 .flowFont(.title3, weight: .semibold)
               FlowLayout(spacing: 6) {
                 if let descriptor = activeDescriptor {
                   ForEach(descriptor.bestFor, id: \.self) { mode in
-                    Badge(text: "Best for \(mode)", systemImage: "star.fill", style: .accent)
+                    Badge(text: String(localized: "Best for \(mode.uiLocalized)"), systemImage: "star.fill", style: .accent)
                   }
                   if settings.isBiasingEnabled(for: descriptor.internalName), descriptor.capabilities.contextPrompt || !descriptor.capabilities.biasing.isEmpty {
                     Badge(text: "Vocabulary biasing", systemImage: "text.book.closed", style: .accent)
@@ -139,7 +139,7 @@ struct DictationHomeView: View {
         .flowRow("Performance", caption: performanceCaption)
       }
       if settings.outputLanguage == nil, let descriptor = activeDescriptor, !descriptor.capabilities.supportsAutoLanguage {
-        FlowNote("\(descriptor.displayName) cannot detect the language; German is used.", systemImage: "exclamationmark.triangle.fill", tone: .warning)
+        FlowNote(String(localized: "\(descriptor.displayName) cannot detect the language; German is used."), systemImage: "exclamationmark.triangle.fill", tone: .warning)
       }
     }
   }
