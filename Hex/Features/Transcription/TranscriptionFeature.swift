@@ -888,11 +888,10 @@ private extension TranscriptionFeature {
       state.isTranscribing = true
       state.isPolishing = true
       state.activeAudioURL = audioURL
-    } else {
-      state.$lastTranscript.withLock { $0 = LastTranscript(text: resultForInsertion, date: wallClock.now(), appName: sourceAppName) }
     }
-    let lastTranscript = state.$lastTranscript
-    let now = wallClock.now()
+    // History and "Copy last transcript" keep the recognised text, never the AI version: an
+    // AI result that shortened the text unnoticed can always be made again from it.
+    state.$lastTranscript.withLock { $0 = LastTranscript(text: resultForInsertion, date: wallClock.now(), appName: sourceAppName) }
     return .run { [llm, lexicon, insertionEditor] send in
       if !edits.isEmpty, await insertionEditor.apply(edits) == .targetChanged {
         await send(.insertionEditRefused)
@@ -907,7 +906,6 @@ private extension TranscriptionFeature {
         guard !Task.isCancelled else { return }
         finalText = outcome.text
         warning = outcome.hasWarning
-        lastTranscript.withLock { $0 = LastTranscript(text: finalText, date: now, appName: sourceAppName) }
       }
       if let continuation {
         finalText = ContextAnalyzer.adaptInsertion(finalText, hints: continuation)
@@ -918,6 +916,7 @@ private extension TranscriptionFeature {
       do {
         try await finalizeRecordingAndStoreTranscript(
           result: finalText,
+          historyText: polish != nil ? resultForInsertion : nil,
           duration: duration,
           sourceAppBundleID: sourceAppBundleID,
           sourceAppName: sourceAppName,
@@ -956,6 +955,7 @@ private extension TranscriptionFeature {
   /// separate history copy when transcript history is enabled.
   func finalizeRecordingAndStoreTranscript(
     result: String,
+    historyText: String? = nil,
     duration: TimeInterval,
     sourceAppBundleID: String?,
     sourceAppName: String?,
@@ -967,7 +967,7 @@ private extension TranscriptionFeature {
     if saveTranscriptionHistory {
       // The leading space that fits the text field is not part of the transcript.
       let transcript = try await transcriptPersistence.save(
-        result.trimmingCharacters(in: .whitespaces),
+        (historyText ?? result).trimmingCharacters(in: .whitespaces),
         audioURL,
         duration,
         sourceAppBundleID,
