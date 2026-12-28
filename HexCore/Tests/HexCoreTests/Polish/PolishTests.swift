@@ -6,6 +6,12 @@ final class PolishGuardTests: XCTestCase {
 		PolishGuard.check(original: original, result: result, strictness: strictness, lengthTolerancePercent: 25, protectedTerms: terms).map(\.kind)
 	}
 
+	func testEnglishTextGetsALanguageNoteAndGermanTextNone() {
+		XCTAssertTrue(PolishPrompt.languageNote(for: "so I just wanted to let you know that the delivery is delayed until next tuesday", translating: false).contains("English"))
+		XCTAssertEqual(PolishPrompt.languageNote(for: "also ich wollte nur sagen dass das Meeting morgen nicht stattfindet", translating: false), "")
+		XCTAssertEqual(PolishPrompt.languageNote(for: "so I just wanted to let you know that the delivery is delayed until next tuesday", translating: true), "")
+	}
+
 	func testARepeatedInputMarkerBeforeTheAnswerIsRemoved() {
 		let output = "<<<\nDie Lieferung wird bis nächsten Dienstag verzögert."
 		XCTAssertEqual(PolishOutputSanitizer.clean(output, input: "The delivery is delayed until next Tuesday."), "Die Lieferung wird bis nächsten Dienstag verzögert.")

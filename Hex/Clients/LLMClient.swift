@@ -616,9 +616,10 @@ actor LLMHost {
   ) async throws -> (text: String, looped: Bool) {
     var request = request
     if job.retry { request.samplingOverride = retrySampling(for: request) }
-    let system = job.system ?? PolishPrompt.system(for: request.style, settings: request.settings, context: request.context)
-    let factor = job.factor ?? request.style.outputFactor
     let part = job.input
+    let system = job.system ?? (PolishPrompt.system(for: request.style, settings: request.settings, context: request.context)
+      + PolishPrompt.languageNote(for: part, translating: translates(request.style)))
+    let factor = job.factor ?? request.style.outputFactor
     let performance = performance(for: request)
     var options = performance.llmOptions(onACPower: PowerSourceMonitor.shared.isOnACPower, inputCharacters: request.text.count)
     // Only the fixed style prompt is cached. Text-field context changes with

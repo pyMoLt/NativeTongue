@@ -1,4 +1,5 @@
 import Foundation
+import NaturalLanguage
 
 /// Built-in instructions for the local language model.
 /// Users can replace them under Settings → AI Post-Processing → Advanced.
@@ -71,6 +72,17 @@ public enum PolishPrompt {
 		let note = settings.personalNote.trimmingCharacters(in: .whitespacesAndNewlines)
 		guard !note.isEmpty else { return prompt }
 		return prompt + "\n\nAlso respect these preferences of the user:\n" + note
+	}
+
+	/// Names the answer language when the text is clearly English: every built-in style shows a
+	/// German example, whose language small models otherwise copy. German text gets no note, so
+	/// the cached style prompt stays the same for it; a translation names its own target.
+	public static func languageNote(for text: String, translating: Bool) -> String {
+		guard !translating, text.split(whereSeparator: \.isWhitespace).count >= 5 else { return "" }
+		let recognizer = NLLanguageRecognizer()
+		recognizer.processString(text)
+		guard recognizer.dominantLanguage == .english, (recognizer.languageHypotheses(withMaximum: 2)[.english] ?? 0) >= 0.6 else { return "" }
+		return "\n\nThe text is English. Write the whole answer in English."
 	}
 
 	/// User turn: the text between markers, so the model treats it as data.

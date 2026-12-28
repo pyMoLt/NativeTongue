@@ -32,6 +32,15 @@ final class PolishGuardFailureTests: XCTestCase {
 		XCTAssertEqual(PolishGuard.withTimesAs24Hours("Kontrolle am 3 am Montag"), "Kontrolle am 3 am Montag")
 	}
 
+	func testANegationKeptInASplitSentenceCounts() {
+		let original = "beim thema personal gibt es noch keine entscheidung herr yilmaz möchte zwei neue stellen im support die geschäftsführung will erst die zahlen vom dezember abwarten und dann im februar entscheiden"
+		let result = "Zum Thema Personal gibt es noch keine Entscheidung. Herr Yilmaz möchte zwei neue Stellen im Support, aber die Geschäftsführung möchte erst die Zahlen von Dezember abwarten und dann im Februar entscheiden."
+		let issues = PolishGuard.check(original: original, result: result, strictness: .keyFacts, lengthTolerancePercent: 40)
+		XCTAssertFalse(issues.contains { $0.kind == .negationChanged })
+		let dropped = result.replacingOccurrences(of: "gibt es noch keine Entscheidung", with: "gibt es eine Entscheidung")
+		XCTAssertTrue(PolishGuard.check(original: original, result: dropped, strictness: .keyFacts, lengthTolerancePercent: 40).contains { $0.kind == .negationChanged })
+	}
+
 	func testThousandsGroupsAreTheSameNumber() {
 		let original = "das spart ungefähr 40000 euro im jahr und kostet 1250 dollar"
 		for result in ["Das spart ungefähr 40.000 Euro im Jahr und kostet 1.250 Dollar.", "Das spart ungefähr 40,000 Euro im Jahr und kostet 1,250 Dollar."] {

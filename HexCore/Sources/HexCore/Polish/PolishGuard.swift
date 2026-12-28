@@ -370,8 +370,13 @@ public enum PolishGuard {
 				continue
 			}
 			if summary {
-				// "nur X, nicht Y" → "nur X" and "braucht es nicht" → "weglassen" keep the meaning.
-				if related.contains(where: { negationCount($0) > 0 || restricts($0) }) { kept += 1 }
+				// "nur X, nicht Y" → "nur X" and "braucht es nicht" → "weglassen" keep the meaning. A
+				// dictation without punctuation is one long sentence that the result splits: the
+				// negation may sit in another result sentence about the same thing.
+				if related.contains(where: { negationCount($0) > 0 || restricts($0) })
+					|| resultSentences.contains(where: { negationCount($0) > 0 && contentWords($0).intersection(words).count >= 2 }) {
+					kept += 1
+				}
 			} else if related.reduce(0, { $0 + negationCount($1) }) >= negationCount(sentence) {
 				// A clean-up keeps every negation of the sentence.
 				kept += 1
