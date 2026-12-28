@@ -446,6 +446,7 @@ struct FileTranscriptionFeature {
         state.jobs[id: id]?.ai = AIResult(styleName: style.name, styleSymbol: style.symbol)
         let text = TranscriptExporter.plainText(job.segments, speakerNames: job.speakerNames)
         var request = PolishRequest(text: text, style: style, modelID: model.id, settings: post)
+        request.purpose = .file
         request.timeoutSeconds = 600
         return .run { [llm] send in
           let outcome = await llm.polish(request, true) { partial in

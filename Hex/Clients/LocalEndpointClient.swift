@@ -50,7 +50,7 @@ enum LocalEndpointClient {
     maxTokens: Int,
     stopSequences: [String],
     gpuPowerLimitWatts: Int?,
-    thinking: Bool = false,
+    sampling: ResolvedSampling = .appDefault,
     session: URLSession = .shared,
     onText: (@Sendable (String) -> Void)?
   ) async throws -> String {
@@ -61,7 +61,7 @@ enum LocalEndpointClient {
     request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
     request.httpBody = try JSONSerialization.data(withJSONObject: LocalEndpointProtocol.requestBody(
       preset: settings.preset, model: settings.model, system: system, user: user,
-      maxTokens: maxTokens, gpuPowerLimitWatts: gpuPowerLimitWatts, thinking: thinking
+      maxTokens: maxTokens, gpuPowerLimitWatts: gpuPowerLimitWatts, sampling: sampling
     ))
     let (bytes, response) = try await session.bytes(for: request)
     if let status = (response as? HTTPURLResponse)?.statusCode, status != 200 { throw Failure.server(status) }

@@ -45,6 +45,9 @@ public struct LocalEndpointSettings: Codable, Equatable, Sendable {
 	}
 
 	/// Only usable when switched on, pointed at this Mac and a model is chosen.
+	/// Key of this endpoint in per-model settings.
+	public var profileID: String { "default" }
+
 	public var isUsable: Bool {
 		enabled && !model.isEmpty && LoopbackAddress.url(from: address) != nil
 	}
@@ -116,25 +119,54 @@ public enum LoopbackAddress {
 /// OpenAI chat completion request and streamed reply (server-sent events).
 public enum LocalEndpointProtocol {
 	/// Request body: greedy, streamed, thinking off for the preset's server.
+	/// Chat request body. Sampling fields are sent only when the model does not use the server
+	/// default; servers built on llama.cpp or MLX (oMLX, LM Studio, OpenAI format) also get top-k,
+	/// min-p and the repetition penalty. Thinking is left out when it is the server's choice.
 	public static func requestBody(
 		preset: LocalEndpointPreset, model: String, system: String, user: String, maxTokens: Int, gpuPowerLimitWatts: Int? = nil,
-		thinking: Bool = false
+		sampling: ResolvedSampling = .appDefault
 	) -> [String: Any] {
 		var body: [String: Any] = [
 			"model": model,
 			"messages": [["role": "system", "content": system], ["role": "user", "content": user]],
 			"stream": true,
-			"temperature": 0,
 			"max_tokens": maxTokens,
 		]
-		switch preset {
-		case .ollama:
-			body["think"] = thinking
-		case .omlx, .lmStudio, .openAI:
-			body["chat_template_kwargs"] = ["enable_thinking": thinking]
+		if sampling.sendsSampling {
+			body["temperature"] = sampling.temperature
+			if sampling.topP < 1 { body["top_p"] = sampling.topP }
+			if let presence = sampling.presencePenalty { body["presence_penalty"] = presence }
+			if let frequency = sampling.frequencyPenalty { body["frequency_penalty"] = frequency }
+			if preset != .ollama {
+				if sampling.topK > 0 { body["top_k"] = sampling.topK }
+				if sampling.minP > 0 { body["min_p"] = sampling.minP }
+				if let repetition = sampling.repetitionPenalty {
+					body[preset == .lmStudio ? "repeat_penalty" : "repetition_penalty"] = repetition
+				}
+			}
 		}
+		var templateKwargs: [String: Any] = sampling.templateKwargs.mapValues(typedValue)
+		if let thinking = sampling.thinking {
+			if preset == .ollama { body["think"] = thinking } else { templateKwargs["enable_thinking"] = thinking }
+		}
+		if preset != .ollama, !templateKwargs.isEmpty { body["chat_template_kwargs"] = templateKwargs }
 		if preset == .omlx, let gpuPowerLimitWatts { body["gpu_power_limit_w"] = gpuPowerLimitWatts }
+		let reserved: Set<String> = ["model", "messages", "stream"]
+		for (key, value) in sampling.extraParameters where !reserved.contains(key) { body[key] = typedValue(value) }
 		return body
+	}
+
+	/// "true"/"false" become Bool, integers Int, decimals Double, anything else stays text.
+	static func typedValue(_ value: String) -> Any {
+		let trimmed = value.trimmingCharacters(in: .whitespaces)
+		switch trimmed.lowercased() {
+		case "true": return true
+		case "false": return false
+		default:
+			if let integer = Int(trimmed) { return integer }
+			if let number = Double(trimmed) { return number }
+			return trimmed
+		}
 	}
 
 	public enum StreamEvent: Equatable, Sendable {

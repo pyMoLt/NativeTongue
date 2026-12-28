@@ -72,6 +72,11 @@ public struct CustomLLMModel: Codable, Equatable, Identifiable, Sendable {
 	}
 }
 
+/// The pseudo model id that stands for the external endpoint in model pickers of older settings.
+public enum LLMEndpointModel {
+	public static let id = "local-endpoint"
+}
+
 /// Settings of the optional local AI post-processing (all off by default).
 public struct PostProcessingSettings: Codable, Equatable, Sendable {
 	public var enabled = false
@@ -111,13 +116,34 @@ public struct PostProcessingSettings: Codable, Equatable, Sendable {
 	public var customModels: [CustomLLMModel] = []
 	/// Models whose drafter (multi-token prediction) is switched on (model card → Acceleration).
 	public var acceleratedModels: [String] = []
-	/// Experimental: models that support it may reason before answering (Advanced); the
-	/// reasoning is removed and never inserted.
-	public var allowThinking = false
+	/// Where post-processing runs (AI Post-Processing → Source).
+	public var source: AISource = .app
+	/// Sampling, thinking and template values per model (AI Post-Processing → Sampling parameters),
+	/// keyed by `generationKey(modelID:)` or `generationKey(server:model:)`.
+	public var modelSettings: [String: ModelGenerationSettings] = [:]
+	/// Models with prompt lookup switched on (model card → Acceleration; off by default).
+	public var promptLookupModels: [String] = []
+	/// One retry when a result fails the check or loops.
+	public var retry = AIRetrySettings()
 	/// OpenAI-compatible server on this Mac (AI Post-Processing → External endpoint).
 	public var endpoint = LocalEndpointSettings()
 
 	public init() {}
+
+	// MARK: Generation per model
+
+	/// Settings key of a built-in or custom model.
+	public static func generationKey(modelID: String) -> String { modelID }
+
+	/// Settings key of a model on a server profile.
+	public static func generationKey(server profileID: String, model: String) -> String { "server:\(profileID):\(model)" }
+
+	/// The stored settings of a model, or the defaults (app default; server default for servers).
+	public func generationSettings(forKey key: String) -> ModelGenerationSettings {
+		modelSettings[key] ?? (key.hasPrefix("server:") ? .serverDefault : ModelGenerationSettings())
+	}
+
+	public func isPromptLookupOn(_ modelID: String) -> Bool { promptLookupModels.contains(modelID) }
 
 	// MARK: Styles
 
@@ -166,13 +192,15 @@ public struct PostProcessingSettings: Codable, Equatable, Sendable {
 		case enabled, autoEnabled, autoScope, autoStyleID, autoModel, minimumWords, timeoutSeconds
 		case boxButtonEnabled, boxStyleID, boxModel, boxShowsDiffAutomatically
 		case guardEnabled, editedStyles, customStyles, personalNote, context, commandModeEnabled
-		case unloadPolicy, idleUnloadMinutes, preloadOnHotkey, customModels, acceleratedModels, endpoint, allowThinking
+		case unloadPolicy, idleUnloadMinutes, preloadOnHotkey, customModels, acceleratedModels, endpoint
+		case source, modelSettings, promptLookupModels, retry
 	}
 
 	/// Settings of older versions (fixed modes instead of styles).
 	private enum LegacyKeys: String, CodingKey {
 		case autoMode, boxDefaultMode, cleanStrictness, rewriteStrictness, lengthTolerancePercent
 		case customCleanPrompt, customRewritePrompt, cleanMaxOutputFactor, rewriteMaxOutputFactor
+		case allowThinking
 	}
 
 	public func encode(to encoder: Encoder) throws {
@@ -200,7 +228,10 @@ public struct PostProcessingSettings: Codable, Equatable, Sendable {
 		try c.encode(customModels, forKey: .customModels)
 		try c.encode(acceleratedModels, forKey: .acceleratedModels)
 		try c.encode(endpoint, forKey: .endpoint)
-		try c.encode(allowThinking, forKey: .allowThinking)
+		try c.encode(source, forKey: .source)
+		try c.encode(modelSettings, forKey: .modelSettings)
+		try c.encode(promptLookupModels, forKey: .promptLookupModels)
+		try c.encode(retry, forKey: .retry)
 	}
 
 	/// Every field falls back to its default, so new settings never break old
@@ -232,9 +263,25 @@ public struct PostProcessingSettings: Codable, Equatable, Sendable {
 		customModels = value(.customModels, d.customModels)
 		acceleratedModels = value(.acceleratedModels, d.acceleratedModels)
 		endpoint = value(.endpoint, d.endpoint)
-		allowThinking = value(.allowThinking, d.allowThinking)
+		modelSettings = value(.modelSettings, d.modelSettings)
+		promptLookupModels = value(.promptLookupModels, d.promptLookupModels)
+		retry = value(.retry, d.retry)
 
 		let legacy = try decoder.container(keyedBy: LegacyKeys.self)
+		// Before sources existed the endpoint was chosen as a model of its own.
+		if let stored = try? c.decodeIfPresent(AISource.self, forKey: .source) {
+			source = stored
+		} else if endpoint.enabled, autoModel == LLMEndpointModel.id || boxModel == LLMEndpointModel.id {
+			source = .server
+		}
+		// The former global thinking switch becomes the thinking choice of the selected models.
+		if (try? legacy.decodeIfPresent(Bool.self, forKey: .allowThinking)) == true {
+			for model in Set([autoModel, boxModel]) where !model.isEmpty && model != LLMEndpointModel.id {
+				var settings = modelSettings[Self.generationKey(modelID: model)] ?? ModelGenerationSettings()
+				settings.thinking = .on
+				modelSettings[Self.generationKey(modelID: model)] = settings
+			}
+		}
 		func legacyMode(_ key: LegacyKeys) -> String? {
 			(try? legacy.decodeIfPresent(String.self, forKey: key)).flatMap { $0 == "rewrite" ? AIStyleCatalog.taskID : $0 == "clean" ? AIStyleCatalog.cleanID : nil }
 		}

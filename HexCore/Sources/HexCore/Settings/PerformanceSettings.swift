@@ -100,8 +100,6 @@ public struct ModeTuning: Codable, Equatable, Sendable {
 	public var fastDecode: Bool?
 	/// Files: speaker separation runs next to the transcription.
 	public var overlapFiles: Bool?
-	/// Prompt lookup speculative decoding for AI editing styles.
-	public var promptLookup: Bool?
 	/// MLX buffer cache limit in MB.
 	public var mlxCacheMB: Int?
 	/// GPU power target in watts; 0 = off.
@@ -137,8 +135,6 @@ public struct PerformanceSettings: Codable, Equatable, Sendable {
 	public var cohereFastDecode = true
 	/// Keep the AI system prompt in the KV cache between dictations.
 	public var llmPromptKVCache = true
-	/// Prompt Lookup speculative decoding for AI editing styles (no extra memory).
-	public var llmFastDecode = true
 	/// 0 = automatic (512).
 	public var llmPrefillStepSize = 0
 	public var llmQuantizedKVCache: TriStatePreference = .automatic
@@ -265,14 +261,6 @@ public struct PerformanceSettings: Codable, Equatable, Sendable {
 		return tuning(for: mode).fastDecode ?? (mode != .lowEnergy)
 	}
 
-	/// Prompt Lookup draft window for local LLMs. On in every mode: fewer full forward
-	/// passes made it faster and lower in energy per edit (benchmarked).
-	public func resolvedLLMFastDecodeDraftTokens(onACPower: Bool) -> Int {
-		guard llmFastDecode else { return 0 }
-		let mode = effectiveLLMMode(onACPower: onACPower)
-		return tuning(for: mode).promptLookup ?? true ? 10 : 0
-	}
-
 	/// Aggressive post-task memory relief for local LLMs outside Max.
 	public func resolvedLLMLowMemoryMode(onACPower: Bool) -> Bool {
 		effectiveLLMMode(onACPower: onACPower) != .maxSpeed
@@ -341,7 +329,7 @@ public struct PerformanceSettings: Codable, Equatable, Sendable {
 	private enum CodingKeys: String, CodingKey {
 		case mode, autoOnAdapter, autoOnBattery, followSystemLowPower, stepDownWhenHot
 		case llmOverride, asrParallelWorkers, whisperGPUMel, cohereFastDecode
-		case llmPromptKVCache, llmFastDecode, llmPrefillStepSize, llmQuantizedKVCache
+		case llmPromptKVCache, llmPrefillStepSize, llmQuantizedKVCache
 		case powerLimitEnabled, powerLimitWatts, powerLimitScope
 		case lowEnergyASRModel, liveSystemStyle, memoryClassOverride
 		case lowEnergyTuning, balancedTuning, maxTuning
@@ -363,7 +351,6 @@ public struct PerformanceSettings: Codable, Equatable, Sendable {
 		whisperGPUMel = value(.whisperGPUMel, d.whisperGPUMel)
 		cohereFastDecode = value(.cohereFastDecode, d.cohereFastDecode)
 		llmPromptKVCache = value(.llmPromptKVCache, d.llmPromptKVCache)
-		llmFastDecode = value(.llmFastDecode, d.llmFastDecode)
 		let step = value(.llmPrefillStepSize, d.llmPrefillStepSize)
 		llmPrefillStepSize = Self.prefillStepSizes.contains(step) ? step : 0
 		llmQuantizedKVCache = value(.llmQuantizedKVCache, d.llmQuantizedKVCache)
@@ -390,7 +377,6 @@ public struct PerformanceSettings: Codable, Equatable, Sendable {
 		try c.encode(whisperGPUMel, forKey: .whisperGPUMel)
 		try c.encode(cohereFastDecode, forKey: .cohereFastDecode)
 		try c.encode(llmPromptKVCache, forKey: .llmPromptKVCache)
-		try c.encode(llmFastDecode, forKey: .llmFastDecode)
 		try c.encode(llmPrefillStepSize, forKey: .llmPrefillStepSize)
 		try c.encode(llmQuantizedKVCache, forKey: .llmQuantizedKVCache)
 		try c.encode(powerLimitEnabled, forKey: .powerLimitEnabled)

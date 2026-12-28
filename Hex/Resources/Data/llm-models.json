@@ -444,7 +444,17 @@
     "blurb": "Recommended all-round model for automatic clean-up and the dictation box. The NVFP4 build keeps the speed and size of 4-bit and corrects misheard terms more reliably.",
     "parameterBillions": 4.0,
     "ramEstimateGB": 3.7,
-    "featuredSlot": "allround"
+    "featuredSlot": "allround",
+    "accelerator": {
+      "kind": "mtp",
+      "repository": "mlx-community/Qwen3.5-4B-MTP-4bit",
+      "revision": "ab6f59bc6627196c611ab8851638651078170485",
+      "downloadSize": "0.09 GB",
+      "ramGB": 0.1,
+      "blockSize": 2,
+      "license": "Apache-2.0",
+      "gain": 1
+    }
   },
   {
     "id": "qwen35-4b-4bit",
@@ -510,13 +520,44 @@
     "ramEstimateGB": 4.1,
     "accelerator": {
       "kind": "assistant",
-      "repository": "mlx-community/gemma-4-E2B-it-assistant-bf16",
-      "revision": "a7770799b560135ebdbfae8b7f468947415003bc",
-      "downloadSize": "0.19 GB",
-      "ramGB": 0.2,
+      "repository": "mlx-community/gemma-4-E2B-it-qat-assistant-4bit",
+      "revision": "7acb8d02364777be103dbf8c8dcb007f55f717e6",
+      "downloadSize": "0.08 GB",
+      "ramGB": 0.1,
       "blockSize": 4,
       "license": "Gemma Terms of Use",
-      "gain": 1
+      "gain": 3
+    }
+  },
+  {
+    "id": "gemma4-e2b-qat",
+    "displayName": "Gemma 4 E2B",
+    "family": "Gemma 4",
+    "repository": "mlx-community/gemma-4-e2b-it-qat-4bit",
+    "revision": "42f62737af7a9fd8c1d55d79666c1a217be4e2e2",
+    "variant": "QAT",
+    "downloadSize": "4.36 GB",
+    "license": "Gemma Terms of Use",
+    "sizeClass": "large",
+    "speed": "medium",
+    "recommendedFor": [],
+    "experimental": true,
+    "languages": [
+      "de",
+      "en"
+    ],
+    "blurb": "Quantization-aware build of Gemma 4 E2B: attention in 4-bit, feed-forward layers in 8-bit. Larger and a little slower than the 4-bit build, aimed at steadier results on long texts.",
+    "parameterBillions": 2.0,
+    "ramEstimateGB": 4.9,
+    "accelerator": {
+      "kind": "assistant",
+      "repository": "mlx-community/gemma-4-E2B-it-qat-assistant-4bit",
+      "revision": "7acb8d02364777be103dbf8c8dcb007f55f717e6",
+      "downloadSize": "0.08 GB",
+      "ramGB": 0.1,
+      "blockSize": 4,
+      "license": "Gemma Terms of Use",
+      "gain": 3
     }
   },
   {
@@ -541,13 +582,44 @@
     "ramEstimateGB": 5.9,
     "accelerator": {
       "kind": "assistant",
-      "repository": "mlx-community/gemma-4-E4B-it-assistant-bf16",
-      "revision": "844e008e06ef5562bdb89428d851d0634d119dcd",
-      "downloadSize": "0.19 GB",
-      "ramGB": 0.2,
+      "repository": "mlx-community/gemma-4-E4B-it-qat-assistant-4bit",
+      "revision": "dac8da1a066d5e00bc085e281fa73f2d5ec2fbe0",
+      "downloadSize": "0.08 GB",
+      "ramGB": 0.1,
       "blockSize": 4,
       "license": "Gemma Terms of Use",
-      "gain": 2
+      "gain": 3
+    }
+  },
+  {
+    "id": "gemma4-e4b-qat",
+    "displayName": "Gemma 4 E4B",
+    "family": "Gemma 4",
+    "repository": "mlx-community/gemma-4-e4b-it-qat-4bit",
+    "revision": "0f35c6f6d386f7f74e628bd7c6526ce531212300",
+    "variant": "QAT",
+    "downloadSize": "6.83 GB",
+    "license": "Gemma Terms of Use",
+    "sizeClass": "large",
+    "speed": "slow",
+    "recommendedFor": [],
+    "experimental": true,
+    "languages": [
+      "de",
+      "en"
+    ],
+    "blurb": "Quantization-aware build of Gemma 4 E4B: attention in 4-bit, feed-forward layers in 8-bit. Larger and slower than the 4-bit build, aimed at steadier results on long texts.",
+    "parameterBillions": 4.0,
+    "ramEstimateGB": 7.6,
+    "accelerator": {
+      "kind": "assistant",
+      "repository": "mlx-community/gemma-4-E4B-it-qat-assistant-4bit",
+      "revision": "dac8da1a066d5e00bc085e281fa73f2d5ec2fbe0",
+      "downloadSize": "0.08 GB",
+      "ramGB": 0.1,
+      "blockSize": 4,
+      "license": "Gemma Terms of Use",
+      "gain": 3
     }
   },
   {
@@ -574,11 +646,11 @@
     "featuredSlot": "specialized",
     "accelerator": {
       "kind": "assistant",
-      "repository": "mlx-community/gemma-4-E4B-it-assistant-bf16",
-      "revision": "844e008e06ef5562bdb89428d851d0634d119dcd",
-      "downloadSize": "0.19 GB",
-      "ramGB": 0.2,
-      "blockSize": 4,
+      "repository": "mlx-community/gemma-4-E4B-it-qat-assistant-4bit",
+      "revision": "dac8da1a066d5e00bc085e281fa73f2d5ec2fbe0",
+      "downloadSize": "0.08 GB",
+      "ramGB": 0.1,
+      "blockSize": 3,
       "license": "Gemma Terms of Use",
       "gain": 3
     }
@@ -606,10 +678,10 @@
     "category": "specialized",
     "accelerator": {
       "kind": "assistant",
-      "repository": "mlx-community/gemma-4-26B-A4B-it-assistant-bf16",
-      "revision": "cda74908f1dbe7d3dbd3030e66576a7d4094144f",
-      "downloadSize": "0.87 GB",
-      "ramGB": 0.9,
+      "repository": "mlx-community/gemma-4-26B-A4B-it-qat-assistant-4bit",
+      "revision": "bb94eae1b70a80dac16cbf959bb4b7d56bd1fb8c",
+      "downloadSize": "0.27 GB",
+      "ramGB": 0.3,
       "blockSize": 4,
       "license": "Gemma Terms of Use",
       "gain": 1
@@ -637,13 +709,13 @@
     "ramEstimateGB": 7.8,
     "accelerator": {
       "kind": "assistant",
-      "repository": "mlx-community/gemma-4-12B-it-assistant-bf16",
-      "revision": "f36a4c8077baaeca534c5eb38a287fc3b2178ad3",
-      "downloadSize": "0.88 GB",
-      "ramGB": 0.9,
-      "blockSize": 4,
-      "license": "Apache 2.0",
-      "gain": 1
+      "repository": "mlx-community/gemma-4-12B-it-qat-assistant-4bit",
+      "revision": "37ae18bbbc2c569d1c9ff6a5ca9359051f522df4",
+      "downloadSize": "0.27 GB",
+      "ramGB": 0.3,
+      "blockSize": 3,
+      "license": "Gemma Terms of Use",
+      "gain": 2
     }
   },
   {
@@ -691,13 +763,13 @@
     "category": "large",
     "accelerator": {
       "kind": "assistant",
-      "repository": "mlx-community/gemma-4-26B-A4B-it-assistant-bf16",
-      "revision": "cda74908f1dbe7d3dbd3030e66576a7d4094144f",
-      "downloadSize": "0.87 GB",
-      "ramGB": 0.9,
+      "repository": "mlx-community/gemma-4-26B-A4B-it-qat-assistant-4bit",
+      "revision": "bb94eae1b70a80dac16cbf959bb4b7d56bd1fb8c",
+      "downloadSize": "0.27 GB",
+      "ramGB": 0.3,
       "blockSize": 4,
       "license": "Gemma Terms of Use",
-      "gain": 1
+      "gain": 2
     }
   },
   {

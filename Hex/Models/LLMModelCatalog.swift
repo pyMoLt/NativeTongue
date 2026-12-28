@@ -14,7 +14,7 @@ struct LLMAccelerator: Codable, Equatable, Sendable {
   let ramGB: Double
   /// Tokens per verification step.
   let blockSize: Int
-  /// Estimated speed-up as 1–3 steps (measured across the built-in styles; varies by Mac).
+  /// Expected speed-up as 1–3 steps.
   let gain: Int
   let license: String
 }
@@ -144,7 +144,7 @@ enum LLMModelCatalog {
   }()
 
   /// Model choice for the external endpoint (only while it is usable).
-  static let endpointModelID = "local-endpoint"
+  static let endpointModelID = LLMEndpointModel.id
 
   static func all(settings: PostProcessingSettings) -> [LLMModelDescriptor] {
     bundled + settings.customModels.map(LLMModelDescriptor.init(custom:))

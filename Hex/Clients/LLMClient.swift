@@ -25,16 +25,19 @@ struct PolishRequest: Sendable {
   var timeoutSeconds: Int?
   /// Acceleration settings; nil = the app's current Performance settings.
   var performance: PerformanceSettings?
+  /// Where the request comes from: decides how strict the check is and whether it is retried.
+  var purpose: PolishPurpose = .normalDictation
+  /// Sampling of the retry; nil = the model's own settings.
+  var samplingOverride: ResolvedSampling?
 }
 
 extension PerformanceSettings {
-  /// Engine options for one job: prompt cache, prefill step, 8-bit cache, and Max speed editing decode.
+  /// Engine options for one job: prompt cache, prefill step, 8-bit cache and memory policy.
   func llmOptions(onACPower: Bool, inputCharacters: Int) -> LocalLLMGenerationOptions {
     LocalLLMGenerationOptions(
       reusePromptPrefix: llmPromptKVCache,
       prefillStepSize: resolvedPrefillStepSize(onACPower: onACPower),
       kvBits: resolvedQuantizedKVCache(inputCharacters: inputCharacters) ? 8 : nil,
-      promptLookupDraftTokens: resolvedLLMFastDecodeDraftTokens(onACPower: onACPower),
       lowMemoryMode: resolvedLLMLowMemoryMode(onACPower: onACPower),
       cacheLimitBytes: resolvedMLXCacheBytes(onACPower: onACPower)
     )
@@ -240,23 +243,28 @@ actor LLMHost {
       try await load(descriptor, settings: request.settings)
       let started = Date()
       let priority = Self.performance(for: request).resolvedPriority(onACPower: PowerSourceMonitor.shared.isOnACPower)
-      let ai = try await withTimeout(seconds: request.timeoutSeconds ?? request.settings.timeoutSeconds) { [engine] in
+      let timeout = request.timeoutSeconds ?? request.settings.timeoutSeconds
+      var (ai, looped) = try await withTimeout(seconds: timeout) { [engine] in
         try await EnginePriority.run(priority) { try await Self.generate(request, engine: engine, onText: onText) }
+      }
+      guard !Task.isCancelled else { return fallback }
+      var issues = Self.issues(of: ai, looped: looped, request: request)
+      if Self.shouldRetry(request, issues: issues) {
+        var retry = request
+        retry.samplingOverride = Self.retrySampling(for: request)
+        if let second = try? await withTimeout(seconds: timeout, operation: { [engine] in
+          try await EnginePriority.run(priority) { try await Self.generate(retry, engine: engine, onText: onText) }
+        }), !Task.isCancelled {
+          let secondIssues = Self.issues(of: second.text, looped: second.looped, request: request)
+          llmLogger.notice("AI result retried once; issues \(issues.count) -> \(secondIssues.count)")
+          if secondIssues.count < issues.count { (ai, looped, issues) = (second.text, second.looped, secondIssues) }
+        }
       }
       guard !Task.isCancelled else { return fallback }
       let elapsed = Date().timeIntervalSince(started)
       @Dependency(\.usageStats) var usageStats
       await usageStats.recordPolish()
       await usageStats.recordRun(LastRunMetric(timestamp: Date(), kind: .llm, modelName: descriptor.id, elapsedSeconds: elapsed))
-      let issues = request.settings.guardEnabled
-        ? PolishGuard.check(
-          original: original,
-          result: ai,
-          strictness: request.style.strictness,
-          lengthTolerancePercent: request.style.lengthTolerancePercent,
-          protectedTerms: request.protectedTerms
-        )
-        : []
       llmLogger.notice("AI post-processing finished; style=\(request.style.isBuiltIn ? request.style.id : "custom") issues=\(issues.count)")
       let useAI = issues.isEmpty || keepAIResultOnIssues
       return PolishOutcome(text: useAI ? ai : original, original: original, aiText: ai, issues: issues, failed: false)
@@ -271,19 +279,24 @@ actor LLMHost {
     let original = request.text
     do {
       let started = Date()
-      let ai = try await withTimeout(seconds: request.settings.endpoint.timeoutSeconds) {
+      let timeout = request.settings.endpoint.timeoutSeconds
+      var (ai, _) = try await withTimeout(seconds: timeout) {
         try await Self.generate(request, engine: nil, onText: onText)
       }
       guard !Task.isCancelled else { return nil }
+      var issues = Self.issues(of: ai, looped: false, request: request)
+      if Self.shouldRetry(request, issues: issues) {
+        var retry = request
+        retry.samplingOverride = Self.retrySampling(for: request)
+        if let second = try? await withTimeout(seconds: timeout, operation: { try await Self.generate(retry, engine: nil, onText: onText) }),
+           !Task.isCancelled {
+          let secondIssues = Self.issues(of: second.text, looped: false, request: request)
+          if secondIssues.count < issues.count { (ai, issues) = (second.text, secondIssues) }
+        }
+      }
       @Dependency(\.usageStats) var usageStats
       await usageStats.recordPolish()
       await usageStats.recordRun(LastRunMetric(timestamp: Date(), kind: .llm, modelName: LLMModelCatalog.endpointModelID, elapsedSeconds: Date().timeIntervalSince(started)))
-      let issues = request.settings.guardEnabled
-        ? PolishGuard.check(
-          original: original, result: ai, strictness: request.style.strictness,
-          lengthTolerancePercent: request.style.lengthTolerancePercent, protectedTerms: request.protectedTerms
-        )
-        : []
       llmLogger.notice("AI post-processing finished on the local server; issues=\(issues.count)")
       let useAI = issues.isEmpty || keepAIResultOnIssues
       return PolishOutcome(text: useAI ? ai : original, original: original, aiText: ai, issues: issues, failed: false)
@@ -291,6 +304,67 @@ actor LLMHost {
       llmLogger.error("Local server failed: \(error.localizedDescription, privacy: .private)")
       return nil
     }
+  }
+
+  /// Check findings of a result. A detected loop always counts; the rest only while the check is on.
+  /// Results the user still sees (Literal mode, Dictation Box, files) are checked leniently.
+  static func issues(of result: String, looped: Bool, request: PolishRequest) -> [PolishGuardIssue] {
+    var issues = request.settings.guardEnabled
+      ? PolishGuard.check(
+        original: request.text, result: result, strictness: request.style.strictness,
+        lengthTolerancePercent: request.style.lengthTolerancePercent, protectedTerms: request.protectedTerms,
+        lenient: request.purpose != .normalDictation, outputFactor: request.style.outputFactor
+      )
+      : []
+    if looped, !issues.contains(where: { $0.kind == .repetition }) { issues.append(PolishGuardIssue(kind: .repetition)) }
+    return issues
+  }
+
+  /// One retry when the result failed and the user allows retries for this purpose.
+  static func shouldRetry(_ request: PolishRequest, issues: [PolishGuardIssue]) -> Bool {
+    !issues.isEmpty && request.samplingOverride == nil && request.settings.retry.allowsRetry(for: request.purpose)
+  }
+
+  /// True when the request goes to the external endpoint.
+  static func isServerRequest(_ request: PolishRequest) -> Bool {
+    request.modelID == LLMModelCatalog.endpointModelID
+  }
+
+  /// The family whose developer values apply to the request's model.
+  static func samplingFamily(for request: PolishRequest) -> SamplingFamily? {
+    if isServerRequest(request) { return SamplingFamily.of(request.settings.endpoint.model) }
+    let descriptor = LLMModelCatalog.descriptor(id: request.modelID, settings: request.settings)
+    return SamplingFamily.of(descriptor?.repository ?? request.modelID)
+  }
+
+  /// The settings key of the request's model.
+  static func generationKey(for request: PolishRequest) -> String {
+    isServerRequest(request)
+      ? PostProcessingSettings.generationKey(server: request.settings.endpoint.profileID, model: request.settings.endpoint.model)
+      : PostProcessingSettings.generationKey(modelID: request.modelID)
+  }
+
+  /// Sampling of a request: the model's settings for its family; a retry overrides them.
+  static func sampling(for request: PolishRequest) -> ResolvedSampling {
+    if let override = request.samplingOverride { return override }
+    return request.settings.generationSettings(forKey: generationKey(for: request))
+      .resolved(family: samplingFamily(for: request), isServer: isServerRequest(request))
+  }
+
+  /// Values of the retry: a greedy result would only repeat itself, so the retry samples with the
+  /// family's developer values (fixed seed) or a mild default, and keeps a presence penalty.
+  static func retrySampling(for request: PolishRequest) -> ResolvedSampling {
+    let current = sampling(for: request)
+    let isServer = isServerRequest(request)
+    var retry = samplingFamily(for: request).map { $0.vendorValues.resolved(family: $0, isServer: isServer) }
+      ?? ModelGenerationSettings(valueSet: .custom, temperature: 0.6, topP: 0.95, topK: 40).resolved(family: nil, isServer: isServer)
+    retry.presencePenalty = max(retry.presencePenalty ?? 0, 1.5)
+    retry.sendsSampling = true
+    retry.thinking = current.thinking
+    retry.maxTokens = current.maxTokens
+    retry.templateKwargs = current.templateKwargs
+    retry.extraParameters = current.extraParameters
+    return retry
   }
 
   /// The request's Performance settings, or the app's current ones.
@@ -301,7 +375,10 @@ actor LLMHost {
   }
 
   /// Runs the style on the built-in engine, or on the external endpoint when `engine` is nil.
-  private static func generate(_ request: PolishRequest, engine: LocalLLMEngine?, onText: (@Sendable (String) -> Void)?) async throws -> String {
+  /// `looped` is true when the loop guard stopped a part.
+  private static func generate(
+    _ request: PolishRequest, engine: LocalLLMEngine?, onText: (@Sendable (String) -> Void)?
+  ) async throws -> (text: String, looped: Bool) {
     let system = PolishPrompt.system(for: request.style, settings: request.settings, context: request.context)
     let factor = request.style.outputFactor
     let split = (request.chunked ?? request.style.chunked)
@@ -313,13 +390,24 @@ actor LLMHost {
     // Only the fixed style prompt is cached. Text-field context changes with
     // every dictation, so caching it would only hold memory.
     if !(request.context ?? "").isEmpty { options.reusePromptPrefix = false }
-    // Translation changes language, so input-token lookup cannot match.
-    if request.style.id == AIStyleCatalog.translateID { options.promptLookupDraftTokens = 0 }
-    // Experimental thinking: reasoning first, so the answer needs a larger token budget.
-    options.thinking = request.settings.allowThinking
-    let thinkingBudget = request.settings.allowThinking ? 3_072 : 0
-    // Prompt lookup decodes tokens itself and would not keep the reasoning apart.
-    if request.settings.allowThinking { options.promptLookupDraftTokens = 0 }
+    let sampling = sampling(for: request)
+    options.sampling = LocalLLMSampling(
+      temperature: Float(sampling.temperature), topP: Float(sampling.topP), topK: sampling.topK, minP: Float(sampling.minP),
+      presencePenalty: sampling.presencePenalty.map(Float.init), repetitionPenalty: sampling.repetitionPenalty.map(Float.init),
+      frequencyPenalty: sampling.frequencyPenalty.map(Float.init), penaltyWindow: sampling.penaltyWindow,
+      generatedOnly: sampling.penaltiesOnGeneratedTokens, seed: request.samplingOverride == nil ? nil : 7
+    )
+    options.loopGuard = true
+    options.templateKwargs = sampling.templateKwargs
+    // Thinking: reasoning first, so the answer needs a larger token budget.
+    let thinking = sampling.thinking ?? false
+    options.thinking = thinking
+    let thinkingBudget = thinking ? 3_072 : 0
+    // Prompt lookup (model card → Acceleration). Translation changes language, so input-token
+    // lookup cannot match; with thinking it would not keep the reasoning apart; a retry samples.
+    let lookup = request.settings.isPromptLookupOn(request.modelID) && request.style.id != AIStyleCatalog.translateID
+      && !thinking && request.samplingOverride == nil
+    options.promptLookupDraftTokens = lookup ? LocalLLMPromptLookupDefaults.draftTokens : 0
     // A loaded drafter takes precedence over prompt lookup (faster in every built-in style).
     if let descriptor = LLMModelCatalog.descriptor(id: request.modelID, settings: request.settings),
        LLMModelCatalog.isAccelerated(descriptor, settings: request.settings), let accelerator = descriptor.accelerator {
@@ -331,7 +419,9 @@ actor LLMHost {
     let powerJob = GPUPowerTargetController.shared.begin(milliwatts: powerMilliwatts)
     defer { GPUPowerTargetController.shared.end(powerJob) }
     var done: [String] = []
+    var looped = false
     for part in split.chunks {
+      let budget = sampling.maxTokens ?? PolishPrompt.maxTokens(for: part, factor: factor)
       let prefix = PolishChunker.join(done, separators: separators)
       let finished = done
       let stream: @Sendable (String) -> Void = { partial in
@@ -343,20 +433,21 @@ actor LLMHost {
         raw = try await engine.generate(
           system: system,
           user: PolishPrompt.user(part),
-          maxTokens: PolishPrompt.maxTokens(for: part, factor: factor) + thinkingBudget,
+          maxTokens: budget + thinkingBudget,
           stopSequences: PolishOutputSanitizer.generationStopSequences,
           options: options,
           onText: stream
         )
+        if await engine.lastStats?.loopDetected == true { looped = true }
       } else {
         raw = try await LocalEndpointClient.generate(
           request.settings.endpoint,
           system: system,
           user: PolishPrompt.user(part),
-          maxTokens: PolishPrompt.maxTokens(for: part, factor: factor) + thinkingBudget,
+          maxTokens: budget + thinkingBudget,
           stopSequences: PolishOutputSanitizer.generationStopSequences,
           gpuPowerLimitWatts: powerLimitWatts,
-          thinking: request.settings.allowThinking,
+          sampling: sampling,
           onText: stream
         )
       }
@@ -371,7 +462,7 @@ actor LLMHost {
       try Task.checkCancellation()
       done.append(PolishOutputSanitizer.clean(raw, input: part))
     }
-    return PolishChunker.join(done, separators: separators)
+    return (PolishChunker.join(done, separators: separators), looped)
   }
 
   private func load(_ descriptor: LLMModelDescriptor, settings: PostProcessingSettings) async throws {

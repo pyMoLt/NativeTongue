@@ -21,13 +21,10 @@ final class PerformanceSettingsTests: XCTestCase {
 		XCTAssertEqual(decoded.performance, PerformanceSettings())
 		XCTAssertEqual(decoded.performance.mode, .balanced)
 		XCTAssertTrue(decoded.performance.llmPromptKVCache)
-		XCTAssertTrue(decoded.performance.llmFastDecode)
 		XCTAssertTrue(decoded.performance.cohereFastDecode)
 		XCTAssertTrue(decoded.performance.followSystemLowPower)
 		XCTAssertTrue(decoded.performance.powerLimitEnabled)
 		XCTAssertEqual(decoded.performance.powerLimitWatts, 10)
-		// Prompt lookup runs in every mode.
-		XCTAssertEqual(decoded.performance.resolvedLLMFastDecodeDraftTokens(onACPower: true), 10)
 		XCTAssertTrue(decoded.performance.resolvedLLMLowMemoryMode(onACPower: true))
 	}
 
@@ -75,14 +72,10 @@ final class PerformanceSettingsTests: XCTestCase {
 		XCTAssertFalse(p.resolvedWhisperGPUMel(onACPower: false))
 		XCTAssertTrue(p.resolvedCohereFastDecode(onACPower: true))
 		XCTAssertTrue(p.resolvedCohereFastDecode(onACPower: false))
-		XCTAssertEqual(p.resolvedLLMFastDecodeDraftTokens(onACPower: true), 10)
-		XCTAssertEqual(p.resolvedLLMFastDecodeDraftTokens(onACPower: false), 10)
 		XCTAssertFalse(p.resolvedLLMLowMemoryMode(onACPower: true))
 		XCTAssertTrue(p.resolvedLLMLowMemoryMode(onACPower: false))
 		p.cohereFastDecode = false
 		XCTAssertFalse(p.resolvedCohereFastDecode(onACPower: true))
-		p.llmFastDecode = false
-		XCTAssertEqual(p.resolvedLLMFastDecodeDraftTokens(onACPower: true), 0)
 
 		p.autoOnAdapter = .balanced
 		p.autoOnBattery = .lowEnergy
@@ -97,7 +90,6 @@ final class PerformanceSettingsTests: XCTestCase {
 		p.asrParallelWorkers = .one
 		p.whisperGPUMel = .disabled
 		XCTAssertEqual(p.effectiveLLMMode(onACPower: true), .balanced)
-		XCTAssertEqual(p.resolvedLLMFastDecodeDraftTokens(onACPower: true), 10)
 		XCTAssertTrue(p.resolvedLLMLowMemoryMode(onACPower: true))
 		XCTAssertEqual(p.resolvedASRWorkers(onACPower: true), 1)
 		XCTAssertFalse(p.resolvedWhisperGPUMel(onACPower: true))
@@ -106,11 +98,7 @@ final class PerformanceSettingsTests: XCTestCase {
 		p.mode = .balanced
 		p.llmOverride = .maxSpeed
 		XCTAssertEqual(p.effectiveLLMMode(onACPower: false), .maxSpeed)
-		XCTAssertEqual(p.resolvedLLMFastDecodeDraftTokens(onACPower: false), 10)
 		XCTAssertFalse(p.resolvedLLMLowMemoryMode(onACPower: false))
-		p.balancedTuning.promptLookup = false
-		p.llmOverride = .followGlobal
-		XCTAssertEqual(p.resolvedLLMFastDecodeDraftTokens(onACPower: false), 0)
 	}
 
 	func testLowEnergyDefaults() {
@@ -119,7 +107,6 @@ final class PerformanceSettingsTests: XCTestCase {
 		XCTAssertEqual(p.effectiveASRMode(onACPower: true), .lowEnergy)
 		XCTAssertEqual(p.resolvedASRWorkers(onACPower: true), 1)
 		XCTAssertFalse(p.resolvedCohereFastDecode(onACPower: true))
-		XCTAssertEqual(p.resolvedLLMFastDecodeDraftTokens(onACPower: true), 10)
 		XCTAssertEqual(p.resolvedMLXCacheBytes(onACPower: true), 32 * 1_048_576)
 		XCTAssertEqual(p.resolvedGPUTargetMilliwatts(onACPower: true), 10_000)
 		XCTAssertEqual(p.resolvedLLMUnloadMinutes(onACPower: true), 2)
@@ -215,5 +202,11 @@ final class PerformanceSettingsTests: XCTestCase {
 		XCTAssertTrue(p.resolvedQuantizedKVCache(inputCharacters: 800))
 		p.llmQuantizedKVCache = .disabled
 		XCTAssertFalse(p.resolvedQuantizedKVCache(inputCharacters: 50_000))
+	}
+
+	func testSettingsWithTheFormerPromptLookupSwitchesStillLoad() throws {
+		let data = #"{"llmFastDecode":false,"balancedTuning":{"promptLookup":false,"asrWorkers":2}}"#.data(using: .utf8)!
+		let decoded = try JSONDecoder().decode(PerformanceSettings.self, from: data)
+		XCTAssertEqual(decoded.balancedTuning.asrWorkers, 2)
 	}
 }

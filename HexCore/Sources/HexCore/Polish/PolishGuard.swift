@@ -10,6 +10,10 @@ public struct PolishGuardIssue: Equatable, Sendable {
 		case termChanged
 		case negationChanged
 		case codeChanged
+		/// The same block or line keeps repeating (a generation loop).
+		case repetition
+		/// The AI answered about the text (apology, refusal, "Here is …") instead of returning it.
+		case metaAnswer
 	}
 
 	public let kind: Kind
@@ -30,23 +34,39 @@ public struct PolishGuardIssue: Equatable, Sendable {
 		case .termChanged: "Term changed: \(detail)"
 		case .negationChanged: "A negation was added or removed."
 		case .codeChanged: "Code or file name changed: \(detail)"
+		case .repetition: "The AI repeated itself."
+		case .metaAnswer: "The AI answered about the text instead of returning it."
 		}
 	}
 }
 
 /// Compares the text before and after the language model.
 public enum PolishGuard {
+	/// `lenient` is for results the user still sees and can correct (Literal mode, Dictation Box,
+	/// files): only clear failures count, exact counts and omitted sentences do not. `outputFactor`
+	/// (expected output length per input character) enables a rough length range for styles
+	/// without a length check.
 	public static func check(
 		original: String,
 		result: String,
 		strictness: GuardStrictness,
 		lengthTolerancePercent: Int,
-		protectedTerms: [String] = []
+		protectedTerms: [String] = [],
+		lenient: Bool = false,
+		outputFactor: Double? = nil
 	) -> [PolishGuardIssue] {
 		let trimmed = result.trimmingCharacters(in: .whitespacesAndNewlines)
 		guard !trimmed.isEmpty else { return [PolishGuardIssue(kind: .empty)] }
-		guard strictness != .off else { return [] }
 		var issues: [PolishGuardIssue] = []
+		if isMetaAnswer(trimmed, original: original) { issues.append(PolishGuardIssue(kind: .metaAnswer)) }
+		if isRepeating(trimmed, original: original) { issues.append(PolishGuardIssue(kind: .repetition)) }
+		if let outputFactor, strictness != .strict, strictness != .lengthOnly,
+		   isOutsideRoughLength(original: original, result: trimmed, outputFactor: outputFactor) {
+			issues.append(PolishGuardIssue(kind: .lengthChanged))
+		}
+		guard strictness != .off else { return issues }
+		let lengthTolerancePercent = lenient ? lengthTolerancePercent * 3 / 2 : lengthTolerancePercent
+		let exact = strictness == .strict && !lenient
 
 		// Translation: numbers, units, protected terms and code must survive;
 		// "3,5 mg" may become "3.5 mg", "nicht" may become "not".
@@ -79,7 +99,7 @@ public enum PolishGuard {
 			if change > Double(lengthTolerancePercent), words(original).count >= 6 {
 				issues.append(PolishGuardIssue(kind: .lengthChanged))
 			}
-			if strictness == .strict, !issues.contains(where: { $0.kind == .lengthChanged }),
+			if exact, !issues.contains(where: { $0.kind == .lengthChanged }),
 			   hasOmittedSentence(original: original, result: trimmed) {
 				issues.append(PolishGuardIssue(kind: .lengthChanged))
 			}
@@ -88,7 +108,7 @@ public enum PolishGuard {
 
 		let originalNumbers = numbers(in: original)
 		let resultNumbers = numbers(in: trimmed)
-		if strictness == .strict {
+		if exact {
 			for (value, count) in originalNumbers where (resultNumbers[value] ?? 0) != count {
 				issues.append(PolishGuardIssue(kind: .numberChanged, detail: value))
 			}
@@ -113,7 +133,7 @@ public enum PolishGuard {
 
 		let negationsBefore = negationCount(original)
 		let negationsAfter = negationCount(trimmed)
-		if strictness == .strict ? negationsBefore != negationsAfter : (negationsBefore > 0 && negationsAfter == 0) {
+		if exact ? negationsBefore != negationsAfter : (negationsBefore > 0 && negationsAfter == 0) {
 			issues.append(PolishGuardIssue(kind: .negationChanged))
 		}
 
@@ -121,6 +141,69 @@ public enum PolishGuard {
 			issues.append(PolishGuardIssue(kind: .codeChanged, detail: token))
 		}
 		return issues
+	}
+
+	// MARK: - Failures of any style
+
+	/// Phrases a model uses when it talks about the text instead of returning it.
+	private static let metaOpenings = [
+		"here is", "here's", "here are", "sure,", "sure!", "certainly", "of course", "below is",
+		"hier ist", "hier sind", "gerne", "natürlich", "selbstverständlich", "im folgenden",
+	]
+	private static let refusalOpenings = [
+		"i'm sorry", "i am sorry", "sorry,", "i can't", "i cannot", "i'm unable", "as an ai",
+		"es tut mir leid", "leider kann ich", "ich kann leider", "ich kann nicht", "als ki", "als sprachmodell",
+	]
+
+	/// An apology, refusal or "Here is the corrected text:" opening that the dictation itself does
+	/// not contain, or the prompt's text markers echoed back.
+	static func isMetaAnswer(_ result: String, original: String) -> Bool {
+		let lowerOriginal = original.lowercased()
+		if (result.contains("<<<") || result.contains(">>>")), !original.contains("<<<"), !original.contains(">>>") { return true }
+		let firstLine = result.split(separator: "\n", maxSplits: 1).first.map { $0.lowercased().trimmingCharacters(in: .whitespaces) } ?? ""
+		for opening in refusalOpenings where firstLine.hasPrefix(opening) && !lowerOriginal.contains(opening) {
+			return true
+		}
+		// "Here is …" counts only as an introduction line that ends with a colon.
+		for opening in metaOpenings where firstLine.hasPrefix(opening) && firstLine.hasSuffix(":") && !lowerOriginal.contains(opening) {
+			return true
+		}
+		return false
+	}
+
+	/// The same block (20–2000 characters) three times in a row at the end, or one line of 20+
+	/// characters three times and more often than in the dictation.
+	static func isRepeating(_ result: String, original: String) -> Bool {
+		let bytes = Array(result.utf8)
+		let n = bytes.count
+		if n >= 120 {
+			for period in 20 ... min(2_000, n / 3) {
+				let a = n - period, b = n - 2 * period, c = n - 3 * period
+				if bytes[a ..< n].elementsEqual(bytes[b ..< a]), bytes[b ..< a].elementsEqual(bytes[c ..< b]) {
+					let block = String(decoding: bytes[a ..< n], as: UTF8.self).lowercased()
+					if !original.lowercased().contains(block) { return true }
+				}
+			}
+		}
+		var counts: [String: Int] = [:]
+		for line in result.split(separator: "\n") {
+			let key = line.trimmingCharacters(in: .whitespaces).lowercased()
+			guard key.count >= 20 else { continue }
+			counts[key, default: 0] += 1
+		}
+		guard let (line, count) = counts.max(by: { $0.value < $1.value }), count >= 3 else { return false }
+		return count > original.lowercased().components(separatedBy: line).count - 1
+	}
+
+	/// Rough range for styles without their own length check: a long dictation must not shrink to
+	/// a few words, and no style should write far more than its expected length.
+	static func isOutsideRoughLength(original: String, result: String, outputFactor: Double) -> Bool {
+		let inputWords = words(original).count
+		guard inputWords >= 40 else { return false }
+		let outputWords = words(result).count
+		let minimum = max(3, inputWords / 50)
+		let maximum = Int(Double(inputWords) * max(outputFactor, 1) * 2) + 40
+		return outputWords < minimum || outputWords > maximum
 	}
 
 	// MARK: - Extraction

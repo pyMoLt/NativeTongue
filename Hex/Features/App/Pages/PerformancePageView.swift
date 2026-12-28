@@ -20,7 +20,7 @@ struct PerformancePageView: View {
     ("Live system", ["liveSystemStyle"]),
     ("This Mac", ["memoryClassOverride"]),
     ("Power limit", ["powerLimitEnabled", "powerLimitWatts", "powerLimitScope"]),
-    ("All modes", ["llmOverride", "llmPromptKVCache", "llmFastDecode", "llmPrefillStepSize", "llmQuantizedKVCache",
+    ("All modes", ["llmOverride", "llmPromptKVCache", "llmPrefillStepSize", "llmQuantizedKVCache",
                    "asrParallelWorkers", "whisperGPUMel", "cohereFastDecode"]),
     ("Per mode", ["lowEnergyTuning", "balancedTuning", "maxTuning"]),
   ]
@@ -255,8 +255,6 @@ struct PerformancePageView: View {
           .flowRow("Speech workers", caption: "For long recordings and files.")
         FlowSegmented(selection: tuning(\.fastDecode), options: Self.triState)
           .flowRow("Fast decode (MLX)", caption: "Prepares the next word while the current one is read.")
-        FlowSegmented(selection: tuning(\.promptLookup), options: Self.triState)
-          .flowRow("Fast editing decode", caption: "Predicts unchanged words for AI clean-up; faster and lower energy.")
         FlowSegmented(selection: tuning(\.overlapFiles), options: Self.triState)
           .flowRow("Overlap file steps", caption: "Speaker separation runs next to the transcription.")
         FlowPicker(selection: tuning(\.mlxCacheMB), options: Self.optionalInts(ModeTuning.mlxCacheOptions, unit: " MB"))
@@ -284,9 +282,6 @@ struct PerformancePageView: View {
         .flowRow("AI performance", caption: "Follow the mode or choose separately.")
         Toggle(isOn: binding(\.llmPromptKVCache)) {
           FlowLabel("Reuse system-prompt cache", caption: "Keeps the style instructions prepared between dictations for a faster first word.")
-        }
-        Toggle(isOn: binding(\.llmFastDecode)) {
-          FlowLabel("Fast editing decode", caption: "Predicts unchanged words from your dictation; no extra memory.")
         }
         FlowPicker(
           selection: binding(\.llmPrefillStepSize),

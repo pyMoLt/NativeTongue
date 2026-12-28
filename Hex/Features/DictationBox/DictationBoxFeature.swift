@@ -1678,6 +1678,7 @@ struct DictationBoxFeature {
     state.suggestion = nil
     state.lastAction = "\(style.name) …"
     var prepared = PolishRequest(text: markdown, style: style, modelID: modelID, settings: settings)
+    prepared.purpose = .literalDictation
     if settings.context.use != .off {
       // The box text is the whole text; only the app is useful context.
       var appOnly = settings.context

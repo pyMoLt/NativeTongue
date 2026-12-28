@@ -39,12 +39,45 @@ final class LocalEndpointTests: XCTestCase {
 		XCTAssertEqual(ollama["think"] as? Bool, false)
 		XCTAssertNil(ollama["chat_template_kwargs"])
 		let omlx = LocalEndpointProtocol.requestBody(preset: .omlx, model: "m", system: "s", user: "u", maxTokens: 64, gpuPowerLimitWatts: 10)
-		XCTAssertEqual((omlx["chat_template_kwargs"] as? [String: Bool])?["enable_thinking"], false)
+		XCTAssertEqual((omlx["chat_template_kwargs"] as? [String: Any])?["enable_thinking"] as? Bool, false)
 		XCTAssertEqual(omlx["gpu_power_limit_w"] as? Int, 10)
-		XCTAssertEqual(omlx["temperature"] as? Int, 0)
+		XCTAssertEqual(omlx["temperature"] as? Double, 0)
+		XCTAssertEqual(omlx["presence_penalty"] as? Double, 1.5)
 		XCTAssertEqual(omlx["stream"] as? Bool, true)
 		let studio = LocalEndpointProtocol.requestBody(preset: .lmStudio, model: "m", system: "s", user: "u", maxTokens: 64, gpuPowerLimitWatts: 10)
 		XCTAssertNil(studio["gpu_power_limit_w"])
+	}
+
+	func testServerDefaultSendsNoSamplingAndNoThinking() {
+		let resolved = ModelGenerationSettings.serverDefault.resolved(family: .qwen, isServer: true)
+		let body = LocalEndpointProtocol.requestBody(preset: .omlx, model: "m", system: "s", user: "u", maxTokens: 64, sampling: resolved)
+		for key in ["temperature", "top_p", "top_k", "min_p", "presence_penalty", "repetition_penalty", "chat_template_kwargs"] {
+			XCTAssertNil(body[key], key)
+		}
+		XCTAssertNil(LocalEndpointProtocol.requestBody(preset: .ollama, model: "m", system: "s", user: "u", maxTokens: 64, sampling: resolved)["think"])
+	}
+
+	func testSamplingFieldsPerServerType() {
+		let settings = ModelGenerationSettings(
+			valueSet: .custom, temperature: 0.7, topP: 0.8, topK: 20, minP: 0.05, presencePenalty: nil, repetitionPenalty: 1.1,
+			thinking: .on, templateKwargs: ["reasoning_effort": "low"], extraParameters: ["seed": "7", "model": "other"]
+		)
+		let resolved = settings.resolved(family: nil, isServer: true)
+		let studio = LocalEndpointProtocol.requestBody(preset: .lmStudio, model: "m", system: "s", user: "u", maxTokens: 64, sampling: resolved)
+		XCTAssertEqual(studio["temperature"] as? Double, 0.7)
+		XCTAssertEqual(studio["top_k"] as? Int, 20)
+		XCTAssertEqual(studio["repeat_penalty"] as? Double, 1.1)
+		XCTAssertEqual(studio["seed"] as? Int, 7)
+		XCTAssertEqual(studio["model"] as? String, "m")
+		let kwargs = studio["chat_template_kwargs"] as? [String: Any]
+		XCTAssertEqual(kwargs?["enable_thinking"] as? Bool, true)
+		XCTAssertEqual(kwargs?["reasoning_effort"] as? String, "low")
+		let omlx = LocalEndpointProtocol.requestBody(preset: .omlx, model: "m", system: "s", user: "u", maxTokens: 64, sampling: resolved)
+		XCTAssertEqual(omlx["repetition_penalty"] as? Double, 1.1)
+		let ollama = LocalEndpointProtocol.requestBody(preset: .ollama, model: "m", system: "s", user: "u", maxTokens: 64, sampling: resolved)
+		XCTAssertNil(ollama["top_k"])
+		XCTAssertEqual(ollama["think"] as? Bool, true)
+		XCTAssertNil(ollama["chat_template_kwargs"])
 	}
 
 	func testStreamLinesAndModelList() {

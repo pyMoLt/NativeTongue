@@ -1259,6 +1259,7 @@ extension TranscriptionFeature {
     // The selected model only; without one the original is inserted with ⚠︎.
     var request = PolishRequest(text: text, style: post.autoStyle, modelID: post.autoModel, settings: post)
     request.context = contextPrompt
+    request.purpose = settings.dictationMode == .literal ? .literalDictation : .normalDictation
     return request
   }
 }

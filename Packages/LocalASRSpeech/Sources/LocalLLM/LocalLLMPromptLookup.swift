@@ -2,6 +2,11 @@ import Foundation
 import MLX
 import MLXLMCommon
 
+/// Draft length of prompt lookup when a model has it switched on.
+public enum LocalLLMPromptLookupDefaults {
+	public static let draftTokens = 10
+}
+
 /// N-gram lookup matcher over the user's dictation tokens for Prompt Lookup
 /// Speculative Decoding (PLD). Proposes continuations directly from the input
 /// text (zero extra model weights, exact greedy verification), adapts its
