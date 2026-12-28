@@ -38,6 +38,12 @@ public struct LocalLLMGenerationOptions: Equatable, Sendable {
 	public var cacheLimitBytes: Int
 	/// Lets models that support it reason before answering (chat template `enable_thinking`).
 	public var thinking: Bool
+	/// Sampling and repetition penalties; the default is greedy decoding without penalties.
+	public var sampling: LocalLLMSampling
+	/// Stops a generation that keeps repeating itself (reported in `LocalLLMGenerationStats.loopDetected`).
+	public var loopGuard: Bool
+	/// Extra chat template variables (e.g. `enable_thinking`); string values "true"/"false" and numbers are typed.
+	public var templateKwargs: [String: String]
 
 	public init(
 		reusePromptPrefix: Bool = true,
@@ -47,8 +53,14 @@ public struct LocalLLMGenerationOptions: Equatable, Sendable {
 		lowMemoryMode: Bool = true,
 		drafterBlockSize: Int = 0,
 		cacheLimitBytes: Int = 64 * 1_048_576,
-		thinking: Bool = false
+		thinking: Bool = false,
+		sampling: LocalLLMSampling = .init(),
+		loopGuard: Bool = false,
+		templateKwargs: [String: String] = [:]
 	) {
+		self.sampling = sampling
+		self.loopGuard = loopGuard
+		self.templateKwargs = templateKwargs
 		self.reusePromptPrefix = reusePromptPrefix
 		self.prefillStepSize = prefillStepSize
 		self.kvBits = kvBits
@@ -57,6 +69,80 @@ public struct LocalLLMGenerationOptions: Equatable, Sendable {
 		self.drafterBlockSize = drafterBlockSize
 		self.cacheLimitBytes = cacheLimitBytes
 		self.thinking = thinking
+	}
+}
+
+/// Sampling settings of one generation.
+public struct LocalLLMSampling: Equatable, Sendable {
+	public var temperature: Float
+	public var topP: Float
+	public var topK: Int
+	public var minP: Float
+	public var presencePenalty: Float?
+	public var repetitionPenalty: Float?
+	public var frequencyPenalty: Float?
+	/// Tokens the penalties look back over.
+	public var penaltyWindow: Int
+	/// Penalties count only generated tokens; otherwise the end of the prompt counts too,
+	/// which penalises copying the dictation.
+	public var generatedOnly: Bool
+	public var seed: UInt64?
+
+	public init(
+		temperature: Float = 0, topP: Float = 1, topK: Int = 0, minP: Float = 0,
+		presencePenalty: Float? = nil, repetitionPenalty: Float? = nil, frequencyPenalty: Float? = nil,
+		penaltyWindow: Int = 1_024, generatedOnly: Bool = true, seed: UInt64? = nil
+	) {
+		self.temperature = temperature
+		self.topP = topP
+		self.topK = topK
+		self.minP = minP
+		self.presencePenalty = presencePenalty
+		self.repetitionPenalty = repetitionPenalty
+		self.frequencyPenalty = frequencyPenalty
+		self.penaltyWindow = penaltyWindow
+		self.generatedOnly = generatedOnly
+		self.seed = seed
+	}
+
+	var hasPenalties: Bool { presencePenalty != nil || repetitionPenalty != nil || frequencyPenalty != nil }
+
+	/// Prompt lookup verifies drafts greedily and applies only a presence penalty on generated tokens.
+	var allowsPromptLookup: Bool {
+		temperature == 0 && repetitionPenalty == nil && frequencyPenalty == nil && (presencePenalty == nil || generatedOnly)
+	}
+}
+
+/// Penalties over generated tokens only: the prompt is never loaded into the window.
+struct GeneratedOnlyPenalty: LogitProcessor {
+	var inner: PenaltyProcessor
+	mutating func prompt(_ prompt: MLXArray) {}
+	func process(logits: MLXArray) -> MLXArray { inner.process(logits: logits) }
+	mutating func didSample(token: MLXArray) { inner.didSample(token: token) }
+	mutating func didEmit(token: Int) { inner.didEmit(token: token) }
+}
+
+/// Detects a generation stuck in a loop: the same block (20–2000 characters) three times in a row
+/// at the end, or one line of 20+ characters three times and more often than in the input.
+public enum LocalLLMLoopDetector {
+	public static func isLooping(_ text: String, input: String) -> Bool {
+		let bytes = Array(text.utf8)
+		let n = bytes.count
+		if n >= 120 {
+			for period in 20 ... min(2_000, n / 3) {
+				let a = n - period, b = n - 2 * period, c = n - 3 * period
+				if bytes[a ..< n].elementsEqual(bytes[b ..< a]), bytes[b ..< a].elementsEqual(bytes[c ..< b]) { return true }
+			}
+		}
+		var counts: [String: Int] = [:]
+		for line in text.split(separator: "\n") {
+			let key = line.trimmingCharacters(in: .whitespaces).lowercased()
+			guard key.count >= 20 else { continue }
+			counts[key, default: 0] += 1
+		}
+		guard let (line, count) = counts.max(by: { $0.value < $1.value }), count >= 3 else { return false }
+		let inInput = input.lowercased().components(separatedBy: line).count - 1
+		return count > inInput
 	}
 }
 
@@ -80,6 +166,8 @@ public struct LocalLLMGenerationStats: Equatable, Sendable {
 	public var speculative: LocalLLMSpeculativeStats?
 	/// Characters of reasoning the library separated from the answer (thinking models).
 	public var reasoningCharacters: Int
+	/// The loop guard stopped the generation.
+	public var loopDetected = false
 
 	public init(
 		promptTokens: Int,
@@ -247,13 +335,38 @@ public actor LocalLLMEngine {
 		let loadedDrafter = drafter
 		let started = Date()
 		let (output, stats, newPrefix, prefixWasTooLarge) = try await container.perform { context in
-			let ids = try Self.promptTokens(system: system, user: user, tokenizer: context.tokenizer, thinking: options.thinking)
+			let ids = try Self.promptTokens(
+				system: system, user: user, tokenizer: context.tokenizer, thinking: options.thinking, extra: options.templateKwargs
+			)
+			let sampling = options.sampling
+			let libraryPenalties = !sampling.generatedOnly
 			let parameters = GenerateParameters(
 				maxTokens: maxTokens,
 				kvBits: options.kvBits,
-				temperature: 0,
-				prefill: PrefillParameters(stepSize: options.prefillStepSize)
+				temperature: sampling.temperature,
+				topP: sampling.topP,
+				topK: sampling.topK,
+				minP: sampling.minP,
+				repetitionPenalty: libraryPenalties ? sampling.repetitionPenalty : nil,
+				repetitionContextSize: sampling.penaltyWindow,
+				presencePenalty: libraryPenalties ? sampling.presencePenalty : nil,
+				presenceContextSize: sampling.penaltyWindow,
+				frequencyPenalty: libraryPenalties ? sampling.frequencyPenalty : nil,
+				frequencyContextSize: sampling.penaltyWindow,
+				prefill: PrefillParameters(stepSize: options.prefillStepSize),
+				seed: sampling.seed
 			)
+			var components = GenerationComponents()
+			if sampling.generatedOnly, sampling.hasPenalties {
+				let window = sampling.penaltyWindow
+				components = GenerationComponents(logitProcessorFactory: {
+					GeneratedOnlyPenalty(inner: PenaltyProcessor(
+						repetitionContext: sampling.repetitionPenalty.map { RepetitionContext(repetitionPenalty: $0, repetitionContextSize: window) },
+						presenceContext: sampling.presencePenalty.map { PresencePenaltyContext(presencePenalty: $0, presenceContextSize: window) },
+						frequencyContext: sampling.frequencyPenalty.map { FrequencyPenaltyContext(frequencyPenalty: $0, frequencyContextSize: window) }
+					))
+				})
+			}
 			var cache: [KVCache]?
 			var input = ids
 			var reused = 0
@@ -265,7 +378,7 @@ public actor LocalLLMEngine {
 				} else if !skipPrefixBuild {
 					let built = try Self.buildPrefix(
 						for: ids, system: system, user: user, context: context, stepSize: options.prefillStepSize,
-						thinking: options.thinking, limit: prefixLimit
+						thinking: options.thinking, extra: options.templateKwargs, limit: prefixLimit
 					)
 					nextPrefix = built.prefix
 					tooLarge = built.tooLarge
@@ -277,7 +390,7 @@ public actor LocalLLMEngine {
 				}
 			}
 			let drafter = options.drafterBlockSize >= 2 && options.kvBits == nil ? loadedDrafter : nil
-			if drafter == nil, options.promptLookupDraftTokens >= 2, options.kvBits == nil {
+			if drafter == nil, options.promptLookupDraftTokens >= 2, options.kvBits == nil, sampling.allowsPromptLookup {
 				let workingCache = try cache ?? context.model.newCache(parameters: nil)
 				let (result, stats) = try Self.generateWithPromptLookup(
 					input: input,
@@ -302,14 +415,16 @@ public actor LocalLLMEngine {
 			if let drafter {
 				stream = try MLXLMCommon.generate(
 					input: LMInput(tokens: MLXArray(input)), cache: cache, parameters: parameters, context: context,
-					mtpDrafter: drafter.model, blockSize: options.drafterBlockSize
+					mtpDrafter: drafter.model, blockSize: options.drafterBlockSize, components: components
 				)
 			} else {
 				stream = try MLXLMCommon.generate(
-					input: LMInput(tokens: MLXArray(input)), cache: cache, parameters: parameters, context: context
+					input: LMInput(tokens: MLXArray(input)), cache: cache, parameters: parameters, context: context,
+					components: components
 				)
 			}
 			var reasoningCharacters = 0
+			var loopDetected = false
 			for await item in stream {
 				if Task.isCancelled { break }
 				// Reasoning the library recognised arrives apart from the answer and is never returned.
@@ -323,13 +438,18 @@ public actor LocalLLMEngine {
 					result = String(result[..<range.lowerBound])
 					break
 				}
+				if options.loopGuard, generated % 16 == 0, LocalLLMLoopDetector.isLooping(result, input: user) {
+					loopDetected = true
+					break
+				}
 				onText?(result)
 			}
 			let total = Date().timeIntervalSince(started)
-			let stats = LocalLLMGenerationStats(
+			var stats = LocalLLMGenerationStats(
 				promptTokens: ids.count, reusedPromptTokens: reused, generatedTokens: generated,
 				timeToFirstToken: firstToken ?? total, totalSeconds: total, reasoningCharacters: reasoningCharacters
 			)
+			stats.loopDetected = loopDetected
 			return (result, stats, nextPrefix, tooLarge)
 		}
 		// Keep the prefix only while the setting is on and the same model is loaded.
@@ -352,10 +472,11 @@ public actor LocalLLMEngine {
 	/// placeholder user texts, so no character of a dictation can end up in
 	/// the kept cache, and never beyond where the real prompt diverges.
 	private static func buildPrefix(
-		for ids: [Int], system: String, user: String, context: ModelContext, stepSize: Int?, thinking: Bool, limit: Int
+		for ids: [Int], system: String, user: String, context: ModelContext, stepSize: Int?, thinking: Bool,
+		extra: [String: String], limit: Int
 	) throws -> (prefix: PromptPrefix?, tooLarge: Bool) {
-		let probeA = try promptTokens(system: system, user: "#", tokenizer: context.tokenizer, thinking: thinking)
-		let probeB = try promptTokens(system: system, user: "§", tokenizer: context.tokenizer, thinking: thinking)
+		let probeA = try promptTokens(system: system, user: "#", tokenizer: context.tokenizer, thinking: thinking, extra: extra)
+		let probeB = try promptTokens(system: system, user: "§", tokenizer: context.tokenizer, thinking: thinking, extra: extra)
 		let fixed = zip(probeA, probeB).prefix { $0 == $1 }.count
 		var length = min(fixed, zip(ids, probeA).prefix { $0 == $1 }.count)
 		// Keep at least one token for the generation step.
@@ -384,10 +505,26 @@ public actor LocalLLMEngine {
 			.min { $0.lowerBound < $1.lowerBound }
 	}
 
+	/// Types a template variable: "true"/"false" become Bool, integers Int, decimals Double.
+	static func templateValue(_ value: String) -> any Sendable {
+		let trimmed = value.trimmingCharacters(in: .whitespaces)
+		switch trimmed.lowercased() {
+		case "true": return true
+		case "false": return false
+		default:
+			if let integer = Int(trimmed) { return integer }
+			if let number = Double(trimmed) { return number }
+			return trimmed
+		}
+	}
+
 	/// Chat template with reasoning ("thinking") disabled unless asked for; models whose
 	/// template rejects a system turn get the instructions inside the user turn.
-	static func promptTokens(system: String, user: String, tokenizer: any MLXLMCommon.Tokenizer, thinking: Bool = false) throws -> [Int] {
-		let context: [String: any Sendable] = ["enable_thinking": thinking]
+	static func promptTokens(
+		system: String, user: String, tokenizer: any MLXLMCommon.Tokenizer, thinking: Bool = false, extra: [String: String] = [:]
+	) throws -> [Int] {
+		var context: [String: any Sendable] = ["enable_thinking": thinking]
+		for (key, value) in extra { context[key] = templateValue(value) }
 		do {
 			return try tokenizer.applyChatTemplate(
 				messages: [["role": "system", "content": system], ["role": "user", "content": user]],

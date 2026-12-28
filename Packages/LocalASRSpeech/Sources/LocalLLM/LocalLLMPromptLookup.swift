@@ -227,6 +227,52 @@ extension LocalLLMEngine {
 		var generated = 0
 		let longestStop = stopSequences.map(\.count).max() ?? 0
 		var hitStopSequence = false
+		var loopDetected = false
+		// Presence penalty over generated tokens: per-token counts of the last `window` emitted
+		// tokens live on the GPU and are updated once per emitted token.
+		let presence = options.sampling.presencePenalty
+		let window = max(options.sampling.penaltyWindow, 1)
+		let vocabulary = presence == nil ? 0 : (prefillLogits.dim(-1))
+		var presenceCounts = presence == nil ? MLXArray(0) : MLXArray.zeros([vocabulary], type: Int32.self)
+		var windowTokens: [Int] = []
+		var windowCounts: [Int: Int] = [:]
+		func remember(_ token: Int) {
+			guard presence != nil, token >= 0, token < vocabulary else { return }
+			presenceCounts = presenceCounts.at[MLXArray(Int32(token))].add(MLXArray(Int32(1)))
+			windowCounts[token, default: 0] += 1
+			windowTokens.append(token)
+			if windowTokens.count > window {
+				let dropped = windowTokens.removeFirst()
+				presenceCounts = presenceCounts.at[MLXArray(Int32(dropped))].add(MLXArray(Int32(-1)))
+				if let count = windowCounts[dropped], count > 1 { windowCounts[dropped] = count - 1 } else { windowCounts[dropped] = nil }
+			}
+		}
+		/// Greedy choice per row of `logits` ([rows, vocabulary]) with the presence penalty applied in the
+		/// logits' own type, as the library's penalty does; row r also counts `drafts[0..<r]`.
+		func choose(_ logits: MLXArray, drafts: [Int] = []) -> MLXArray {
+			guard let presence else { return logits.argMax(axis: -1) }
+			let rows = logits.dim(0)
+			let zero = MLXArray(Float(0)).asType(logits.dtype)
+			let base = MLX.where(presenceCounts .> 0, MLXArray(presence).asType(logits.dtype), zero)
+			var penalized = logits - base
+			if rows > 1, !drafts.isEmpty {
+				var flat: [Int32] = []
+				for row in 1 ..< rows {
+					var added = Set<Int>()
+					for index in 0 ..< min(row, drafts.count) {
+						let token = drafts[index]
+						if token < vocabulary, windowCounts[token] == nil, added.insert(token).inserted {
+							flat.append(Int32(row * vocabulary + token))
+						}
+					}
+				}
+				if !flat.isEmpty {
+					let step = MLXArray.full([flat.count], values: MLXArray(-presence)).asType(logits.dtype)
+					penalized = penalized.flattened().at[MLXArray(flat)].add(step).reshaped(rows, vocabulary)
+				}
+			}
+			return penalized.argMax(axis: -1)
+		}
 
 		func isStop(_ token: Int) -> Bool {
 			token == unknownId || stopTokenIds.contains(token)
@@ -236,6 +282,7 @@ extension LocalLLMEngine {
 			if Task.isCancelled || isStop(token) || generated >= maxTokens { return false }
 			generated += 1
 			emittedTokens.append(token)
+			remember(token)
 			detokenizer.append(token: token)
 			if let chunk = detokenizer.next() {
 				result += chunk
@@ -244,6 +291,10 @@ extension LocalLLMEngine {
 				{
 					result = String(result[..<range.lowerBound])
 					hitStopSequence = true
+					return false
+				}
+				if options.loopGuard, generated % 16 == 0, LocalLLMLoopDetector.isLooping(result, input: user) {
+					loopDetected = true
 					return false
 				}
 				onText?(result)
@@ -259,6 +310,21 @@ extension LocalLLMEngine {
 		while !Task.isCancelled {
 			let shouldContinue = autoreleasepool { () -> Bool in
 				if !emit(currentToken) { return false }
+
+				if matcher.disabled, presence != nil {
+					// 1-token fallback with the penalty (no pipelining: each choice needs the previous token).
+					var seed = (uncommitted + [currentToken]).map(Int32.init)
+					uncommitted.removeAll()
+					while !Task.isCancelled {
+						let stepLogits = context.model(MLXArray(seed)[.newAxis], cache: cache)
+						let next = choose(stepLogits[0, (stepLogits.dim(1) - 1)..., 0...])[0]
+						eval([next] + cache.flatMap { $0.state })
+						let token = next.item(Int.self)
+						if !emit(token) { break }
+						seed = [Int32(token)]
+					}
+					return false
+				}
 
 				if matcher.disabled {
 					// Pipelined 1-token fallback (overlaps GPU decode with CPU readback).
@@ -281,7 +347,7 @@ extension LocalLLMEngine {
 					let flushTokens = (uncommitted + [currentToken]).map(Int32.init)
 					uncommitted.removeAll()
 					let logits = context.model(MLXArray(flushTokens)[.newAxis], cache: cache)
-					let nextArr = logits[0, -1, 0...].argMax(axis: -1)
+					let nextArr = choose(logits[0, (logits.dim(1) - 1)..., 0...])[0]
 					eval([nextArr] + cache.flatMap { $0.state })
 					currentToken = nextArr.item(Int.self)
 					return true
@@ -293,7 +359,7 @@ extension LocalLLMEngine {
 					let backup: [KVCache]? = canTrim ? nil : cache.map { $0.copy() }
 					let verifyTokens = [currentToken] + proposal.tokens
 					let logits = context.model(MLXArray(verifyTokens.map(Int32.init))[.newAxis], cache: cache)
-					let predictedArr = logits[0, 0..., 0...].argMax(axis: -1).asType(.int32)
+					let predictedArr = choose(logits[0, 0..., 0...], drafts: proposal.tokens).asType(.int32)
 					eval([predictedArr] + cache.flatMap { $0.state })
 					let preds = predictedArr.asArray(Int32.self).map(Int.init)
 
@@ -325,7 +391,7 @@ extension LocalLLMEngine {
 
 				// Plain 1-token step when no n-gram matches yet.
 				let logits = context.model(MLXArray([Int32(currentToken)])[.newAxis], cache: cache)
-				let nextArr = logits[0, -1, 0...].argMax(axis: -1)
+				let nextArr = choose(logits[0, (logits.dim(1) - 1)..., 0...])[0]
 				eval([nextArr] + cache.flatMap { $0.state })
 				currentToken = nextArr.item(Int.self)
 				return true
@@ -344,7 +410,7 @@ extension LocalLLMEngine {
 		}
 
 		let total = Date().timeIntervalSince(started)
-		let stats = LocalLLMGenerationStats(
+		var stats = LocalLLMGenerationStats(
 			promptTokens: totalPromptTokens,
 			reusedPromptTokens: reusedPromptTokens,
 			generatedTokens: generated,
@@ -357,6 +423,7 @@ extension LocalLLMEngine {
 				disabledByFallback: matcher.disabled
 			)
 		)
+		stats.loopDetected = loopDetected
 		return (result, stats)
 	}
 }
