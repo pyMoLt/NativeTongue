@@ -541,6 +541,39 @@ final class UISnapshotTests: XCTestCase {
   }
 
   /// The three box styles at default and minimum size, plus the settings pages.
+  /// The AI comparison in the box, one change kept as original, at the default and the minimum size.
+  func testRenderDictationBoxAIChanges() throws {
+    var state = appState(tab: .dictation)
+    state.dictationBox.$hexSettings.withLock {
+      $0.postProcessing.enabled = true
+      $0.appearance.glass = .solid
+      $0.appearance.accent = .teal
+    }
+    state.dictationBox.isPresented = true
+    state.dictationBox.mode = .literal
+    state.dictationBox.targetAppName = "Pages"
+    state.dictationBox.lastAction = "1 change keeps the original"
+    let original = "Einkauf:\n- Milch\n- Brot\n\ndanach den Patienten anrufen wegen 25 mg"
+    let ai = "Einkauf:\n- Milch\n- Vollkornbrot\n\nDanach den Patienten anrufen, wegen 25 mg."
+    state.dictationBox.aiOriginalText = original
+    state.dictationBox.aiResultText = ai
+    state.dictationBox.aiKeptOriginal = [0]
+    state.dictationBox.aiPhase = .done
+    state.dictationBox.isShowingDiff = true
+    let composed = HunkDiff.compose(state.dictationBox.aiPieces, reverted: [0], original: original, ai: ai)
+    state.dictationBox.text = BoxText(BoxTextConverter.attributed(fromMarkdown: composed, baseFont: BoxTextStyle.baseFont(name: "", size: 15)))
+    state.dictationBox.revision = 1
+    let store = makeStore(state)
+    let view = DictationBoxView(
+      store: store.scope(state: \.dictationBox, action: \.dictationBox),
+      transcription: store.scope(state: \.transcription, action: \.transcription)
+    )
+    let normal = DictationBoxMetrics.defaultSize(.standard)
+    let minimum = DictationBoxMetrics.minimumSize(.standard)
+    try render(view, name: "box-ai-changes-standard", size: NSSize(width: normal.width, height: normal.height))
+    try render(view, name: "box-ai-changes-minimum", size: NSSize(width: minimum.width, height: minimum.height))
+  }
+
   func testRenderDictationBoxStyles() throws {
     func boxStore(_ style: DictationBoxStyle, scale: Double = 1, colors: (String, String)? = nil, ownLook: Bool = false) -> StoreOf<AppFeature> {
       var state = appState(tab: .dictation)

@@ -133,6 +133,44 @@ final class PostProcessingTests: XCTestCase {
     XCTAssertEqual(store.state.aiPhase, .idle)
   }
 
+  /// Single AI changes go back to the original by a click or a selection; the rest of the AI
+  /// version and the line breaks stay.
+  func testBoxAIChangesCanKeepTheOriginalOneByOne() async {
+    var hexSettings = HexSettings()
+    hexSettings.postProcessing.enabled = true
+    hexSettings.postProcessing.boxModel = "qwen35-0.8b-8bit"
+    var state = DictationBoxFeature.State(hexSettings: Shared(value: hexSettings))
+    state.isPresented = true
+    state.text = BoxText(BoxTextConverter.attributed(fromMarkdown: "Einkauf:\n- Milch\n- Brot\n\nDanach anrufen", baseFont: state.baseFont))
+    let store = TestStore(initialState: state) {
+      DictationBoxFeature()
+    } withDependencies: {
+      $0.lexicon.userLexicon = { UserLexicon() }
+      $0.llm.isInstalled = { $0.id == "qwen35-0.8b-8bit" }
+      $0.llm.polish = { request, _, _ in
+        let ai = "Einkauf:\n- Milch\n- Vollkornbrot\n\nDanach Anna anrufen"
+        return PolishOutcome(text: ai, original: request.text, aiText: ai, issues: [], failed: false)
+      }
+    }
+    store.exhaustivity = .off
+
+    await store.send(.aiTapped("clean"))
+    await store.receive(\.aiFinished)
+    XCTAssertEqual(store.state.aiOriginalText, "Einkauf:\n- Milch\n- Brot\n\nDanach anrufen")
+    XCTAssertEqual(store.state.aiPieces.filter(\.isChange).count, 2)
+
+    await store.send(.aiChangeToggled(0))
+    XCTAssertEqual(store.state.text.string, "Einkauf:\n• Milch\n• Brot\n\nDanach Anna anrufen")
+    XCTAssertEqual(store.state.aiPhase, .done)
+
+    await store.send(.aiChangeToggled(0))
+    XCTAssertEqual(store.state.text.string, "Einkauf:\n• Milch\n• Vollkornbrot\n\nDanach Anna anrufen")
+
+    await store.send(.aiChangesKeptOriginal([0, 1]))
+    XCTAssertEqual(store.state.text.string, "Einkauf:\n• Milch\n• Brot\n\nDanach anrufen")
+    XCTAssertEqual(store.state.aiKeptOriginal, [0, 1])
+  }
+
   /// Dictating while the AI runs restores the original and appends,
   /// instead of mixing a half-finished AI text with the dictation.
   func testDictationDuringBoxAIRestoresOriginalAndCancelsAI() async throws {

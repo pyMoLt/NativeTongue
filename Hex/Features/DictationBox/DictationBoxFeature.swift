@@ -139,6 +139,11 @@ struct DictationBoxFeature {
     /// Box text before the last AI run (diff "before" side).
     var aiOriginalText = ""
     var aiResultText = ""
+    /// Changes of the AI result that show the original text instead.
+    var aiKeptOriginal: Set<Int> = []
+
+    /// The AI result in pieces against the text before the AI run.
+    var aiPieces: [HunkDiff.Piece] { HunkDiff.pieces(original: aiOriginalText, ai: aiResultText) }
     var aiIssues: [PolishGuardIssue] = []
     var isShowingDiff = false
     /// Command Mode: the box holds a selection from another app; a
@@ -256,6 +261,10 @@ struct DictationBoxFeature {
     case aiCancelTapped
     case diffToggled
     case aiRevertTapped
+    /// Switches one change between the AI version and the original.
+    case aiChangeToggled(Int)
+    /// Keeps the original for these changes (a selection in the comparison).
+    case aiChangesKeptOriginal([Int])
     // Tape mode (standalone 4th box style)
     case tapeInstalledModelsLoaded([String])
     case tapeApplied(TapeSyncPayload)
@@ -490,6 +499,20 @@ struct DictationBoxFeature {
         guard state.aiPhase == .done else { return .none }
         state.isShowingDiff.toggle()
         return .none
+
+      case let .aiChangeToggled(change):
+        guard state.aiPhase == .done else { return .none }
+        if state.aiKeptOriginal.contains(change) {
+          state.aiKeptOriginal.remove(change)
+        } else {
+          state.aiKeptOriginal.insert(change)
+        }
+        return applyAIChoices(&state)
+
+      case let .aiChangesKeptOriginal(changes):
+        guard state.aiPhase == .done, !changes.isEmpty else { return .none }
+        state.aiKeptOriginal.formUnion(changes)
+        return applyAIChoices(&state)
 
       case .aiRevertTapped:
         guard state.aiPhase == .done else { return .none }
@@ -1657,6 +1680,22 @@ struct DictationBoxFeature {
     state.aiPhase = .idle
     state.aiIssues = []
     state.isShowingDiff = false
+    state.aiKeptOriginal = []
+  }
+
+  /// The box text with the AI version, except the changes kept as original.
+  private func applyAIChoices(_ state: inout State) -> Effect<Action> {
+    let markdown = HunkDiff.compose(state.aiPieces, reverted: state.aiKeptOriginal, original: state.aiOriginalText, ai: state.aiResultText)
+    let attributed = NSMutableAttributedString(attributedString: BoxTextConverter.attributed(fromMarkdown: markdown, baseFont: state.baseFont))
+    let marked = state.aiIssues.map(\.detail).filter { !$0.isEmpty && markdown.contains($0) }
+    BoxTextConverter.markUncertain(marked, in: attributed)
+    state.text = BoxText(attributed)
+    state.selection = NSRange(location: attributed.length, length: 0)
+    state.revision += 1
+    let kept = state.aiKeptOriginal.count
+    state.lastAction = kept == 0 ? String(localized: "AI version restored")
+      : kept == 1 ? String(localized: "1 change keeps the original") : String(localized: "\(kept) changes keep the original")
+    return saveDraft(state)
   }
 
   private func startAI(_ state: inout State, style: AIStyle) -> Effect<Action> {
@@ -1719,6 +1758,7 @@ struct DictationBoxFeature {
     state.selection = NSRange(location: attributed.length, length: 0)
     state.revision += 1
     state.aiResultText = aiText
+    state.aiKeptOriginal = []
     state.aiIssues = outcome.issues
     state.aiPhase = .done
     state.isShowingDiff = state.hexSettings.postProcessing.boxShowsDiffAutomatically

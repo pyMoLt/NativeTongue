@@ -59,7 +59,8 @@ private struct DictationBoxContent: View {
   @Environment(\.flowTheme) private var theme
   @State private var isHovering = false
   /// Natural height of the AI diff text (the panel never reserves more).
-  @State private var diffTextHeight: CGFloat = 0
+  /// Changes touched by the selection in the AI comparison.
+  @State private var selectedChanges: [Int] = []
 
   private var look: DictationBoxAppearance { store.hexSettings.appearance.dictationBox }
   private var config: DictationBoxConfig { store.hexSettings.dictationBoxConfig }
@@ -1281,6 +1282,19 @@ private struct DictationBoxContent: View {
             .help(issue.explanation)
         }
         Spacer(minLength: 4)
+        if !selectedChanges.isEmpty {
+          Button {
+            store.send(.aiChangesKeptOriginal(selectedChanges))
+            selectedChanges = []
+          } label: {
+            Label("Keep original", systemImage: "text.badge.checkmark")
+              .labelStyle(.titleAndIcon)
+              .lineLimit(1)
+          }
+          .buttonStyle(.flowQuiet)
+          .fixedSize()
+          .help("Use the original text for the selected changes")
+        }
         Button {
           store.send(.aiRevertTapped)
         } label: {
@@ -1292,44 +1306,20 @@ private struct DictationBoxContent: View {
         .fixedSize()
         .help("Restore the text from before the AI run")
       }
-      ScrollView {
-        diffTextView
-          .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { diffTextHeight = $0 }
-      }
-      .scrollBounceBehavior(.basedOnSize)
-      .frame(height: min(max(diffTextHeight, 14), 88 * look.clampedScale))
+      AIDiffTextView(
+        pieces: store.aiPieces,
+        reverted: store.aiKeptOriginal,
+        font: .systemFont(ofSize: (FlowTextStyle.baseSize(.callout) * theme.textScale).rounded()),
+        maxHeight: 88 * look.clampedScale,
+        onToggle: { store.send(.aiChangeToggled($0)) },
+        onSelect: { selectedChanges = $0 }
+      )
+      .help("Click a change to keep the original there; select several and choose Keep original.")
     }
     .padding(.horizontal, 12)
     .padding(.vertical, 8)
     .flowSurface(RoundedRectangle(cornerRadius: FlowMetrics.panelRadius, style: .continuous), highlighted: true)
     .padding(.horizontal, 10)
-  }
-
-  private var diffTextView: some View {
-    Text(diffText)
-      .flowFont(.callout)
-      .textSelection(.enabled)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .fixedSize(horizontal: false, vertical: true)
-  }
-
-  private var diffText: AttributedString {
-    var result = AttributedString()
-    for segment in WordDiff.diff(store.aiOriginalText, store.aiResultText) {
-      var part = AttributedString(segment.text + " ")
-      switch segment.kind {
-      case .same:
-        part.foregroundColor = .secondary
-      case .removed:
-        part.foregroundColor = .red
-        part.strikethroughStyle = .single
-      case .added:
-        part.foregroundColor = .green
-        part.backgroundColor = .green.opacity(0.12)
-      }
-      result += part
-    }
-    return result
   }
 
   private func toolButton(_ symbol: String, _ help: String, active: Bool = false, action: @escaping () -> Void) -> some View {

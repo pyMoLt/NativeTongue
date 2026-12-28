@@ -196,6 +196,16 @@
     "%lld" : {
       "shouldTranslate" : false
     },
+    "%lld changes keep the original" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Änderungen behalten das Original"
+          }
+        }
+      }
+    },
     "%lld models in the saved list." : {
       "localizations" : {
         "de" : {
@@ -360,6 +370,16 @@
     },
     "0:12" : {
       "shouldTranslate" : false
+    },
+    "1 change keeps the original" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Änderung behält das Original"
+          }
+        }
+      }
     },
     "1 is off." : {
       "localizations" : {
@@ -722,6 +742,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "KI-Stil"
+          }
+        }
+      }
+    },
+    "AI version restored" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KI-Fassung wiederhergestellt"
           }
         }
       }
@@ -2795,6 +2825,16 @@
         }
       }
     },
+    "Click a change to keep the original there; select several and choose Keep original." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Änderung anklicken, um dort das Original zu behalten; mehrere markieren und „Original behalten“ wählen."
+          }
+        }
+      }
+    },
     "Click to change." : {
       "localizations" : {
         "de" : {
@@ -2811,6 +2851,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zum Auswählen klicken · Audio- und Videodateien"
+          }
+        }
+      }
+    },
+    "Click to keep the original here" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klicken, um hier das Original zu behalten"
           }
         }
       }
@@ -6161,6 +6211,16 @@
         }
       }
     },
+    "Keep original" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original behalten"
+          }
+        }
+      }
+    },
     "Keep the microphone warm and prepend a short in-memory buffer for near-instant capture. macOS will keep showing the microphone indicator while this mode is armed." : {
       "localizations" : {
         "de" : {
@@ -8875,6 +8935,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Optional; nur wenn der Server einen verlangt."
+          }
+        }
+      }
+    },
+    "Original kept · click to use the AI version" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original behalten · klicken für die KI-Fassung"
           }
         }
       }
@@ -13740,6 +13810,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lokalen Server verwenden"
+          }
+        }
+      }
+    },
+    "Use the original text for the selected changes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für die markierten Änderungen den Originaltext verwenden"
           }
         }
       }
