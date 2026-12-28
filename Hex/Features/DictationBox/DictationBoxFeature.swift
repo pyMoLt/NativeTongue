@@ -1757,7 +1757,7 @@ struct DictationBoxFeature {
       if let previous = state.snapshots.popLast() { state.text = previous }
       state.revision += 1
       resetAI(&state)
-      state.lastAction = "⚠︎ AI post-processing failed — text unchanged"
+      state.lastAction = outcome.notice.map { "⚠︎ " + $0 } ?? "⚠︎ AI post-processing failed — text unchanged"
       return .none
     }
     let attributed = NSMutableAttributedString(attributedString: BoxTextConverter.attributed(fromMarkdown: aiText, baseFont: state.baseFont))

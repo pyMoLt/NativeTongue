@@ -88,6 +88,9 @@ struct FileTranscriptionFeature {
     var text: String = ""
     var isRunning = true
     var note: String?
+    /// Section being written and number of sections of a long transcript.
+    var section: Int?
+    var sections: Int?
   }
 
   @ObservableState
@@ -147,6 +150,7 @@ struct FileTranscriptionFeature {
     case exportAI(Job.ID, markdown: Bool)
     /// Runs an AI style on the transcript; `instruction` non-empty = one-off own instruction.
     case aiRun(Job.ID, styleID: String, instruction: String)
+    case aiProgress(Job.ID, Int, Int)
     case aiPartial(Job.ID, String)
     case aiFinished(Job.ID, PolishOutcome)
     case aiCancel(Job.ID)
@@ -448,13 +452,24 @@ struct FileTranscriptionFeature {
         var request = PolishRequest(text: text, style: style, modelID: model.id, settings: post)
         request.purpose = .file
         request.timeoutSeconds = 600
-        return .run { [llm] send in
+        return .run { [llm, lexicon] send in
+          var request = request
+          request.onProgress = { section, sections in Task { await send(.aiProgress(id, section, sections)) } }
+          // Vocabulary terms in the transcript must survive, as in dictations.
+          let terms = await lexicon.userLexicon().entries.map(\.term)
+          request.protectedTerms = terms.filter { request.text.localizedCaseInsensitiveContains($0) }
           let outcome = await llm.polish(request, true) { partial in
             Task { await send(.aiPartial(id, partial)) }
           }
           await send(.aiFinished(id, outcome))
         }
         .cancellable(id: CancelID.ai(id), cancelInFlight: true)
+
+      case let .aiProgress(id, section, sections):
+        guard state.jobs[id: id]?.ai?.isRunning == true else { return .none }
+        state.jobs[id: id]?.ai?.section = section
+        state.jobs[id: id]?.ai?.sections = sections
+        return .none
 
       case let .aiPartial(id, text):
         guard state.jobs[id: id]?.ai?.isRunning == true else { return .none }
@@ -468,7 +483,7 @@ struct FileTranscriptionFeature {
           state.jobs[id: id]?.ai?.text = ai
           state.jobs[id: id]?.ai?.note = outcome.issues.first.map { "⚠︎ \($0.explanation)" }
         } else {
-          state.jobs[id: id]?.ai?.note = "⚠︎ AI post-processing failed – the transcript is unchanged."
+          state.jobs[id: id]?.ai?.note = outcome.notice.map { "⚠︎ " + $0 } ?? "⚠︎ AI post-processing failed – the transcript is unchanged."
         }
         return .send(.persist)
 

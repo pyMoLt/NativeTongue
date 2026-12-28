@@ -27,6 +27,8 @@ struct PolishRequest: Sendable {
   var purpose: PolishPurpose = .normalDictation
   /// Sampling of the retry; nil = the model's own settings.
   var samplingOverride: ResolvedSampling?
+  /// Called with (section being written, number of sections) while a split text runs (files).
+  var onProgress: (@Sendable (_ section: Int, _ sections: Int) -> Void)?
 }
 
 extension PerformanceSettings {
@@ -50,6 +52,8 @@ struct PolishOutcome: Equatable, Sendable {
   var aiText: String?
   var issues: [PolishGuardIssue]
   var failed: Bool
+  /// Why the AI could not run, when the user can act on it (shown instead of the generic failure).
+  var notice: String?
 
   /// Shown as ⚠︎ in the pill: the AI failed or the safety check found issues.
   var hasWarning: Bool { failed || !issues.isEmpty }
@@ -311,6 +315,10 @@ actor LLMHost {
       llmLogger.notice("AI post-processing finished with Apple Intelligence; issues=\(issues.count)")
       let useAI = issues.isEmpty || keepAIResultOnIssues
       return PolishOutcome(text: useAI ? ai : original, original: original, aiText: ai, issues: issues, failed: false)
+    } catch let failure as AppleIntelligence.Failure {
+      // A text too long for the on-device model in a style that needs it whole: say so.
+      llmLogger.notice("Apple Intelligence: text too long for this style")
+      return PolishOutcome(text: original, original: original, aiText: nil, issues: [], failed: true, notice: failure.localizedDescription)
     } catch {
       llmLogger.error("Apple Intelligence failed: \(error.localizedDescription, privacy: .private)")
       return PolishOutcome(text: original, original: original, aiText: nil, issues: [], failed: true)
@@ -517,8 +525,10 @@ actor LLMHost {
           group.addTask { let r = try await write(SectionJob(input: plan.chunks[index], retry: retry)) { _ in }; return (index, r.text, r.looped) }
           next += 1
         }
+        request.onProgress?(min(parallel, plan.chunks.count), plan.chunks.count)
         while let (index, text, loop) = try await group.next() {
           results[index] = (text, loop)
+          request.onProgress?(min(results.count + 1, plan.chunks.count), plan.chunks.count)
           var ready: [String] = []
           while let done = results[ready.count] { ready.append(done.text) }
           if !ready.isEmpty {
@@ -537,6 +547,7 @@ actor LLMHost {
     } else {
       for (index, part) in plan.chunks.enumerated() {
         try Task.checkCancellation()
+        if plan.isSplit { request.onProgress?(index + 1, plan.chunks.count) }
         let finished = outputs
         let preview = SplitPlan(form: plan.form, chunks: Array(plan.chunks.prefix(index + 1)), separators: plan.separators)
         let result = try await write(SectionJob(input: part, retry: retry)) { partial in

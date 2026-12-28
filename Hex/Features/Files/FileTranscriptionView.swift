@@ -603,6 +603,12 @@ struct FileTranscriptionView: View {
           .flowFont(.subheadline, weight: .semibold, design: .rounded)
           .foregroundStyle(.tint)
         if ai.isRunning { ProgressView().controlSize(.small) }
+        if ai.isRunning, let section = ai.section, let sections = ai.sections {
+          Text(String(localized: "Section \(section) of \(sections)"))
+            .flowFont(.caption)
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
+        }
         Spacer()
         if ai.isRunning {
           Button("Stop") { store.send(.aiCancel(job.id)) }

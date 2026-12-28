@@ -88,7 +88,38 @@ public struct SplitPlan: Equatable, Sendable {
 		}
 		let size = sectionWords(form: form, size: settings.sectionSize, text: text)
 		let split = PolishChunker.split(text, maxWords: size, hardMaxWords: size * 2)
-		return SplitPlan(form: form, chunks: split.chunks, separators: split.separators)
+		let chunks = form == .points || form == .headings ? withSpeakers(split.chunks, separators: split.separators) : split.chunks
+		return SplitPlan(form: form, chunks: chunks, separators: split.separators)
+	}
+
+	/// A section that continues a speaker's paragraph starts with the speaker's name again
+	/// ("Anna: …"), so points and headings keep who said what. Rewrites are joined with the
+	/// gaps of the input and keep the text as it is.
+	static func withSpeakers(_ chunks: [String], separators: [String]) -> [String] {
+		var result = chunks
+		var speaker: String?
+		for index in chunks.indices {
+			let continues = index > 0 && !separators[index - 1].contains("\n")
+			if continues, let speaker, speakerLabel(atStartOf: chunks[index]) == nil {
+				result[index] = "\(speaker): " + chunks[index]
+			}
+			// The speaker of the last paragraph of this section, if it has a label.
+			let paragraphs = chunks[index].components(separatedBy: "\n\n")
+			if paragraphs.count > 1 || !continues {
+				speaker = speakerLabel(atStartOf: paragraphs.last ?? "")
+			}
+		}
+		return result
+	}
+
+	/// "Anna" for "Anna: …", "Speaker 2" for "Speaker 2: …"; at most four words before the colon.
+	static func speakerLabel(atStartOf text: String) -> String? {
+		let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard let colon = trimmed.firstIndex(of: ":") else { return nil }
+		let label = trimmed[..<colon]
+		guard !label.isEmpty, label.count <= 40, label.split(separator: " ").count <= 4,
+		      label.first?.isUppercase == true, !label.contains(where: { $0.isPunctuation && $0 != "." && $0 != "-" && $0 != "'" }) else { return nil }
+		return String(label)
 	}
 
 	/// Guide size of a section in words. Rewrites work best in shorter sections; points and

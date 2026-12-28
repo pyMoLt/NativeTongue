@@ -164,6 +164,16 @@ final class LongTextRunnerTests: XCTestCase {
     for partial in streamed.value { XCTAssertTrue(text.hasPrefix(partial)) }
   }
 
+  func testLongTextsReportWhichSectionIsBeingWritten() async throws {
+    var req = request(longText(), style: AIStyleCatalog.clean, purpose: .file, retry: false)
+    let seen = LockIsolated<[String]>([])
+    req.onProgress = { section, sections in seen.withValue { $0.append("\(section)/\(sections)") } }
+    let plan = LLMHost.plan(for: req)
+    let writer = ScriptedWriter()
+    _ = try await LLMHost.run(req, plan: plan, keepAIResultOnIssues: true, timeout: 60, write: writer.write, onText: nil)
+    XCTAssertEqual(seen.value, (1 ... plan.chunks.count).map { "\($0)/\(plan.chunks.count)" })
+  }
+
   func testModelSettingCanTurnSplittingOff() {
     let text = longText()
     var req = request(text, style: AIStyleCatalog.clean, purpose: .file, retry: false)

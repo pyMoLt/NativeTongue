@@ -144,6 +144,49 @@ final class LLMSmokeTests: XCTestCase {
     await host.unload()
   }
 
+  /// The server path with a real local server (oMLX, LM Studio …): a long meeting as key facts,
+  /// one section after another and with Batching. Needs LOCAL_ASR_ENDPOINT_ADDRESS,
+  /// LOCAL_ASR_ENDPOINT_MODEL and, if the server asks for one, LOCAL_ASR_ENDPOINT_KEY.
+  func testServerBatchingWithALocalServer() async throws {
+    let env = ProcessInfo.processInfo.environment
+    guard let address = env["LOCAL_ASR_ENDPOINT_ADDRESS"], let model = env["LOCAL_ASR_ENDPOINT_MODEL"] else {
+      throw XCTSkip("No local server configured")
+    }
+    var settings = PostProcessingSettings()
+    settings.source = .server
+    var profile = EndpointProfile(preset: .omlx, address: address, model: model, timeoutSeconds: 120)
+    profile.apiKey = env["LOCAL_ASR_ENDPOINT_KEY"] ?? ""
+    settings.endpoint.profiles = [profile]
+    settings.endpoint.activeProfileID = profile.id
+    let topics = ["Serverumzug", "Budget", "Schulung", "Webseite", "Datenbank", "Urlaubsplanung", "Druckerkauf", "Sicherheitsaudit",
+                  "Kundentermin", "Messestand", "Newsletter", "Lieferant"]
+    // Two rounds of topics: long enough for several sections.
+    let input = (topics.map { "Vorbesprechung \($0)" } + topics).enumerated().map { index, topic in
+      "Anna: Kommen wir zum Thema \(topic). Ben hat die Zahlen geprüft, es gibt zwei Möglichkeiten und eine ist deutlich günstiger. "
+        + "Wir entscheiden uns beim Thema \(topic) für die günstigere Möglichkeit, Ben kümmert sich bis zum \(index % 28 + 1). März darum. "
+        + "Ben: Einverstanden. Offen ist beim Thema \(topic) nur noch, wer die Abnahme macht; das klären wir beim nächsten Treffen."
+    }.joined(separator: "\n\n")
+    let keyFacts = try XCTUnwrap(AIStyleCatalog.builtIn(id: AIStyleCatalog.keyFactsID))
+    let host = LLMHost()
+    var report = ""
+    for batching in [false, true] {
+      settings.endpoint.active.batching = batching
+      let started = Date()
+      let outcome = await host.polish(
+        PolishRequest(text: input, style: keyFacts, modelID: LLMModelCatalog.endpointModelID, settings: settings, purpose: .file),
+        keepAIResultOnIssues: true, onText: nil
+      )
+      let seconds = Date().timeIntervalSince(started)
+      report += "batching \(batching): \(String(format: "%.1f", seconds)) s, issues \(outcome.issues.map(\.kind.rawValue))\n\(outcome.text)\n\n"
+      XCTAssertFalse(outcome.failed, outcome.text)
+      XCTAssertTrue(outcome.text.contains("Serverumzug") && outcome.text.contains("Lieferant"), outcome.text)
+      XCTAssertLessThan(outcome.text.range(of: "Serverumzug")!.lowerBound, outcome.text.range(of: "Lieferant")!.lowerBound)
+    }
+    let directory = URL(fileURLWithPath: "/private/tmp/LocalASR-LLM", isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    try report.write(to: directory.appendingPathComponent("server-batching.txt"), atomically: true, encoding: .utf8)
+  }
+
   func testConciseDefaultPreservesEverydayTextAndCodeSwitching() async throws {
     let settings = PostProcessingSettings()
     let modelID = "qwen35-2b-8bit"

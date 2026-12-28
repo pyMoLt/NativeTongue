@@ -166,4 +166,19 @@ final class LongTextPlanTests: XCTestCase {
 		profile.batching = true
 		XCTAssertTrue(try JSONDecoder().decode(EndpointProfile.self, from: JSONEncoder().encode(profile)).batching)
 	}
+
+	func testPointsKeepTheSpeakerWhenAParagraphIsSplit() {
+		let long = (0 ..< 160).map { "Satz \($0) mit einigen Wörtern über das Thema." }.joined(separator: " ")
+		let text = "Anna: " + long + "\n\nBen: Kurze Antwort."
+		let plan = SplitPlan.make(text: text, form: .points)
+		guard plan.chunks.count > 1 else { return XCTFail("not split") }
+		XCTAssertTrue(plan.chunks[0].hasPrefix("Anna: "))
+		XCTAssertTrue(plan.chunks[1].hasPrefix("Anna: Satz"))
+		// Rewrites keep the text as it is, so joining gives the input back.
+		let rewrite = SplitPlan.make(text: text, form: .sections)
+		XCTAssertEqual(PolishMerge.merge(rewrite.chunks, plan: rewrite), text)
+		XCTAssertNil(SplitPlan.speakerLabel(atStartOf: "Also, wir machen das so: erst der Plan, dann der Rest."))
+		XCTAssertNil(SplitPlan.speakerLabel(atStartOf: "wir sehen uns morgen: um neun"))
+		XCTAssertEqual(SplitPlan.speakerLabel(atStartOf: "Speaker 2: Ja."), "Speaker 2")
+	}
 }
