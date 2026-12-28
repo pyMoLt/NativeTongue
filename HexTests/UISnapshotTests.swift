@@ -144,6 +144,13 @@ final class UISnapshotTests: XCTestCase {
         .flowThemed(settings.appearance)
         .background(Color(nsColor: .windowBackgroundColor))
       try render(page, name: name, size: NSSize(width: 900, height: source == .app ? 3_000 : 2_200))
+      // Largest text size at the narrowest settings width.
+      settings.appearance.textSize = .xxLarge
+      let large: StoreOf<SettingsFeature> = Store(initialState: SettingsFeature.State(hexSettings: Shared(value: settings))) { EmptyReducer() }
+      try render(
+        PostProcessingPageView(store: large).flowThemed(settings.appearance).background(Color(nsColor: .windowBackgroundColor)),
+        name: name + "-xxl", size: NSSize(width: 640, height: source == .app ? 4_200 : 3_200)
+      )
     }
   }
 
