@@ -163,7 +163,7 @@
       "de",
       "en"
     ],
-    "blurb": "Fast and light. Good for punctuation, grammar and spoken commands; misses more medical names and mixed-language commands than the 4B model.",
+    "blurb": "Fast and light. Good for punctuation, grammar and spoken commands; for specialist terms and mixed-language text a 4B model is the safer choice.",
     "parameterBillions": 2.0,
     "ramEstimateGB": 3.2,
     "featuredSlot": "compact"
@@ -227,7 +227,7 @@
       "de",
       "en"
     ],
-    "blurb": "Liquid's newest compact model. Fast, but in clean-up it often drops words or adds comments; better suited to short rewrites.",
+    "blurb": "Liquid's newest compact model. Fast and best suited to short rewrites; for faithful clean-up a model built for editing is the safer choice.",
     "parameterBillions": 1.7,
     "ramEstimateGB": 2.4
   },
@@ -441,7 +441,7 @@
       "de",
       "en"
     ],
-    "blurb": "Recommended all-round model for automatic clean-up and the dictation box. The NVFP4 build keeps the speed and size of 4-bit and corrects misheard terms more reliably.",
+    "blurb": "Recommended all-round model for automatic clean-up and the dictation box. The NVFP4 build keeps the speed and size of 4-bit with finer-grained quantization.",
     "parameterBillions": 4.0,
     "ramEstimateGB": 3.7,
     "featuredSlot": "allround",
@@ -639,7 +639,7 @@
       "de",
       "en"
     ],
-    "blurb": "Google's medical Gemma for clinical wording and task lists. Not a medical device: check every result. Short German sentences are sometimes left uncorrected.",
+    "blurb": "Google's medical Gemma for clinical wording and task lists. Not a medical device: check every result.",
     "parameterBillions": 4.0,
     "ramEstimateGB": 4.8,
     "category": "specialized",
@@ -735,7 +735,7 @@
       "de",
       "en"
     ],
-    "blurb": "For maximum quality: the largest model in the catalog, suited to refined phrasing in the dictation box. Requires about 13 GB of memory (recommended on Macs with 32 GB or more) and noticeably more time per sentence.",
+    "blurb": "For maximum quality: Gemma 4 12B with 8-bit weights for refined phrasing in the dictation box. Requires about 13 GB of memory (recommended on Macs with 32 GB or more) and noticeably more time per sentence.",
     "parameterBillions": 12.0,
     "ramEstimateGB": 14.2,
     "legacy": true
@@ -757,7 +757,7 @@
       "de",
       "en"
     ],
-    "blurb": "Mixture of experts: 26B parameters, about 4B active per word, so it writes faster than its size suggests. The best wording and world knowledge in the catalog. Needs about 17 GB of memory (Max, Macs with 32 GB or more).",
+    "blurb": "Mixture of experts: 26B parameters, about 4B active per word, so it writes faster than its size suggests. Very good wording and broad world knowledge. Needs about 17 GB of memory (Macs with 32 GB or more).",
     "parameterBillions": 26.0,
     "ramEstimateGB": 17.5,
     "category": "large",
