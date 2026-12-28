@@ -29,7 +29,7 @@ All notable NativeTongue changes. The app version is set in the Xcode project.
 - The recording indicator uses a small panel and no longer watches mouse movement.
 - Reasoning blocks of all common model families are removed from AI results.
 - AI models no longer loop on long texts: a presence penalty on generated words by default and a loop guard that stops repeating output.
-- The AI check also catches repetitions, refusals and answers about the text, and lengths far outside the style; Literal mode and the Dictation Box check more loosely.
+- The AI check also catches repetitions, refusals, answers about the text, answers in another language and lengths far outside the style. Each check mode checks its own items and asks for a share of them: *Strict* (clean-up) falls back early, *Key facts* allows a summary to leave out a side remark or a number. Negations count in sentences the result took over; numbers written as words, times, dates and model names written in pieces are recognised. Literal mode and the Dictation Box check more loosely.
 - MiniCPM5 runs on the fast quantized kernels.
 - History and *Copy last transcript* keep the text before the AI step or the inserted text, set per kind of dictation (History → Advanced → Saved text; Normal and Literal keep the text before AI by default, the Dictation Box the inserted text). Streaming sessions are saved too, from start to stop.
 - A click on the menu bar icon brings an open settings window to the front instead of opening the menu panel.

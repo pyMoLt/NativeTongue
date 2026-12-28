@@ -405,3 +405,59 @@ final class ContextAnalyzerTests: XCTestCase {
 		XCTAssertFalse(decoded.terms)
 	}
 }
+
+/// The check as a share of kept items per check mode.
+final class PolishGuardScoreTests: XCTestCase {
+	private func kinds(_ original: String, _ result: String, _ strictness: GuardStrictness, lenient: Bool = false, translates: Bool = false) -> Set<PolishGuardIssue.Kind> {
+		Set(PolishGuard.check(original: original, result: result, strictness: strictness, lengthTolerancePercent: 40, lenient: lenient, allowsLanguageChange: translates).map(\.kind))
+	}
+
+	func testNeighbouringNumbersThatSpellAnOriginalNumberAreKept() {
+		let original = "Wir nehmen das Modell Gemma 412b und vergleichen es mit der 426b-Variante im Test morgen."
+		let result = "Wir nehmen das Modell Gemma 4 12B und vergleichen es mit der 4 26B-Variante im Test morgen."
+		XCTAssertEqual(kinds(original, result, .strict), [])
+	}
+
+	func testAnswerInAnotherLanguageFailsUnlessTheStyleTranslates() {
+		let original = "Ich würde den Neuversuch eher nur für den Literal-Modus einbauen, weil das dort ein bisschen länger dauern darf und die Diktate sichtbar bleiben."
+		let english = "I would rather only include the new attempt for the Literal mode, because it may take a bit longer there and the dictations stay visible."
+		XCTAssertTrue(kinds(original, english, .strict).contains(.languageChanged))
+		XCTAssertTrue(kinds(original, english, .keyFacts).contains(.languageChanged))
+		XCTAssertFalse(kinds(original, english, .keyFacts, translates: true).contains(.languageChanged))
+		XCTAssertFalse(kinds(original, english, .numbersOnly).contains(.languageChanged))
+	}
+
+	func testSummariesMayDropNegatedSideRemarksButNotNegatedFacts() {
+		let original = "Ich weiß nicht genau, wann das war. Das Release kommt am 14. März. Die Tests übernimmt Frau Weber. Eine neue Umfrage machen wir nicht."
+		let summary = "- Release am 14. März\n- Frau Weber übernimmt die Tests\n- Keine neue Umfrage"
+		XCTAssertEqual(kinds(original, summary, .keyFacts), [])
+		let inverted = "- Release am 14. März\n- Frau Weber übernimmt die Tests\n- Neue Umfrage machen wir"
+		XCTAssertTrue(kinds(original, inverted, .keyFacts).contains(.negationChanged))
+	}
+
+	func testSummariesKeepMostNumbersAndInventNone() {
+		let original = "Budget 500 Euro, Termin am 3. Mai, Raum 12, Gruppe 7 und Beginn um 9 Uhr. Das Team trifft sich danach."
+		XCTAssertEqual(kinds(original, "- Budget 500 Euro\n- Termin am 3. Mai\n- Raum 12\n- Gruppe 7", .keyFacts), [])
+		XCTAssertTrue(kinds(original, "- Budget 500 Euro\n- Termin am 3. Mai", .keyFacts).contains(.numberChanged))
+		XCTAssertTrue(kinds(original, "- Budget 600 Euro\n- Termin am 3. Mai\n- Raum 12\n- Gruppe 7\n- Beginn 9 Uhr", .keyFacts).contains(.numberChanged))
+	}
+
+	func testStrictFallsBackEarlyButToleratesOneSlipInALongText() {
+		let sentences = (1 ... 30).map { "Messung \($0) ergab den Wert \($0 * 3) im Labor." }
+		let original = sentences.joined(separator: " ")
+		var kept = sentences
+		kept[10] = "Messung 11 ergab den Wert im Labor."
+		XCTAssertFalse(kinds(original, kept.joined(separator: " "), .strict, lenient: true).contains(.numberChanged))
+		var lost = sentences
+		for i in [3, 10, 20] { lost[i] = "Messung ergab einen Wert im Labor." }
+		XCTAssertTrue(kinds(original, lost.joined(separator: " "), .strict, lenient: true).contains(.numberChanged))
+		// A short dictation has no room: one lost dose fails.
+		XCTAssertTrue(kinds("Bitte 2,5 mg Apixaban geben und morgen kontrollieren.", "Bitte Apixaban geben und morgen kontrollieren.", .strict).contains(.numberChanged))
+	}
+
+	func testListNumbersAreLayoutNotInventedNumbers() {
+		let original = "Wir müssen den Vertrag prüfen, die Rechnung über 400 Euro bezahlen und den Termin verschieben."
+		let note = "1. Vertrag prüfen\n2. Rechnung über 400 Euro bezahlen\n3. Termin verschieben"
+		XCTAssertEqual(kinds(original, note, .keyFacts), [])
+	}
+}

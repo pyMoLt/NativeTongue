@@ -355,7 +355,8 @@ actor LLMHost {
     var issues = PolishGuard.check(
       original: request.text, result: result, strictness: guardOn ? request.style.strictness : .off,
       lengthTolerancePercent: request.style.lengthTolerancePercent, protectedTerms: guardOn ? request.protectedTerms : [],
-      lenient: request.purpose != .normalDictation, outputFactor: guardOn ? request.style.outputFactor : nil
+      lenient: request.purpose != .normalDictation, outputFactor: guardOn ? request.style.outputFactor : nil,
+      allowsLanguageChange: translates(request.style)
     )
     if looped, !issues.contains(where: { $0.kind == .repetition }) { issues.append(PolishGuardIssue(kind: .repetition)) }
     // Small models sometimes return the example from the instructions instead of the text.
@@ -364,6 +365,13 @@ actor LLMHost {
       issues.append(PolishGuardIssue(kind: .metaAnswer))
     }
     return issues
+  }
+
+  /// Styles that are meant to change the language (the built-in translation or an own style
+  /// whose instruction asks for one).
+  static func translates(_ style: AIStyle) -> Bool {
+    let instruction = style.instruction.lowercased()
+    return style.strictness == .numbersOnly || instruction.contains("translat") || instruction.contains("übersetz")
   }
 
   /// True when the result is text from the instructions (an example) that the input does not contain.

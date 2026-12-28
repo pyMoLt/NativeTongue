@@ -14651,6 +14651,16 @@
         }
       }
     },
+    "The AI answered in another language." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die KI hat in einer anderen Sprache geantwortet."
+          }
+        }
+      }
+    },
     "The AI changed the length a lot." : {
       "localizations" : {
         "de" : {
