@@ -262,7 +262,7 @@ actor QwenASRClient {
 		}
 		loadedModelName = descriptor.internalName
 		// At most 1 GB MLX scratch cache instead of the library's 4 GB: the decoder
-		// working set is far smaller; measured peak was 8.6 GB with the default.
+		// working set is far smaller, and the default cache lets the peak grow by several GB.
 		// Never raises the app policy (512 MB, `MLXMemoryPolicy`).
 		MLXMemoryControl.capCacheLimit(1 << 30)
 		MLXMemoryControl.releaseUnusedMemory()

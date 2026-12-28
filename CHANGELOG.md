@@ -6,15 +6,20 @@ All notable NativeTongue changes. The app version is set in the Xcode project.
 
 ### Added
 
-- **Performance tab** (App → Performance): *Low Energy*, *Balanced* (default) and *Max* plus *Auto*, the same switch as on Overview. macOS Low Power Mode switches to Low Energy (can be ignored for the moment) and heat steps one mode down. *This Mac* shows the chip, memory class and the recommended speech workers; *Advanced* sets workers (up to 16), fast decode, prompt lookup, file overlap, MLX cache, an optional GPU power target and the AI unload delay per mode.
+- **Performance tab** (App → Performance): *Low Energy*, *Balanced* (default) and *Max* plus *Auto*, the same switch as on Overview. macOS Low Power Mode switches to Low Energy (can be ignored for the moment) and heat steps one mode down. *This Mac* shows the chip, memory class and the recommended speech workers; *Advanced* sets workers (up to 16), fast decode, file overlap, MLX cache, an optional GPU power target and the AI unload delay per mode.
 - **Power limit** (experimental): Low Energy limits GPU power (10 W by default, adjustable or off) only while NativeTongue transcribes or writes, then removes it. It is hidden where macOS does not allow it.
-- **Live system** is always visible on Overview and compact on the Performance tab: memory, CPU, GPU and power as a timeline or gauges, sampled only while a window is visible.
-- **Acceleration per AI model**: a small drafter model proposes words that the model checks in one step. Off by default, switched on per model on its card or in its menu, with a small download window; available for Gemma 4 E2B, E4B, 12B and 26B and MedGemma 2 E4B and 26B.
-- **New AI models**: Gemma 4 26B-A4B, MedGemma 2 26B-A4B and MiniCPM5 15B-A2.5B; Gemma 4 12B is now offered in 4 bit.
-- **External endpoint** (AI Post-Processing, collapsed): an OpenAI-compatible server on this Mac (oMLX, LM Studio, Ollama or another server) as an extra model choice. Only addresses on this Mac are accepted; if it fails, the built-in model or the original text is used.
+- **Live system** on the Performance tab: memory, CPU, GPU and power as a timeline or gauges, sampled only while a window is visible.
+- **AI source**: *App*, *Server* or *Apple Intelligence* (AI Post-Processing → Source); each source shows only its own settings.
+- **Servers on this Mac**: oMLX, LM Studio, Ollama or another OpenAI-compatible server as profiles, each with its model, a remembered model list and a connection test. Only addresses on this Mac are accepted; if a server fails, an installed app model or the original text is used.
+- **Apple Intelligence** (experimental): Apple's on-device model from Foundation Models, never a server model. Its availability is checked whenever it is chosen; while it is not available, dictations are inserted without AI post-processing.
+- **Sampling parameters per model**: app default, developer values, custom values (temperature, top P/K, min P, presence, frequency and repetition penalties with their window) or, for servers, the server's own values; thinking, answer length, template parameters and extra request fields.
+- **Acceleration per AI model**: a small drafter model proposes words that the model checks in one step, now for all Gemma and MedGemma models (QAT assistants) and Qwen 3.5 4B (MTP). Prompt Lookup is a second acceleration on every card. Both are off by default.
+- **New AI models**: Gemma 4 26B-A4B, MedGemma 2 26B-A4B, MiniCPM5 15B-A2.5B and the quantization-aware Gemma 4 E2B and E4B builds; Gemma 4 12B is now offered in 4 bit.
+- **Second attempt**: when an AI result fails the check or repeats itself, the AI tries once more and keeps the better result (on for Literal mode, the Dictation Box and files; off for normal dictation).
+- **Single AI changes in the Dictation Box** can go back to the original by a click or a selection in the comparison.
 - **Model cards show key facts as symbols**: speed, accuracy or wording quality, medical focus and live streaming, with help texts.
 - **German interface**.
-- **Experimental "Enable thinking"** under AI Post-Processing → Advanced (off by default); reasoning is never inserted.
+- **Thinking** per model under Sampling parameters (off by default); reasoning is never inserted.
 
 ### Changed
 
@@ -22,6 +27,12 @@ All notable NativeTongue changes. The app version is set in the Xcode project.
 - Every mode now reaches the engines: job priority, MLX buffer cache, power limit (also while streaming with Voxtral) and the AI unload delay follow the mode; speaker separation of files runs next to the transcription in Max.
 - The recording indicator uses a small panel and no longer watches mouse movement.
 - Reasoning blocks of all common model families are removed from AI results.
+- AI models no longer loop on long texts: a presence penalty on generated words by default and a loop guard that stops repeating output.
+- The AI check also catches repetitions, refusals and answers about the text, and lengths far outside the style; Literal mode and the Dictation Box check more loosely.
+- MiniCPM5 runs on the fast quantized kernels.
+- History and *Copy last transcript* keep the recognised text, never the text of an automatic AI step.
+- A click on the menu bar icon brings an open settings window to the front instead of opening the menu panel.
+- Writing Tools are off in NativeTongue's own text fields.
 - The menu bar panel shows the ⌘C shortcut next to the Copy button.
 - Low Energy suggests a Neural Engine speech model or macOS Low Power Mode for the biggest saving.
 - Row titles in narrow columns no longer push their controls out of view.

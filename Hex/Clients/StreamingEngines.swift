@@ -233,7 +233,7 @@ actor VoxtralStreamingEngine: StreamingEngine {
 }
 
 /// MLX keeps freed GPU buffers in a cache that by default may grow to the
-/// whole memory limit (measured: 30+ GB while streaming Voxtral). The app caps
+/// whole memory limit (tens of GB during long streaming sessions). The app caps
 /// it and clears it after work.
 enum MLXMemoryPolicy {
   static let cacheLimitBytes = 512 * 1_024 * 1_024

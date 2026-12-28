@@ -6,9 +6,8 @@ import Hub
 /// Qwen3-ASR 1.7B as a Core AI bundle (macOS 27 only, experimental).
 ///
 /// mlboydaisuke/Qwen3-ASR-1.7B-CoreAI (gpu-pipelined: int8 decoder + fp16 AuT
-/// encoder) through the vendored coreai-kit runtime. Measured in the dictation
-/// pipeline (M5 Pro, 14 clips): same accuracy as the MLX checkpoint (10.3 % vs
-/// 10.2 % WER) with 0.76 GB instead of 7.2 GB, about half as fast. The decoder
+/// encoder) through the vendored coreai-kit runtime. Needs far less memory than the
+/// MLX checkpoint and runs slower. The decoder
 /// picks each token inside the graph, so punctuation cannot be masked: Literal
 /// relies on the text normalizer and may lose spoken marks in fluent speech.
 enum CoreAIQwenStore {

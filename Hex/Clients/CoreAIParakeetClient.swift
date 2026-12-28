@@ -10,8 +10,7 @@ import Hub
 /// *streaming* export with a 12-s traced window, so every transcription runs
 /// through Apple's `CoreAISpeech` streaming session: batch dictation pushes the
 /// whole utterance and collects the finalized segments, Streaming mode pushes
-/// live audio. Measured (M5 Pro, 3 min audio): 0.23 GB peak, ≈ 40× real time,
-/// same accuracy as the Core ML Parakeet Ultra.
+/// live audio.
 enum CoreAIParakeetStore {
 	static let modelName = "parakeet-ultra-coreai"
 	static let repository = "maxffarrell/parakeet-ultra-coreai"

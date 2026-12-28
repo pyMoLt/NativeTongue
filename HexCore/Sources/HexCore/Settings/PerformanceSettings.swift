@@ -232,7 +232,7 @@ public struct PerformanceSettings: Codable, Equatable, Sendable {
 		if let explicit = tuning(for: mode).asrWorkers { return max(1, explicit) }
 		switch mode {
 		case .lowEnergy: return 1
-		// Measured: Parakeet with 2–4 workers needs the same energy per minute of audio and is faster.
+		// Parakeet with 2–4 workers needs about the same energy per minute of audio and finishes sooner.
 		case .balanced: return 2 * environment.chipDies
 		case .maxSpeed:
 			// One Neural Engine was saturated at 4 workers on a 48 GB Pro chip; larger chips get more.

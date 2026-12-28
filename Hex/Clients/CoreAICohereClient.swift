@@ -6,9 +6,8 @@ import Hub
 /// Cohere Transcribe 2 Nano on the Neural Engine (Core AI, macOS 27 only, experimental).
 ///
 /// coder543/cohere-transcribe-2.0-nano-glade (W8A16 Core AI graphs) through the vendored
-/// `CohereTranscribe2CoreAI` host. Measured on the 14 test clips through the app (M5 Pro): same
-/// accuracy as the MLX version (10.9 % WER), ~12 W instead of ~23 W while transcribing and
-/// ~4 J instead of ~11 J per audio minute; ~0.5 GB in the process plus ~0.2 GB wired.
+/// `CohereTranscribe2CoreAI` host. Runs on the Neural Engine, so it needs less power and memory
+/// than the MLX version on the GPU.
 enum CoreAICohereStore {
 	static let modelName = "cohere-transcribe-2-nano-coreai"
 	static let repository = "coder543/cohere-transcribe-2.0-nano-glade"
