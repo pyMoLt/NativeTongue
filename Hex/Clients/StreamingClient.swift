@@ -16,6 +16,9 @@ enum StreamingEvent: Equatable, Sendable {
   /// Text held back while another app was in front could not be typed at the
   /// end of the session; it was put on the clipboard instead (pill shows ⚠︎).
   case textMovedToClipboard
+  /// The whole text of the session (typed, or held back and moved to the clipboard), sent once
+  /// before `finished` for the history; not sent when the session was cancelled or went into a box.
+  case transcript(String)
   /// All text typed, microphone released.
   case finished
   case failed(String)
@@ -340,7 +343,9 @@ actor StreamingSessionController {
             await self.deliver(last, processor: &processor, typist: typist, session: session, onEvent: onEvent)
             let rest = processor.flush()
             if !rest.isEmpty { _ = await typist.type(rest, startsSegment: false) }
+            let sessionText = await typist.sessionText
             if await typist.finish() { onEvent(.textMovedToClipboard) }
+            if !sessionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { onEvent(.transcript(sessionText)) }
           }
         }
         onEvent(.pending(""))
@@ -667,6 +672,12 @@ actor Typist {
     typedAnything = !result.isEmpty
     typedTail = String(result.suffix(2))
     return true
+  }
+
+  /// Everything this session produced: the typed text with corrections applied and text still
+  /// held back. Empty when the text went to a sink (the Dictation Box keeps its own history).
+  var sessionText: String {
+    sink == nil ? segments.joined() + heldWhileAway : ""
   }
 
   /// End of session: text held back while another app was in front is typed

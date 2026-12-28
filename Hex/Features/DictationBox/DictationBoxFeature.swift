@@ -1405,7 +1405,7 @@ struct DictationBoxFeature {
   private func copyToClipboard(_ state: inout State) -> Effect<Action> {
     guard let payload = buildPayload(state) else { return .none }
     let closes = state.hexSettings.dictationBoxConfig.copyClosesBox
-    let historyText = BoxTextConverter.plainText(from: state.text.value)
+    let historyText = boxHistoryText(state)
     state.$lastTranscript.withLock { $0 = LastTranscript(text: historyText, date: Date(), appName: state.resolvedDestination.appName) }
     state.lastAction = "Copied to clipboard"
     let copyEffect: Effect<Action> = .run { [pasteboard] _ in
@@ -1440,7 +1440,7 @@ struct DictationBoxFeature {
     let saveHistory = state.hexSettings.saveTranscriptionHistory
     let maxHistoryEntries = state.hexSettings.maxHistoryEntries
     let history = state.$transcriptionHistory
-    let historyText = BoxTextConverter.plainText(from: text)
+    let historyText = boxHistoryText(state)
     let isTape = state.isTapeStyle
     let tapeDuration = state.tape.durationSec
     state.tape.isPlaying = false
@@ -1681,6 +1681,15 @@ struct DictationBoxFeature {
     state.aiIssues = []
     state.isShowingDiff = false
     state.aiKeptOriginal = []
+  }
+
+  /// The text history and "Copy last transcript" keep (History → Advanced → Saved text): the
+  /// box text, or with an AI result in the box the text from before the AI run.
+  private func boxHistoryText(_ state: State) -> String {
+    if state.hexSettings.historyText.dictationBox == .beforeAI, state.aiPhase == .done, !state.aiOriginalText.isEmpty {
+      return BoxTextConverter.plainText(from: BoxTextConverter.attributed(fromMarkdown: state.aiOriginalText, baseFont: state.baseFont))
+    }
+    return BoxTextConverter.plainText(from: state.text.value)
   }
 
   /// The box text with the AI version, except the changes kept as original.

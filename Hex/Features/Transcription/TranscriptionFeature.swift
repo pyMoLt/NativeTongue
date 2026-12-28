@@ -889,9 +889,12 @@ private extension TranscriptionFeature {
       state.isPolishing = true
       state.activeAudioURL = audioURL
     }
-    // History and "Copy last transcript" keep the recognised text, never the AI version: an
-    // AI result that shortened the text unnoticed can always be made again from it.
+    // History and "Copy last transcript" keep the recognised text or the inserted text, as set
+    // under History → Advanced; until the AI step ends it is the recognised text.
+    let historyChoice = state.hexSettings.historyText.choice(for: state.sessionSettings.dictationMode)
     state.$lastTranscript.withLock { $0 = LastTranscript(text: resultForInsertion, date: wallClock.now(), appName: sourceAppName) }
+    let lastTranscript = state.$lastTranscript
+    let now = wallClock.now()
     return .run { [llm, lexicon, insertionEditor] send in
       if !edits.isEmpty, await insertionEditor.apply(edits) == .targetChanged {
         await send(.insertionEditRefused)
@@ -906,6 +909,9 @@ private extension TranscriptionFeature {
         guard !Task.isCancelled else { return }
         finalText = outcome.text
         warning = outcome.hasWarning
+        if historyChoice == .asInserted {
+          lastTranscript.withLock { $0 = LastTranscript(text: finalText, date: now, appName: sourceAppName) }
+        }
       }
       if let continuation {
         finalText = ContextAnalyzer.adaptInsertion(finalText, hints: continuation)
@@ -916,7 +922,7 @@ private extension TranscriptionFeature {
       do {
         try await finalizeRecordingAndStoreTranscript(
           result: finalText,
-          historyText: polish != nil ? resultForInsertion : nil,
+          historyText: polish != nil && historyChoice == .beforeAI ? resultForInsertion : nil,
           duration: duration,
           sourceAppBundleID: sourceAppBundleID,
           sourceAppName: sourceAppName,
@@ -1109,6 +1115,11 @@ extension TranscriptionFeature {
     state.streamingStopPending = false
     state.error = nil
     state.recordingStartTime = wallClock.now()
+    // The app the text goes to, for the history entry.
+    if !isTesting, let activeApp = NSWorkspace.shared.frontmostApplication {
+      state.sourceAppBundleID = activeApp.bundleIdentifier
+      state.sourceAppName = activeApp.localizedName
+    }
     var sessionSettings = state.sessionSettings
     let intoBox = sessionSettings.dictationBoxEnabled(for: sessionSettings.dictationMode)
     if intoBox && sessionSettings.dictationMode == .literal {
@@ -1206,6 +1217,28 @@ extension TranscriptionFeature {
       return stopStreaming(&state)
     case .textMovedToClipboard:
       return showWarning(&state)
+    case let .transcript(text):
+      // Streaming runs no AI: the history keeps what was typed between start and stop.
+      guard isCurrent else { return .none }
+      let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !trimmed.isEmpty else { return .none }
+      let now = wallClock.now()
+      state.$lastTranscript.withLock { $0 = LastTranscript(text: trimmed, date: now, appName: state.sourceAppName) }
+      guard state.hexSettings.saveTranscriptionHistory else { return .none }
+      let transcript = Transcript(
+        timestamp: now,
+        text: trimmed,
+        audioPath: URL(fileURLWithPath: ""),
+        duration: state.recordingStartTime.map { max(0, now.timeIntervalSince($0)) } ?? 0,
+        sourceAppBundleID: state.sourceAppBundleID,
+        sourceAppName: state.sourceAppName
+      )
+      let history = state.$transcriptionHistory
+      let limit = state.hexSettings.maxHistoryEntries
+      return .run { [transcriptPersistence] _ in
+        let removed = history.withLock { $0.insertNewest(transcript, limit: limit) }
+        for entry in removed { try? await transcriptPersistence.deleteAudio(entry) }
+      }
     case .finished:
       guard isCurrent else { return .none }
       let streamedSeconds = state.recordingStartTime.map { max(0, wallClock.now().timeIntervalSince($0)) } ?? 0

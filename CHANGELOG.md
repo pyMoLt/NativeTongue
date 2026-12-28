@@ -30,9 +30,8 @@ All notable NativeTongue changes. The app version is set in the Xcode project.
 - AI models no longer loop on long texts: a presence penalty on generated words by default and a loop guard that stops repeating output.
 - The AI check also catches repetitions, refusals and answers about the text, and lengths far outside the style; Literal mode and the Dictation Box check more loosely.
 - MiniCPM5 runs on the fast quantized kernels.
-- History and *Copy last transcript* keep the recognised text, never the text of an automatic AI step.
+- History and *Copy last transcript* keep the text before the AI step or the inserted text, set per kind of dictation (History → Advanced → Saved text; Normal and Literal keep the text before AI by default, the Dictation Box the inserted text). Streaming sessions are saved too, from start to stop.
 - A click on the menu bar icon brings an open settings window to the front instead of opening the menu panel.
-- Writing Tools are off in NativeTongue's own text fields.
 - The menu bar panel shows the ⌘C shortcut next to the Copy button.
 - Low Energy suggests a Neural Engine speech model or macOS Low Power Mode for the biggest saving.
 - Row titles in narrow columns no longer push their controls out of view.

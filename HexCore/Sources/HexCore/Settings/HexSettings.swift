@@ -55,6 +55,8 @@ public struct HexSettings: Codable, Equatable, Sendable {
 	public var selectedMicrophoneID: String?
 	public var saveTranscriptionHistory: Bool
 	public var maxHistoryEntries: Int?
+	/// Which text history entries and "Copy last transcript" keep after AI post-processing.
+	public var historyText: HistoryTextSettings
 	public var pasteLastTranscriptHotkey: HotKey?
 	/// Command Mode shortcut; nil = not set.
 	public var commandModeHotkey: HotKey?
@@ -164,6 +166,7 @@ public struct HexSettings: Codable, Equatable, Sendable {
 		selectedMicrophoneID: String? = nil,
 		saveTranscriptionHistory: Bool = false,
 		maxHistoryEntries: Int? = nil,
+		historyText: HistoryTextSettings = HistoryTextSettings(),
 		pasteLastTranscriptHotkey: HotKey? = HexSettings.defaultPasteLastTranscriptHotkey,
 		hasCompletedModelBootstrap: Bool = false,
 		hasCompletedStorageMigration: Bool = false,
@@ -230,6 +233,7 @@ public struct HexSettings: Codable, Equatable, Sendable {
 		self.selectedMicrophoneID = selectedMicrophoneID
 		self.saveTranscriptionHistory = saveTranscriptionHistory
 		self.maxHistoryEntries = maxHistoryEntries
+		self.historyText = historyText
 		self.pasteLastTranscriptHotkey = pasteLastTranscriptHotkey
 		self.hasCompletedModelBootstrap = hasCompletedModelBootstrap
 		self.hasCompletedStorageMigration = hasCompletedStorageMigration
@@ -367,6 +371,7 @@ private enum HexSettingKey: String, CodingKey, CaseIterable {
 	case selectedMicrophoneID
 	case saveTranscriptionHistory
 	case maxHistoryEntries
+	case historyText
 	case pasteLastTranscriptHotkey
 	case hasCompletedModelBootstrap
 	case hasCompletedStorageMigration
@@ -526,6 +531,7 @@ private enum HexSettingsSchema {
 				try container.encodeIfPresent(value, forKey: key)
 			}
 		).eraseToAny(),
+		SettingsField(.historyText, keyPath: \.historyText, default: defaults.historyText).eraseToAny(),
 		SettingsField(
 			.pasteLastTranscriptHotkey,
 			keyPath: \.pasteLastTranscriptHotkey,

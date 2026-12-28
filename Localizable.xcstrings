@@ -1798,6 +1798,16 @@
         }
       }
     },
+    "Applies to the history and to Copy last transcript. Streaming runs no AI and keeps the typed text." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gilt für die Historie und „Letztes Transkript kopieren“. Streaming nutzt keine KI und behält den getippten Text."
+          }
+        }
+      }
+    },
     "Applies until Low Power Mode turns off or NativeTongue quits." : {
       "localizations" : {
         "de" : {
@@ -1825,6 +1835,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bist du sicher, dass du alle Transkripte löschen möchtest? Das kann nicht rückgängig gemacht werden."
+          }
+        }
+      }
+    },
+    "As inserted" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie eingefügt"
           }
         }
       }
@@ -2128,6 +2148,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sponsor werden"
+          }
+        }
+      }
+    },
+    "Before AI" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vor der KI"
           }
         }
       }
@@ -5911,6 +5941,26 @@
         }
       }
     },
+    "Inserted" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eingefügt"
+          }
+        }
+      }
+    },
+    "Inserted without being read again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird eingefügt, ohne noch einmal gelesen zu werden."
+          }
+        }
+      }
+    },
     "Inserting text" : {
       "localizations" : {
         "de" : {
@@ -8939,6 +8989,16 @@
         }
       }
     },
+    "Original" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original"
+          }
+        }
+      }
+    },
     "Original kept · click to use the AI version" : {
       "localizations" : {
         "de" : {
@@ -11049,6 +11109,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Transkripte und Audioaufnahmen für später speichern"
+          }
+        }
+      }
+    },
+    "Saved text" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gespeicherter Text"
           }
         }
       }
@@ -14196,6 +14266,16 @@
         }
       }
     },
+    "Which text is kept after AI post-processing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Welcher Text nach der KI-Nachbearbeitung bleibt"
+          }
+        }
+      }
+    },
     "While working in another app. Fully opaque again as soon as you click it." : {
       "localizations" : {
         "de" : {
@@ -14258,6 +14338,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fensterebene"
+          }
+        }
+      }
+    },
+    "Without the Dictation Box." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne Diktierbox."
           }
         }
       }
@@ -14398,6 +14488,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Das hast du schon von Hand korrigiert. Angehakte Paare werden ab jetzt ersetzt; nicht angehakte werden nicht mehr vorgeschlagen."
+          }
+        }
+      }
+    },
+    "You have read the text before inserting it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du hast den Text vor dem Einfügen gelesen."
           }
         }
       }

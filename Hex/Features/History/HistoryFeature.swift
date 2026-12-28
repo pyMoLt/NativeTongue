@@ -443,6 +443,14 @@ struct HistoryView: View {
 					}
 				}
 			}
+
+			FlowAdvancedSection("Advanced", subtitle: "Which text is kept after AI post-processing") {
+				FlowGroup("Saved text", footer: "Applies to the history and to Copy last transcript. Streaming runs no AI and keeps the typed text.") {
+					savedTextRow("Normal mode", \.normalDictation, caption: "Inserted without being read again.")
+					savedTextRow("Literal mode", \.literalDictation, caption: "Without the Dictation Box.")
+					savedTextRow("Dictation Box", \.dictationBox, caption: "You have read the text before inserting it.")
+				}
+			}
 		}
 		.alert("Delete All Transcripts", isPresented: $showingDeleteConfirmation) {
 			Button("Delete All", role: .destructive) {
@@ -453,5 +461,19 @@ struct HistoryView: View {
 			Text("Are you sure you want to delete all transcripts? This action cannot be undone.")
 		}
 		.enableInjection()
+	}
+
+	private func savedTextRow(_ title: String, _ keyPath: WritableKeyPath<HistoryTextSettings, HistoryTextChoice>, caption: String) -> some View {
+		FlowSegmented(
+			selection: Binding(
+				get: { hexSettings.historyText[keyPath: keyPath] },
+				set: { value in $hexSettings.withLock { $0.historyText[keyPath: keyPath] = value } }
+			),
+			options: [
+				FlowOption(HistoryTextChoice.beforeAI, "Before AI", short: "Original"),
+				FlowOption(.asInserted, "As inserted", short: "Inserted"),
+			]
+		)
+		.flowRow(title, caption: caption)
 	}
 }

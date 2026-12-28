@@ -113,4 +113,17 @@ final class AIGenerationSettingsTests: XCTestCase {
 		XCTAssertEqual(pairs, ["enable_thinking": "false", "reasoning_effort": "low"])
 		XCTAssertEqual(ModelGenerationSettings.formatPairs(pairs), "enable_thinking=false, reasoning_effort=low")
 	}
+
+	func testSavedTextDefaultsAndOlderSettings() throws {
+		let defaults = HexSettings().historyText
+		XCTAssertEqual(defaults.choice(for: .normal), .beforeAI)
+		XCTAssertEqual(defaults.choice(for: .literal), .beforeAI)
+		XCTAssertEqual(defaults.dictationBox, .asInserted)
+		let older = try JSONDecoder().decode(HexSettings.self, from: Data("{}".utf8))
+		XCTAssertEqual(older.historyText, defaults)
+		let partial = try JSONDecoder().decode(HistoryTextSettings.self, from: Data(#"{"literalDictation":"asInserted","dictationBox":"unknown"}"#.utf8))
+		XCTAssertEqual(partial.literalDictation, .asInserted)
+		XCTAssertEqual(partial.dictationBox, .asInserted)
+		XCTAssertEqual(partial.normalDictation, .beforeAI)
+	}
 }
