@@ -19,7 +19,7 @@ struct PolishRequest: Sendable {
   /// Reference context for the model (app name, selection, text before the
   /// cursor). Never edited, never checked, never stored or logged.
   var context: String?
-  /// Overrides `settings.timeoutSeconds` (long files).
+  /// Overrides the time limit of the purpose (`PostProcessingSettings.timeLimit(for:)`).
   var timeoutSeconds: Int?
   /// Acceleration settings; nil = the app's current Performance settings.
   var performance: PerformanceSettings?
@@ -255,7 +255,7 @@ actor LLMHost {
       try await load(descriptor, settings: request.settings)
       let started = Date()
       let priority = Self.performance(for: request).resolvedPriority(onACPower: PowerSourceMonitor.shared.isOnACPower)
-      let timeout = request.timeoutSeconds ?? request.settings.timeoutSeconds
+      let timeout = request.timeoutSeconds ?? request.settings.timeLimit(for: request.purpose)
       let plan = Self.plan(for: request)
       let powerJob = GPUPowerTargetController.shared.begin(milliwatts: Self.powerMilliwatts(for: request))
       defer { GPUPowerTargetController.shared.end(powerJob) }
@@ -290,7 +290,7 @@ actor LLMHost {
       return PolishOutcome(text: original, original: original, aiText: nil, issues: [], failed: false)
     }
     let system = PolishPrompt.system(for: request.style, settings: request.settings, context: request.context)
-    let timeout = request.timeoutSeconds ?? request.settings.timeoutSeconds
+    let timeout = request.timeoutSeconds ?? request.settings.timeLimit(for: request.purpose)
     do {
       let started = Date()
       // The on-device context holds about 500 words: forms that may split do so; a style that
@@ -303,7 +303,7 @@ actor LLMHost {
       let write: SectionWriter = { job, partial in
         let text = try await AppleIntelligence.respond(
           system: job.system ?? system, text: job.input, factor: job.factor ?? factor, retry: job.retry,
-          timeout: Self.sectionLimit(timeout, input: job.input, purpose: request.purpose)
+          timeout: timeout
         )
         partial(text)
         return (text, false)
@@ -331,8 +331,8 @@ actor LLMHost {
     let original = request.text
     do {
       let started = Date()
-      // The profile's limit, or longer when the request asks for more (long files).
-      let timeout = max(request.settings.endpoint.timeoutSeconds, request.timeoutSeconds ?? 0)
+      // The profile's limit, or the purpose's limit when that is longer (Literal, box, files).
+      let timeout = max(request.settings.endpoint.timeoutSeconds, request.timeoutSeconds ?? request.settings.timeLimit(for: request.purpose))
       let plan = Self.plan(for: request)
       let powerJob = GPUPowerTargetController.shared.begin(milliwatts: Self.powerMilliwatts(for: request))
       defer { GPUPowerTargetController.shared.end(powerJob) }
@@ -464,14 +464,6 @@ actor LLMHost {
 
   /// Sections sent to a server at the same time when its profile has Batching on.
   static let serverBatchSize = 4
-
-  /// Time limit of one model call: the setting for Normal dictations (the text is waited for);
-  /// where the result stays visible (Literal, Dictation Box, files) at least one second per five
-  /// words of the input, so long sections on slower models are not cut off.
-  static func sectionLimit(_ base: Int, input: String, purpose: PolishPurpose) -> Int {
-    guard purpose != .normalDictation else { return base }
-    return max(base, input.split(whereSeparator: \.isWhitespace).count / 5)
-  }
 
   /// The sections of a request: the style's form with the model's split settings.
   static func plan(for request: PolishRequest) -> SplitPlan {
@@ -664,7 +656,7 @@ actor LLMHost {
     }
     let budget = job.system == nil ? (sampling.maxTokens ?? PolishPrompt.maxTokens(for: part, factor: factor)) : PolishPrompt.maxTokens(for: part, factor: factor)
     let stream: @Sendable (String) -> Void = { partial in onText(PolishOutputSanitizer.clean(partial, input: part)) }
-    let limit = sectionLimit(sectionTimeout, input: part, purpose: request.purpose)
+    let limit = sectionTimeout
     let raw: String
     var looped = false
     let sectionOptions = options

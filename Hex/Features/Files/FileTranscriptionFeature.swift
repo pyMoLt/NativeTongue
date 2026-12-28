@@ -457,7 +457,6 @@ struct FileTranscriptionFeature {
         let text = TranscriptExporter.plainText(job.segments, speakerNames: job.shownSpeakerNames)
         var request = PolishRequest(text: text, style: style, modelID: model.id, settings: post)
         request.purpose = .file
-        request.timeoutSeconds = 600
         return .run { [llm, lexicon] send in
           var request = request
           request.onProgress = { section, sections in Task { await send(.aiProgress(id, section, sections)) } }

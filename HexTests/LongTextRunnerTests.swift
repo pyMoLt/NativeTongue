@@ -174,12 +174,13 @@ final class LongTextRunnerTests: XCTestCase {
     XCTAssertEqual(seen.value, (1 ... plan.chunks.count).map { "\($0)/\(plan.chunks.count)" })
   }
 
-  func testVisibleResultsGetMoreTimeForLongSections() {
-    let section = Array(repeating: "Wort", count: 300).joined(separator: " ")
-    XCTAssertEqual(LLMHost.sectionLimit(15, input: section, purpose: .normalDictation), 15)
-    XCTAssertEqual(LLMHost.sectionLimit(15, input: section, purpose: .literalDictation), 60)
-    XCTAssertEqual(LLMHost.sectionLimit(600, input: section, purpose: .file), 600)
-    XCTAssertEqual(LLMHost.sectionLimit(15, input: "kurz", purpose: .file), 15)
+  func testEachKindHasItsOwnTimeLimit() {
+    var settings = PostProcessingSettings()
+    XCTAssertEqual(settings.timeLimit(for: .normalDictation), 15)
+    XCTAssertEqual(settings.timeLimit(for: .literalDictation), 60)
+    XCTAssertEqual(settings.timeLimit(for: .file), 600)
+    settings.boxTimeoutSeconds = 120
+    XCTAssertEqual(settings.timeLimit(for: .literalDictation), 120)
   }
 
   func testModelSettingCanTurnSplittingOff() {

@@ -303,11 +303,25 @@ struct PostProcessingPageView: View {
         range: 1 ... 50
       )
       FlowStepperRow(
-        title: "Time limit",
-        caption: "If exceeded, the original text is inserted.",
+        title: "Time limit: Normal",
+        caption: "Per section; then the original is used.",
         valueText: "\(post.timeoutSeconds) s",
         value: binding(\.timeoutSeconds),
         range: 3 ... 120
+      )
+      FlowStepperRow(
+        title: "Time limit: Literal & box",
+        valueText: "\(post.boxTimeoutSeconds) s",
+        value: binding(\.boxTimeoutSeconds),
+        range: 10 ... 600,
+        step: 10
+      )
+      FlowStepperRow(
+        title: "Time limit: Files",
+        valueText: post.fileTimeoutSeconds >= 60 ? String(localized: "\(post.fileTimeoutSeconds / 60) min") : "\(post.fileTimeoutSeconds) s",
+        value: binding(\.fileTimeoutSeconds),
+        range: 60 ... 3_600,
+        step: 60
       )
       Toggle(isOn: binding(\.boxShowsDiffAutomatically)) {
         FlowLabel("Show comparison automatically in the box")

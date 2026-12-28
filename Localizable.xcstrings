@@ -416,6 +416,16 @@
         }
       }
     },
+    "%lld min" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld min"
+          }
+        }
+      }
+    },
     "%lld models in the saved list." : {
       "localizations" : {
         "de" : {
@@ -6641,16 +6651,6 @@
         }
       }
     },
-    "If exceeded, the original text is inserted." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Darüber wird der Originaltext eingefügt."
-          }
-        }
-      }
-    },
     "Ignore below %.1fs" : {
       "localizations" : {
         "de" : {
@@ -10776,6 +10776,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Je Modell: Werte, Thinking, Länge, lange Texte"
+          }
+        }
+      }
+    },
+    "Per section; then the original is used." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je Abschnitt; danach gilt das Original."
           }
         }
       }
@@ -15377,6 +15387,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zeitlimit"
+          }
+        }
+      }
+    },
+    "Time limit: Files" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeitlimit: Dateien"
+          }
+        }
+      }
+    },
+    "Time limit: Literal & box" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeitlimit: Literal & Box"
+          }
+        }
+      }
+    },
+    "Time limit: Normal" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeitlimit: Normal"
           }
         }
       }

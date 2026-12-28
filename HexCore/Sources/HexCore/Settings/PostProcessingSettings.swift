@@ -92,7 +92,12 @@ public struct PostProcessingSettings: Codable, Equatable, Sendable {
 	public var autoStyleID = AIStyleCatalog.cleanID
 	public var autoModel = ""
 	public var minimumWords = 4
+	/// Time limit of one AI section in Normal dictations (seconds); the original is inserted when it runs out.
 	public var timeoutSeconds = 15
+	/// The same for Literal mode and the Dictation Box, where the result stays visible.
+	public var boxTimeoutSeconds = 60
+	/// The same for file transcripts.
+	public var fileTimeoutSeconds = 600
 
 	public var boxButtonEnabled = true
 	/// Style the ✨ button uses on click; the menu offers all styles.
@@ -207,7 +212,7 @@ public struct PostProcessingSettings: Codable, Equatable, Sendable {
 	}
 
 	private enum CodingKeys: String, CodingKey {
-		case enabled, autoEnabled, autoScope, autoStyleID, autoModel, minimumWords, timeoutSeconds
+		case enabled, autoEnabled, autoScope, autoStyleID, autoModel, minimumWords, timeoutSeconds, boxTimeoutSeconds, fileTimeoutSeconds
 		case boxButtonEnabled, boxStyleID, boxModel, boxShowsDiffAutomatically
 		case guardEnabled, editedStyles, customStyles, personalNote, context, commandModeEnabled
 		case unloadPolicy, idleUnloadMinutes, preloadOnHotkey, customModels, acceleratedModels, endpoint
@@ -230,6 +235,8 @@ public struct PostProcessingSettings: Codable, Equatable, Sendable {
 		try c.encode(autoModel, forKey: .autoModel)
 		try c.encode(minimumWords, forKey: .minimumWords)
 		try c.encode(timeoutSeconds, forKey: .timeoutSeconds)
+		try c.encode(boxTimeoutSeconds, forKey: .boxTimeoutSeconds)
+		try c.encode(fileTimeoutSeconds, forKey: .fileTimeoutSeconds)
 		try c.encode(boxButtonEnabled, forKey: .boxButtonEnabled)
 		try c.encode(boxStyleID, forKey: .boxStyleID)
 		try c.encode(boxModel, forKey: .boxModel)
@@ -266,6 +273,8 @@ public struct PostProcessingSettings: Codable, Equatable, Sendable {
 		autoModel = value(.autoModel, d.autoModel)
 		minimumWords = value(.minimumWords, d.minimumWords)
 		timeoutSeconds = value(.timeoutSeconds, d.timeoutSeconds)
+		boxTimeoutSeconds = value(.boxTimeoutSeconds, d.boxTimeoutSeconds)
+		fileTimeoutSeconds = value(.fileTimeoutSeconds, d.fileTimeoutSeconds)
 		boxButtonEnabled = value(.boxButtonEnabled, d.boxButtonEnabled)
 		boxModel = value(.boxModel, d.boxModel)
 		boxShowsDiffAutomatically = value(.boxShowsDiffAutomatically, d.boxShowsDiffAutomatically)
@@ -323,6 +332,17 @@ public struct PostProcessingSettings: Codable, Equatable, Sendable {
 				if let tolerance = tolerance ?? nil { style.lengthTolerancePercent = tolerance }
 				save(style)
 			}
+		}
+	}
+}
+
+extension PostProcessingSettings {
+	/// Time limit of one AI section for a purpose (seconds).
+	public func timeLimit(for purpose: PolishPurpose) -> Int {
+		switch purpose {
+		case .normalDictation: timeoutSeconds
+		case .literalDictation: boxTimeoutSeconds
+		case .file: fileTimeoutSeconds
 		}
 	}
 }
