@@ -86,6 +86,10 @@ public struct MiniCPM5MoEConfiguration: Codable, Sendable {
 	}
 }
 
+/// The checkpoint stores float32 quantization scales, so quantized layers return float32;
+/// casting back keeps the residual stream, KV cache and LM head in the activation type.
+@inline(__always) private func activationTyped(_ y: MLXArray, like x: MLXArray) -> MLXArray { y.asType(x.dtype) }
+
 final class MiniCPM5MoEAttention: Module {
 	let heads: Int
 	let kvHeads: Int
@@ -115,11 +119,11 @@ final class MiniCPM5MoEAttention: Module {
 
 	func callAsFunction(_ x: MLXArray, mask: MLXFast.ScaledDotProductAttentionMaskMode, cache: KVCache?) -> MLXArray {
 		let (batch, length) = (x.dim(0), x.dim(1))
-		let parts = split(queryGate(x).reshaped(batch, length, heads, 2 * headDim), parts: 2, axis: -1)
+		let parts = split(activationTyped(queryGate(x), like: x).reshaped(batch, length, heads, 2 * headDim), parts: 2, axis: -1)
 		var queries = parts[0].transposed(0, 2, 1, 3)
 		let gate = parts[1].reshaped(batch, length, heads * headDim)
-		var keys = key(x).reshaped(batch, length, kvHeads, headDim).transposed(0, 2, 1, 3)
-		let values = value(x).reshaped(batch, length, kvHeads, headDim).transposed(0, 2, 1, 3)
+		var keys = activationTyped(key(x), like: x).reshaped(batch, length, kvHeads, headDim).transposed(0, 2, 1, 3)
+		let values = activationTyped(value(x), like: x).reshaped(batch, length, kvHeads, headDim).transposed(0, 2, 1, 3)
 		let offset = cache?.ropeOffset
 		queries = applyRotaryPosition(rope, to: queries, offset: offset)
 		keys = applyRotaryPosition(rope, to: keys, offset: offset)
@@ -128,7 +132,7 @@ final class MiniCPM5MoEAttention: Module {
 		)
 		.transposed(0, 2, 1, 3)
 		.reshaped(batch, length, -1)
-		return output(attended * sigmoid(gate))
+		return activationTyped(output(attended * sigmoid(gate)), like: x)
 	}
 }
 
@@ -144,7 +148,7 @@ final class MiniCPM5MoEMLP: Module, UnaryLayer {
 	}
 
 	func callAsFunction(_ x: MLXArray) -> MLXArray {
-		down(silu(gate(x)) * up(x))
+		activationTyped(down(silu(activationTyped(gate(x), like: x)) * activationTyped(up(x), like: x)), like: x)
 	}
 }
 
@@ -208,7 +212,7 @@ final class MiniCPM5MoEExperts: Module, UnaryLayer {
 	func callAsFunction(_ x: MLXArray) -> MLXArray {
 		let (indices, weights) = gate(x)
 		let routed = experts(x, indices)
-		var y = weightedExpertSum(routed, weights).asType(routed.dtype)
+		var y = weightedExpertSum(routed, weights).asType(x.dtype)
 		if let shared { y = y + shared(x) }
 		return y
 	}
@@ -275,13 +279,18 @@ public final class MiniCPM5MoEModel: Module, LLMModel, KVCacheDimensionProvider 
 
 	public func callAsFunction(_ inputs: MLXArray, cache: [KVCache]?) -> MLXArray {
 		let out = model(inputs, cache: cache)
-		if let lmHead { return lmHead(out) }
+		if let lmHead { return lmHead(out).asType(.float32) }
 		return model.embedTokens.asLinear(out)
 	}
 
 	public func sanitize(weights: [String: MLXArray]) -> [String: MLXArray] {
 		var sanitized = weights
 		if configuration.tieWordEmbeddings { sanitized["lm_head.weight"] = nil }
+		// float32 scales and offsets take a slow quantized-matmul path in MLX; bfloat16 keeps
+		// the result unchanged for this checkpoint and runs the fast kernels.
+		for (key, value) in sanitized where (key.hasSuffix(".scales") || key.hasSuffix(".biases")) && value.dtype == .float32 {
+			sanitized[key] = value.asType(.bfloat16)
+		}
 		return sanitized
 	}
 
