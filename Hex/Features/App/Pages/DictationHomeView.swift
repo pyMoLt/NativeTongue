@@ -19,7 +19,14 @@ struct DictationHomeView: View {
       shortcutGroup
       OverviewActivityCard(store: store)
     }
-    .task { store.send(.refreshModelStatus) }
+    .task {
+      store.send(.refreshModelStatus)
+      // Loaded models and pending unloads, while the page is shown.
+      while !Task.isCancelled {
+        store.send(.refreshActivity)
+        try? await Task.sleep(for: .seconds(30))
+      }
+    }
   }
 
   // MARK: Model
@@ -52,9 +59,17 @@ struct DictationHomeView: View {
                       systemImage: store.modelStatus.loadedModel != nil ? "checkmark.circle.fill" : "moon.zzz",
                       style: store.modelStatus.loadedModel != nil ? .positive : .neutral)
               }
-              Text(statusLine)
+              // Counts down while an unload is pending; refreshed every 30 s while the page is shown.
+              TimelineView(.periodic(from: .now, by: 30)) { context in
+                VStack(alignment: .leading, spacing: 2) {
+                  Text(statusLine(now: context.date))
+                  if let aiLine = aiModelLine(now: context.date) {
+                    Label(aiLine, systemImage: "sparkles").labelStyle(.titleAndIcon)
+                  }
+                }
                 .flowFont(.caption)
                 .foregroundStyle(.secondary)
+              }
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 6) {
@@ -83,7 +98,23 @@ struct DictationHomeView: View {
     }
   }
 
-  private var statusLine: String {
+  /// "unloads in 7 min" for a pending unload, rounded up to whole minutes.
+  private static func unloadText(_ deadline: Date?, now: Date) -> String? {
+    guard let deadline, deadline > now else { return nil }
+    let minutes = max(1, Int((deadline.timeIntervalSince(now) / 60).rounded(.up)))
+    return String(localized: "unloads in \(minutes) min")
+  }
+
+  /// The loaded AI model with its pending unload, when one is loaded.
+  private func aiModelLine(now: Date) -> String? {
+    guard let id = store.activity.llm.modelID else { return nil }
+    let name = LLMModelCatalog.descriptor(id: id, settings: settings.postProcessing)?.displayName ?? id
+    var parts = [String(localized: "AI model: \(name)")]
+    if let unload = Self.unloadText(store.activity.llm.idleUnloadDeadline, now: now) { parts.append(unload) }
+    return parts.joined(separator: " · ")
+  }
+
+  private func statusLine(now: Date) -> String {
     var parts: [String] = []
     if let loaded = store.modelStatus.loadedModel {
       let name = (try? LocalASRModelCatalog.descriptor(named: loaded))?.displayName ?? loaded
@@ -94,7 +125,9 @@ struct DictationHomeView: View {
     if let megabytes = store.modelStatus.footprintMB {
       parts.append(String(localized: "App memory \(ByteCountFormatter.string(fromByteCount: Int64(megabytes) * 1_048_576, countStyle: .memory))"))
     }
-    if settings.idleUnloadMinutes > 0 {
+    if let unload = Self.unloadText(store.activity.asr.idleUnloadDeadline, now: now) {
+      parts.append(unload)
+    } else if store.modelStatus.loadedModel != nil, settings.idleUnloadMinutes > 0 {
       parts.append(String(localized: "unloads after \(settings.idleUnloadMinutes) min"))
     }
     return parts.joined(separator: " · ")

@@ -1006,6 +1006,16 @@
         }
       }
     },
+    "AI model: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KI-Modell: %@"
+          }
+        }
+      }
+    },
     "AI off" : {
       "localizations" : {
         "de" : {
@@ -17218,6 +17228,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "wird nach %lld min entladen"
+          }
+        }
+      }
+    },
+    "unloads in %lld min" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "wird in %lld min entladen"
           }
         }
       }
