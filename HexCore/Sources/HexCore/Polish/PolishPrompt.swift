@@ -88,6 +88,7 @@ public enum PolishPrompt {
 	"""
 
 	public static func maxTokens(for text: String, factor: Double) -> Int {
-		max(64, Int(Double(text.count) / 3.0 * factor) + 48)
+		// At least 160: structured answers (headings, greeting and closing) are longer than a short input.
+		max(160, Int(Double(text.count) / 3.0 * factor) + 48)
 	}
 }

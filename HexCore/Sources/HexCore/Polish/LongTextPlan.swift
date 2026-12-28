@@ -185,7 +185,14 @@ public enum PolishMerge {
 			var lines = parsed.lines[key] ?? []
 			if key == HeadingKey.summary {
 				guard includeSummary else { continue }
-				if let summary = summary?.trimmingCharacters(in: .whitespacesAndNewlines), !summary.isEmpty { lines = [summary] }
+				// The summary goes under the merged heading; a heading the model put first is dropped.
+				let text = summary.map { summary in
+					summary.components(separatedBy: .newlines).drop { line in
+						let trimmed = line.trimmingCharacters(in: .whitespaces)
+						return trimmed.isEmpty || trimmed.hasPrefix("#")
+					}.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+				}
+				if let text, !text.isEmpty { lines = [text] }
 			} else {
 				let content = lines.filter { !isNoneLine($0) }
 				lines = content.isEmpty ? Array(lines.prefix(1)) : content
@@ -244,6 +251,7 @@ public enum PolishMerge {
 		var lines: [String: [String]] = [:]
 		var seen: [String: Set<String>] = [:]
 		var germanVotes = 0
+		var titleIsGerman: [String: Bool] = [:]
 		var hasOther = false
 		for output in outputs {
 			var current = HeadingKey.other
@@ -255,6 +263,7 @@ public enum PolishMerge {
 					if let german = heading.german { germanVotes += german ? 1 : -1 }
 					if titles[heading.key] == nil {
 						titles[heading.key] = heading.title
+						titleIsGerman[heading.key] = heading.german
 						order.append(heading.key)
 					}
 					continue
@@ -265,6 +274,14 @@ public enum PolishMerge {
 				}
 			}
 		}
+		// Known headings in the language most sections used ("Summary", not "Zusammenfassung",
+		// when one section of an English text answered with German headings).
+		if germanVotes != 0 {
+			let german = germanVotes > 0
+			for (key, isGerman) in titleIsGerman where isGerman != german {
+				if let title = canonicalTitles[key] { titles[key] = german ? title.german : title.english }
+			}
+		}
 		if hasOther {
 			order.removeAll { $0 == HeadingKey.other }
 			order.append(HeadingKey.other)
@@ -273,6 +290,13 @@ public enum PolishMerge {
 		}
 		return (order, titles, lines)
 	}
+
+	private static let canonicalTitles: [String: (german: String, english: String)] = [
+		HeadingKey.summary: ("Zusammenfassung", "Summary"),
+		HeadingKey.decisions: ("Entscheidungen", "Decisions"),
+		HeadingKey.tasks: ("Aufgaben", "Action items"),
+		HeadingKey.open: ("Offene Punkte", "Open points"),
+	]
 
 	private static func looksGerman(_ outputs: [String]) -> Bool {
 		let words = Set(outputs.joined(separator: " ").lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init))

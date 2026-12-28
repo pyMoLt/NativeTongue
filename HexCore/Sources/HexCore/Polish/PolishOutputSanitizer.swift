@@ -26,6 +26,11 @@ public enum PolishOutputSanitizer {
 				text = String(text.dropFirst(label.count)).trimmingCharacters(in: .whitespacesAndNewlines)
 				changed = true
 			}
+			// The opening input marker repeated before the answer.
+			if text.hasPrefix("<<<"), !input.hasPrefix("<<<") {
+				text = String(text.dropFirst(3)).trimmingCharacters(in: .whitespacesAndNewlines)
+				changed = true
+			}
 		}
 
 		if text.hasPrefix("```"), !input.contains("```") {

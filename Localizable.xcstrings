@@ -5003,6 +5003,16 @@
         }
       }
     },
+    "Drag to resize the sidebar; double-click for the standard width." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziehen ändert die Breite, Doppelklick setzt sie zurück."
+          }
+        }
+      }
+    },
     "Drop audio or video files here" : {
       "localizations" : {
         "de" : {
@@ -8470,16 +8480,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Medizin (Deutsch)"
-          }
-        }
-      }
-    },
-    "Medical / specialised" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Medizin / spezialisiert"
           }
         }
       }
@@ -13482,6 +13482,26 @@
         }
       }
     },
+    "Show the sidebar" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seitenleiste zeigen"
+          }
+        }
+      }
+    },
+    "Show the sidebar (click or drag)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seitenleiste zeigen (klicken oder ziehen)."
+          }
+        }
+      }
+    },
     "Show what the AI changed" : {
       "localizations" : {
         "de" : {
@@ -13820,6 +13840,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sprecher"
+          }
+        }
+      }
+    },
+    "Specialised" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spezialisiert"
           }
         }
       }
@@ -14944,6 +14974,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die KI hat die Länge stark verändert."
+          }
+        }
+      }
+    },
+    "The AI did not translate the text." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die KI hat nicht übersetzt."
           }
         }
       }

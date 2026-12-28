@@ -309,56 +309,6 @@ actor LLMHost {
     }
   }
 
-  /// Apple's on-device model. When it is not available the text stays as it is, as if there were
-  /// no AI post-processing (the callers hide the step in that case).
-  private func polishWithAppleIntelligence(
-    _ request: PolishRequest, keepAIResultOnIssues: Bool, onText: (@Sendable (String) -> Void)?
-  ) async -> PolishOutcome {
-    let original = request.text
-    guard AppleIntelligence.state().isAvailable else {
-      return PolishOutcome(text: original, original: original, aiText: nil, issues: [], failed: false)
-    }
-    let (system, plain) = AppleIntelligence.instruction(
-      for: request.style, fallback: PolishPrompt.system(for: request.style, settings: request.settings, context: request.context)
-    )
-    let timeout = request.timeoutSeconds ?? request.settings.timeLimit(for: request.purpose)
-    do {
-      let started = Date()
-      // The on-device context holds about 500 words: forms that may split do so; a style that
-      // needs the whole text fails visibly when the text does not fit.
-      let plan = SplitPlan.make(
-        text: original, form: request.style.longTextForm, contextWords: AppleIntelligence.maxWordsPerPart, pauses: request.pauses
-      )
-      if !plan.isSplit, original.split(whereSeparator: \.isWhitespace).count > AppleIntelligence.maxWordsPerPart {
-        throw AppleIntelligence.Failure.textTooLong
-      }
-      let factor = request.style.outputFactor
-      let write: SectionWriter = { job, partial in
-        let text = try await AppleIntelligence.respond(
-          system: job.system ?? system, text: job.input, factor: job.factor ?? factor, retry: job.retry,
-          timeout: timeout, plain: plain && job.system == nil
-        )
-        partial(text)
-        return (text, false)
-      }
-      let (ai, issues) = try await Self.run(request, plan: plan, keepAIResultOnIssues: keepAIResultOnIssues, timeout: timeout, write: write, onText: onText)
-      guard !Task.isCancelled else { return PolishOutcome(text: original, original: original, aiText: nil, issues: [], failed: true) }
-      @Dependency(\.usageStats) var usageStats
-      await usageStats.recordPolish()
-      await usageStats.recordRun(LastRunMetric(timestamp: Date(), kind: .llm, modelName: AppleIntelligenceModel.id, elapsedSeconds: Date().timeIntervalSince(started)))
-      llmLogger.notice("AI post-processing finished with Apple Intelligence; issues=\(issues.count)")
-      let useAI = issues.isEmpty || keepAIResultOnIssues
-      return PolishOutcome(text: useAI ? ai : original, original: original, aiText: ai, issues: issues, failed: false)
-    } catch let failure as AppleIntelligence.Failure {
-      // A text too long for the on-device model in a style that needs it whole: say so.
-      llmLogger.notice("Apple Intelligence: text too long for this style")
-      return PolishOutcome(text: original, original: original, aiText: nil, issues: [], failed: true, notice: failure.localizedDescription)
-    } catch {
-      llmLogger.error("Apple Intelligence failed: \(error.localizedDescription, privacy: .private)")
-      return PolishOutcome(text: original, original: original, aiText: nil, issues: [], failed: true)
-    }
-  }
-
   /// The external endpoint; nil when it failed (the caller falls back).
   private func polishWithEndpoint(_ request: PolishRequest, keepAIResultOnIssues: Bool, onText: (@Sendable (String) -> Void)?) async -> PolishOutcome? {
     let original = request.text
@@ -398,7 +348,8 @@ actor LLMHost {
       original: request.text, result: result, strictness: guardOn ? request.style.strictness : .off,
       lengthTolerancePercent: request.style.lengthTolerancePercent, protectedTerms: guardOn ? request.protectedTerms : [],
       lenient: request.purpose != .normalDictation, outputFactor: guardOn ? request.style.outputFactor : nil,
-      allowsLanguageChange: translates(request.style)
+      allowsLanguageChange: translates(request.style),
+      requiresLanguageChange: request.style.id == AIStyleCatalog.translateID
     )
     if looped, !issues.contains(where: { $0.kind == .repetition }) { issues.append(PolishGuardIssue(kind: .repetition)) }
     // Small models sometimes return the example from the instructions instead of the text.
@@ -411,9 +362,18 @@ actor LLMHost {
 
   /// Styles that are meant to change the language (the built-in translation or an own style
   /// whose instruction asks for one).
+  /// The style translates, so its answer may be in another language. Built-in styles say
+  /// "Never translate", which must not count as a translating instruction.
   static func translates(_ style: AIStyle) -> Bool {
-    let instruction = style.instruction.lowercased()
-    return style.strictness == .numbersOnly || instruction.contains("translat") || instruction.contains("übersetz")
+    if style.id == AIStyleCatalog.translateID || style.strictness == .numbersOnly { return true }
+    // Unchanged built-in styles: only "Translate" (meeting minutes translate their headings only).
+    if let builtIn = AIStyleCatalog.builtIn(id: style.id), builtIn.instruction == style.instruction { return false }
+    var instruction = style.instruction.lowercased()
+    for phrase in ["never translate", "do not translate", "don't translate", "not translate", "nicht übersetzen", "nie übersetzen",
+                   "niemals übersetzen", "keine übersetzung", "translate the section headings", "translate the headings"] {
+      instruction = instruction.replacingOccurrences(of: phrase, with: "")
+    }
+    return instruction.contains("translat") || instruction.contains("übersetz")
   }
 
   /// True when the result is text from the instructions (an example) that the input does not contain.

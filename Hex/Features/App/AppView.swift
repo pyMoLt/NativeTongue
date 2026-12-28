@@ -42,22 +42,20 @@ struct AppView: View {
     ]),
   ]
 
+  /// Fixed sidebar state for snapshots, so rendering never reads or writes the app's defaults.
+  var sidebarOverride: (width: Double, collapsed: Bool)?
+
   private var variant: Int {
     AppFeature.ActiveTab.allCases.firstIndex(of: store.activeTab) ?? 0
   }
 
   var body: some View {
-    ZStack {
-      FlowBackdrop(variant: variant)
-      HStack(spacing: 0) {
-        FlowSidebar(store: store)
-          .padding(10)
-        // Pages switch instantly; the selection pill glides and the colour
-        // field flows, so the change still feels continuous.
-        detail
-          .id(store.activeTab)
-          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-      }
+    FlowShell(variant: variant, store: store, sidebarOverride: sidebarOverride) {
+      // Pages switch instantly; the selection pill glides and the colour
+      // field flows, so the change still feels continuous.
+      detail
+        .id(store.activeTab)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
     .modifier(FlowWindowMinimum())
     .flowThemed(store.hexSettings.appearance)
@@ -133,6 +131,42 @@ struct AppView: View {
   }
 }
 
+/// Colour field, sidebar and page. The sidebar width follows the user's drag (0 = standard);
+/// below the text minimum it shows the icons only, and it can be closed and pulled back.
+private struct FlowShell<Detail: View>: View {
+  let variant: Int
+  @Bindable var store: StoreOf<AppFeature>
+  let sidebarOverride: (width: Double, collapsed: Bool)?
+  @ViewBuilder let detail: Detail
+  @AppStorage("FlowSidebarWidth") private var sidebarWidth: Double = 0
+  @AppStorage("FlowSidebarCollapsed") private var sidebarCollapsed = false
+  @Environment(\.flowTheme) private var theme
+
+  var body: some View {
+    let metrics = FlowSidebar.Metrics(scale: theme.textScale)
+    let collapsed = sidebarOverride?.collapsed ?? sidebarCollapsed
+    let width = metrics.shownWidth(sidebarOverride?.width ?? sidebarWidth)
+    ZStack {
+      FlowBackdrop(variant: variant)
+      HStack(spacing: 0) {
+        if !collapsed {
+          FlowSidebar(store: store, width: width, compact: width < metrics.minimum)
+            .padding([.leading, .vertical], 10)
+            .transition(.move(edge: .leading).combined(with: .opacity))
+          FlowSidebarResizeHandle(width: $sidebarWidth, collapsed: $sidebarCollapsed, metrics: metrics)
+        }
+        detail
+      }
+      .overlay(alignment: .leading) {
+        if collapsed {
+          FlowSidebarPullZone(width: $sidebarWidth, collapsed: $sidebarCollapsed, metrics: metrics)
+        }
+      }
+    }
+    .animation(theme.animation(), value: collapsed)
+  }
+}
+
 /// Smallest window content that still shows the sidebar and a page without
 /// clipping; it grows with the text size, so the window cannot be narrowed
 /// past the content (the hosting view reports it as the window minimum).
@@ -148,35 +182,73 @@ private struct FlowWindowMinimum: ViewModifier {
 }
 
 /// Floating glass sidebar; the selection is a pill that glides to the
-/// clicked entry.
+/// clicked entry. Its width follows the user's drag; narrow, it shows the icons only.
 struct FlowSidebar: View {
   static func width(for scale: CGFloat) -> CGFloat { 216 * max(1, scale * 0.95) }
 
+  /// Widths for dragging the sidebar edge, growing with the text size.
+  struct Metrics {
+    let standard: CGFloat
+    let minimum: CGFloat
+    let maximum: CGFloat
+    let iconsOnly: CGFloat
+
+    init(scale: CGFloat) {
+      standard = FlowSidebar.width(for: scale)
+      minimum = standard * 0.8
+      maximum = standard * 1.6
+      iconsOnly = 52 * max(1, scale)
+    }
+
+    /// The width to show for a stored width (0 = standard).
+    func shownWidth(_ stored: Double) -> CGFloat {
+      guard stored > 0 else { return standard }
+      let width = CGFloat(stored)
+      return width < minimum ? iconsOnly : min(width, maximum)
+    }
+
+    /// The width a drag proposes: below the text minimum it snaps to icons only.
+    func snapped(_ proposed: CGFloat) -> CGFloat {
+      proposed < (iconsOnly + minimum) / 2 ? iconsOnly : min(max(proposed, minimum), maximum)
+    }
+
+    /// A drag this far left closes the sidebar.
+    var collapseBelow: CGFloat { iconsOnly * 0.6 }
+  }
+
   @Bindable var store: StoreOf<AppFeature>
+  var width: CGFloat?
+  var compact = false
   @Namespace private var namespace
   @Environment(\.flowTheme) private var theme
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
+    VStack(alignment: compact ? .center : .leading, spacing: 0) {
       // A compact brand line, so every entry (down to About) fits without
       // scrolling at the default window size.
       brand
         .padding(.top, 12)
-        .padding(.horizontal, 14)
+        .padding(.horizontal, compact ? 0 : 14)
         .padding(.bottom, 2)
       ScrollView {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: compact ? .center : .leading, spacing: 2) {
           ForEach(AppView.sections, id: \.title) { group in
-            if let title = group.title { section(title) }
+            if let title = group.title {
+              if compact {
+                Divider().frame(width: 20).padding(.vertical, 8)
+              } else {
+                section(title)
+              }
+            }
             rows(group.items)
           }
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, compact ? 6 : 8)
         .padding(.bottom, 12)
       }
       .scrollIndicators(.never)
     }
-    .frame(width: FlowSidebar.width(for: theme.textScale))
+    .frame(width: width ?? FlowSidebar.width(for: theme.textScale))
     .frame(maxHeight: .infinity, alignment: .top)
     // Only the selection pill glides; the page itself switches instantly.
     .animation(theme.animation(), value: store.activeTab)
@@ -193,11 +265,13 @@ struct FlowSidebar: View {
         .foregroundStyle(.white)
         .frame(width: 22 * theme.textScale, height: 22 * theme.textScale)
         .background(theme.accent, in: .rect(cornerRadius: 6, style: .continuous))
-      Text(AppBrand.name)
-        .flowFont(.subheadline, weight: .semibold)
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
-      Spacer(minLength: 0)
+      if !compact {
+        Text(AppBrand.name)
+          .flowFont(.subheadline, weight: .semibold)
+          .lineLimit(1)
+          .minimumScaleFactor(0.8)
+        Spacer(minLength: 0)
+      }
     }
     .frame(minHeight: 24)
     .help("\(AppBrand.name) · \(modeLabel) mode")
@@ -232,13 +306,15 @@ struct FlowSidebar: View {
             .flowFont(size: 13, weight: .medium)
             .foregroundStyle(selected ? theme.accent : .secondary)
             .frame(width: 20 * theme.textScale)
-          Text(item.title.uiLocalized)
-            .flowFont(size: 13, weight: selected ? .semibold : .regular)
-            .foregroundStyle(selected ? .primary : .secondary)
-            .lineLimit(1)
-          Spacer(minLength: 0)
+          if !compact {
+            Text(item.title.uiLocalized)
+              .flowFont(size: 13, weight: selected ? .semibold : .regular)
+              .foregroundStyle(selected ? .primary : .secondary)
+              .lineLimit(1)
+            Spacer(minLength: 0)
+          }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, compact ? 8 : 10)
         .frame(minHeight: 27 * theme.textScale)
         .background {
           if selected {
@@ -251,7 +327,125 @@ struct FlowSidebar: View {
       }
       .buttonStyle(.plain)
       .focusEffectDisabled()
+      .help(compact ? item.title.uiLocalized : "")
+      .accessibilityLabel(item.title.uiLocalized)
       .accessibilityAddTraits(selected ? .isSelected : [])
     }
+  }
+}
+
+/// Thin line at the sidebar's edge: drag to resize, narrow to icons only or close; double-click
+/// restores the standard width.
+private struct FlowSidebarResizeHandle: View {
+  @Binding var width: Double
+  @Binding var collapsed: Bool
+  let metrics: FlowSidebar.Metrics
+  @Environment(\.flowTheme) private var theme
+  @State private var isHovered = false
+  @State private var dragStart: CGFloat?
+
+  var body: some View {
+    let active = isHovered || dragStart != nil
+    ZStack {
+      Color.clear
+      Rectangle()
+        .fill(active ? theme.accent.opacity(0.45) : Color.primary.opacity(0.08))
+        .frame(width: active ? 2 : 1)
+        .padding(.vertical, 22)
+        .animation(.easeInOut(duration: 0.15), value: active)
+    }
+    .frame(width: 10)
+    .frame(maxHeight: .infinity)
+    .contentShape(Rectangle())
+    .pointerStyle(.columnResize)
+    .onHover { isHovered = $0 }
+    .gesture(
+      DragGesture(minimumDistance: 1, coordinateSpace: .global)
+        .onChanged { value in
+          let start = dragStart ?? metrics.shownWidth(width)
+          dragStart = start
+          let proposed = start + value.translation.width
+          if proposed < metrics.collapseBelow {
+            withAnimation(theme.animation()) { collapsed = true }
+          } else {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { width = Double(metrics.snapped(proposed)) }
+          }
+        }
+        .onEnded { _ in dragStart = nil }
+    )
+    .onTapGesture(count: 2) {
+      withAnimation(theme.animation()) { width = 0 }
+    }
+    .help("Drag to resize the sidebar; double-click for the standard width.")
+    .accessibilityHidden(true)
+  }
+}
+
+/// Edge of the window while the sidebar is closed: on hover a grip in the accent colour follows
+/// the pointer; click or drag to bring the sidebar back.
+private struct FlowSidebarPullZone: View {
+  @Binding var width: Double
+  @Binding var collapsed: Bool
+  let metrics: FlowSidebar.Metrics
+  @Environment(\.flowTheme) private var theme
+  @State private var isHovered = false
+  @State private var isDragging = false
+  @State private var pointerY: CGFloat?
+  @State private var height: CGFloat = 0
+  private static let grip: CGFloat = 48
+  /// Leaves the window buttons free.
+  private static let topInset: CGFloat = 40
+
+  private var gripOffset: CGFloat {
+    guard let pointerY, height > Self.grip else { return 0 }
+    let half = Self.grip / 2
+    return min(max(pointerY, half), height - half) - height / 2
+  }
+
+  var body: some View {
+    ZStack(alignment: .leading) {
+      Color.clear
+      if isHovered || isDragging {
+        Capsule()
+          .fill(theme.accent.opacity(0.6))
+          .frame(width: 5, height: Self.grip)
+          .padding(.leading, 3)
+          .offset(y: gripOffset)
+          .transition(.opacity)
+      }
+    }
+    .frame(width: 14)
+    .frame(maxHeight: .infinity)
+    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+    .padding(.top, Self.topInset)
+    .contentShape(Rectangle())
+    .pointerStyle(.columnResize(directions: .trailing))
+    .onHover { hovering in withAnimation(.easeInOut(duration: 0.15)) { isHovered = hovering } }
+    .onContinuousHover(coordinateSpace: .local) { phase in
+      if case let .active(point) = phase { pointerY = point.y }
+    }
+    .gesture(
+      DragGesture(minimumDistance: 1, coordinateSpace: .global)
+        .onChanged { value in
+          if !isDragging {
+            isDragging = true
+            withAnimation(theme.animation()) { collapsed = false }
+          }
+          var transaction = Transaction()
+          transaction.disablesAnimations = true
+          withTransaction(transaction) { width = Double(metrics.snapped(metrics.iconsOnly + value.translation.width)) }
+        }
+        .onEnded { _ in isDragging = false }
+    )
+    .onTapGesture {
+      withAnimation(theme.animation()) { collapsed = false }
+    }
+    .help("Show the sidebar (click or drag).")
+    .accessibilityElement()
+    .accessibilityLabel("Show the sidebar")
+    .accessibilityAddTraits(.isButton)
+    .accessibilityAction { collapsed = false }
   }
 }

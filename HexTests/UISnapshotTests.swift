@@ -80,7 +80,7 @@ final class UISnapshotTests: XCTestCase {
         $0.postProcessing.enabled = true
       }
       // 1,150 pt is the window's minimum width at XXL text (sidebar 307 + page 840).
-      try render(AppView(store: makeStore(state)), name: name, size: NSSize(width: 1_150, height: 1_600))
+      try render(standardAppView(makeStore(state)), name: name, size: NSSize(width: 1_150, height: 1_600))
     }
     var state = appState(tab: .performance)
     state.$hexSettings.withLock { $0.appearance.textSize = .xxLarge; $0.appearance.glass = .solid }
@@ -218,8 +218,18 @@ final class UISnapshotTests: XCTestCase {
       state.lexicon.packs = [
         LexiconPackInfo(id: "technical", version: "1", license: "MIT / CC0", entryCount: 13_740, fileBytes: 1_244_173),
       ]
-      try render(AppView(store: makeStore(state)), name: name, size: NSSize(width: 1_040, height: 820))
+      try render(standardAppView(makeStore(state)), name: name, size: NSSize(width: 1_040, height: 820))
+      if tab == .models {
+        // Sidebar narrowed to its icons and closed (the page gets the room).
+        try render(AppView(store: makeStore(state), sidebarOverride: (40, false)), name: "03b-sidebar-symbole", size: NSSize(width: 1_040, height: 820))
+        try render(AppView(store: makeStore(state), sidebarOverride: (0, true)), name: "03c-sidebar-zu", size: NSSize(width: 1_040, height: 820))
+      }
     }
+  }
+
+  /// The main window with the standard sidebar, independent of the app's saved sidebar width.
+  private func standardAppView(_ store: StoreOf<AppFeature>) -> AppView {
+    AppView(store: store, sidebarOverride: (0, false))
   }
 
   /// Files editor with a finished, speaker-separated transcript (layout check
@@ -265,8 +275,8 @@ final class UISnapshotTests: XCTestCase {
     files.selectedJobID = done.id
     files.hasRestored = true
     state.files = files
-    try render(AppView(store: makeStore(state)), name: "11b-files-editor", size: NSSize(width: 1_040, height: 820))
-    try render(AppView(store: makeStore(state)), name: "11c-files-editor-wide", size: NSSize(width: 1_440, height: 900))
+    try render(standardAppView(makeStore(state)), name: "11b-files-editor", size: NSSize(width: 1_040, height: 820))
+    try render(standardAppView(makeStore(state)), name: "11c-files-editor-wide", size: NSSize(width: 1_440, height: 900))
   }
 
   func testRenderWP7Surfaces() throws {
@@ -359,11 +369,11 @@ final class UISnapshotTests: XCTestCase {
       $0.llm.isInstalled = { ["qwen35-4b-4bit", "qwen35-2b-8bit"].contains($0.id) }
       $0.transcription.isModelDownloaded = { installedSpeech.contains($0) }
     } operation: {
-      try render(AppView(store: makeStore(overview)), name: "readme-overview", size: pageSize)
-      try render(AppView(store: makeStore(configuredState(tab: .models))), name: "readme-models", size: pageSize)
-      try render(AppView(store: makeStore(configuredState(tab: .postProcessing))), name: "readme-ai", size: pageSize)
-      try render(AppView(store: makeStore(configuredState(tab: .profiles))), name: "readme-profiles", size: pageSize)
-      try render(AppView(store: makeStore(configuredState(tab: .appearance))), name: "readme-appearance", size: pageSize)
+      try render(standardAppView(makeStore(overview)), name: "readme-overview", size: pageSize)
+      try render(standardAppView(makeStore(configuredState(tab: .models))), name: "readme-models", size: pageSize)
+      try render(standardAppView(makeStore(configuredState(tab: .postProcessing))), name: "readme-ai", size: pageSize)
+      try render(standardAppView(makeStore(configuredState(tab: .profiles))), name: "readme-profiles", size: pageSize)
+      try render(standardAppView(makeStore(configuredState(tab: .appearance))), name: "readme-appearance", size: pageSize)
 
       var filesState = configuredState(tab: .files)
       var files = FileTranscriptionFeature.State(hexSettings: Shared(value: filesState.hexSettings))
@@ -394,7 +404,7 @@ final class UISnapshotTests: XCTestCase {
       files.selectedJobID = done.id
       files.hasRestored = true
       filesState.files = files
-      try render(AppView(store: makeStore(filesState)), name: "readme-files", size: pageSize)
+      try render(standardAppView(makeStore(filesState)), name: "readme-files", size: pageSize)
 
       let menuStore = makeStore(overview)
       @Shared(.lastTranscript) var last: LastTranscript? = nil
@@ -408,7 +418,7 @@ final class UISnapshotTests: XCTestCase {
     @Shared(.lastTranscript) var last: LastTranscript? = nil
     $last.withLock { $0 = LastTranscript(text: "Please refactor the ContentView so that the settings sheet uses the new glass buttons and keeps its state.", date: Date().addingTimeInterval(-120), appName: "Xcode") }
     try render(MenuPanelView(store: store) {}, name: "10-menueleiste", size: NSSize(width: 300, height: 360))
-    try render(AppView(store: makeStore(appState(tab: .dictation))), name: "01b-diktat-schmal", size: NSSize(width: 640, height: 900))
+    try render(standardAppView(makeStore(appState(tab: .dictation))), name: "01b-diktat-schmal", size: NSSize(width: 640, height: 900))
 
     var hudState = appState(tab: .dictation)
     hudState.transcription.isRecording = true
@@ -469,11 +479,11 @@ final class UISnapshotTests: XCTestCase {
     var aiPage = appState(tab: .postProcessing)
     aiPage.settings.hexSettings.postProcessing.enabled = true
     aiPage.settings.hexSettings.postProcessing.autoEnabled = true
-    try render(AppView(store: makeStore(aiPage)), name: "07-ki-nachbearbeitung", size: NSSize(width: 1_040, height: 1_500))
+    try render(standardAppView(makeStore(aiPage)), name: "07-ki-nachbearbeitung", size: NSSize(width: 1_040, height: 1_500))
 
     var streamingPage = appState(tab: .streaming, mode: .streaming)
     streamingPage.settings.hexSettings.dictationMode = .streaming
-    try render(AppView(store: makeStore(streamingPage)), name: "08-streaming", size: NSSize(width: 1_040, height: 1_450))
+    try render(standardAppView(makeStore(streamingPage)), name: "08-streaming", size: NSSize(width: 1_040, height: 1_450))
     try render(MenuPanelView(store: makeStore(streamingPage)) {}, name: "10b-menueleiste-streaming", size: NSSize(width: 300, height: 360))
 
     var onboarding = appState(tab: .dictation)
@@ -496,11 +506,11 @@ final class UISnapshotTests: XCTestCase {
       LearnedCorrection(original: "WhisprKit", replacement: "WhisperKit", count: 2),
       LearnedCorrection(original: "Vox Drill", replacement: "Voxtral", count: 1, declined: true),
     ]
-    try render(AppView(store: makeStore(vocabulary)), name: "b-vocabulary", size: NSSize(width: 1_000, height: 1_700))
-    try render(AppView(store: makeStore(appState(tab: .commands, mode: .normal))), name: "b-commands", size: NSSize(width: 1_000, height: 1_500))
+    try render(standardAppView(makeStore(vocabulary)), name: "b-vocabulary", size: NSSize(width: 1_000, height: 1_700))
+    try render(standardAppView(makeStore(appState(tab: .commands, mode: .normal))), name: "b-commands", size: NSSize(width: 1_000, height: 1_500))
     var recording = appState(tab: .recording, mode: .normal)
     recording.settings.hexSettings.hotkeyTapToggle = true
-    try render(AppView(store: makeStore(recording)), name: "b-recording", size: NSSize(width: 1_000, height: 1_300))
+    try render(standardAppView(makeStore(recording)), name: "b-recording", size: NSSize(width: 1_000, height: 1_300))
   }
 
   /// Overview with Performance, the Activity card (collapsed and expanded) and Acceleration.
@@ -522,7 +532,7 @@ final class UISnapshotTests: XCTestCase {
       asr: ModelHostSnapshot(modelID: "cohere-transcribe-2-8bit-mlx", loadedAt: Date().addingTimeInterval(-420), idleUnloadDeadline: Date().addingTimeInterval(180)),
       llm: ModelHostSnapshot(modelID: "qwen35-4b-4bit", loadedAt: Date().addingTimeInterval(-60), idleUnloadDeadline: nil)
     )
-    try render(AppView(store: makeStore(state)), name: "35-overview", size: NSSize(width: 1_040, height: 1_500))
+    try render(standardAppView(makeStore(state)), name: "35-overview", size: NSSize(width: 1_040, height: 1_500))
     let expanded = makeStore(state)
     try render(
       DictationHomeView(store: expanded).environment(\.flowTheme, .standard),
@@ -539,7 +549,7 @@ final class UISnapshotTests: XCTestCase {
       state.settings.modelDownload.availableModels = IdentifiedArray(uniqueElements: LocalASRModelCatalog.bundled.map {
         ModelInfo(name: $0.internalName, isDownloaded: ["cohere-transcribe-2-8bit-mlx", "parakeet-ultra-coreml", "openai_whisper-large-v3-v20240930_turbo"].contains($0.internalName))
       })
-      try render(AppView(store: makeStore(state)), name: name, size: NSSize(width: 1_040, height: 2_400))
+      try render(standardAppView(makeStore(state)), name: name, size: NSSize(width: 1_040, height: 2_400))
     }
     let sampleRow: (String, String) -> AnyView = { title, detail in
       AnyView(HStack { Text(title).flowFont(.body, weight: .medium); Spacer(); Text(detail).flowFont(.caption).foregroundStyle(.secondary) }
@@ -733,10 +743,10 @@ final class UISnapshotTests: XCTestCase {
     appearancePage.settings.hexSettings.appearance.glass = .solid
     appearancePage.settings.hexSettings.appearance.dictationBox.style = .tape
     appearancePage.settings.hexSettings.appearance.dictationBox.followsApp = false
-    try render(AppView(store: makeStore(appearancePage)), name: "box-einstellung-darstellung", size: NSSize(width: 1_040, height: 1_300))
+    try render(standardAppView(makeStore(appearancePage)), name: "box-einstellung-darstellung", size: NSSize(width: 1_040, height: 1_300))
     var boxPage = appState(tab: .dictationBox)
     boxPage.settings.hexSettings.appearance.glass = .solid
     boxPage.settings.hexSettings.boxOpenTiming = .immediately
-    try render(AppView(store: makeStore(boxPage)), name: "box-einstellung-verhalten", size: NSSize(width: 1_040, height: 1_100))
+    try render(standardAppView(makeStore(boxPage)), name: "box-einstellung-verhalten", size: NSSize(width: 1_040, height: 1_100))
   }
 }

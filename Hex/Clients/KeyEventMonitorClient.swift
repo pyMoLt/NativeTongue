@@ -617,6 +617,6 @@ extension KeyEventMonitorClientLive {
     return readState { inputMonitoringProvenByEvents }
   }
 
-  // Intentionally no request helper: creating the event tap prompts macOS 15+ for Input Monitoring
-  // the same way older versions did, while we still track status for UI.
+  // Intentionally no request helper: creating the event tap makes macOS ask for Input Monitoring;
+  // the status is still tracked for the UI.
 }

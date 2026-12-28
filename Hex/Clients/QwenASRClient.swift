@@ -354,8 +354,8 @@ actor QwenASRClient {
 		model?.unload()
 		model = nil
 		loadedModelName = nil
-		// Without this, ~2.5 GB of MLX buffers stayed resident after unloading;
-		// freed malloc pages from loading the weights are returned as well.
+		// Without this, the MLX buffers stay resident after unloading; freed malloc pages from
+		// loading the weights are returned as well.
 		MLXMemoryControl.releaseUnusedMemory()
 	}
 

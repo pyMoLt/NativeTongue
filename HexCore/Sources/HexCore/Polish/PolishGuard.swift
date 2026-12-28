@@ -17,6 +17,8 @@ public struct PolishGuardIssue: Equatable, Sendable {
 		case metaAnswer
 		/// The result is in another language than the dictation (a style that does not translate).
 		case languageChanged
+		/// A translating style returned the text in its own language.
+		case notTranslated
 	}
 
 	public let kind: Kind
@@ -40,6 +42,7 @@ public struct PolishGuardIssue: Equatable, Sendable {
 		case .repetition: "The AI repeated itself."
 		case .metaAnswer: "The AI answered about the text instead of returning it."
 		case .languageChanged: "The AI answered in another language."
+		case .notTranslated: "The AI did not translate the text."
 		}
 	}
 }
@@ -88,7 +91,8 @@ public enum PolishGuard {
 		protectedTerms: [String] = [],
 		lenient: Bool = false,
 		outputFactor: Double? = nil,
-		allowsLanguageChange: Bool = false
+		allowsLanguageChange: Bool = false,
+		requiresLanguageChange: Bool = false
 	) -> [PolishGuardIssue] {
 		let trimmed = result.trimmingCharacters(in: .whitespacesAndNewlines)
 		guard !trimmed.isEmpty else { return [PolishGuardIssue(kind: .empty)] }
@@ -97,6 +101,9 @@ public enum PolishGuard {
 		if isRepeating(trimmed, original: original) { issues.append(PolishGuardIssue(kind: .repetition)) }
 		if !allowsLanguageChange, strictness != .numbersOnly, languageChanged(original: original, result: trimmed) {
 			issues.append(PolishGuardIssue(kind: .languageChanged))
+		}
+		if requiresLanguageChange, sameLanguage(original: original, result: trimmed) {
+			issues.append(PolishGuardIssue(kind: .notTranslated))
 		}
 		if let outputFactor, strictness != .strict, strictness != .lengthOnly,
 		   isOutsideRoughLength(original: original, result: trimmed, outputFactor: outputFactor) {
@@ -177,12 +184,13 @@ public enum PolishGuard {
 	/// ("412b" → "4 12B", "4 12B" → "412b").
 	static func compareNumbers(original: String, result: String) -> (missing: [String], invented: [String], countChanged: [String], total: Int) {
 		// List numbers at a line start ("1. Vertrag prüfen") are layout, not numbers of the text.
-		let original = withoutListNumbers(original)
-		let result = withoutListNumbers(result)
+		let original = withTimesAs24Hours(withoutListNumbers(original))
+		let result = withTimesAs24Hours(withoutListNumbers(result))
 		let before = numbers(in: original)
 		let after = numbers(in: result)
-		let beforeKeys = Set(before.keys.map(normalizedNumber))
-		let afterKeys = Set(after.keys.map(normalizedNumber))
+		// Thousands groups count as written in one piece ("40000" = "40.000" = "40,000").
+		let beforeKeys = Set(before.keys.map(normalizedNumber) + before.keys.map(ungrouped))
+		let afterKeys = Set(after.keys.map(normalizedNumber) + after.keys.map(ungrouped))
 		let originalRuns = digitRuns(original)
 		let resultRuns = digitRuns(result)
 		// Groups like "4 12" whose joined digits ("412") the other text writes in one piece.
@@ -196,7 +204,7 @@ public enum PolishGuard {
 		func number(_ value: String) -> String { String(value.split(separator: " ").first ?? "") }
 		let missing = before.keys.filter { value in
 			let run = digits(value)
-			if afterKeys.contains(normalizedNumber(value)) || joinedInResult.contains(run) { return false }
+			if afterKeys.contains(normalizedNumber(value)) || afterKeys.contains(ungrouped(value)) || joinedInResult.contains(run) { return false }
 			if spokenInResult.contains(normalizedNumber(number(value))), !value.contains(" ") { return false }
 			if unitSpelledOut(value, in: result) { return false }
 			// "412" kept as "412B" (a unit or name suffix the number pattern does not read).
@@ -204,7 +212,7 @@ public enum PolishGuard {
 		}.sorted()
 		let invented = after.keys.filter { value in
 			let run = digits(value)
-			if beforeKeys.contains(normalizedNumber(value)) || splitInResult.contains(run) { return false }
+			if beforeKeys.contains(normalizedNumber(value)) || beforeKeys.contains(ungrouped(value)) || splitInResult.contains(run) { return false }
 			if spokenInOriginal.contains(normalizedNumber(number(value))) { return false }
 			// "100 %" in the original written as "100-prozent" in the result, or the reverse.
 			if !value.contains(" "), before.keys.contains(where: { number($0) == value && unitSpelledOut($0, in: result) }) { return false }
@@ -407,6 +415,19 @@ public enum PolishGuard {
 		return target.dominantLanguage != language && (target.languageHypotheses(withMaximum: 5)[language] ?? 0) < 0.15
 	}
 
+	/// Original and result are clearly in the same language (a translation that did not happen).
+	static func sameLanguage(original: String, result: String) -> Bool {
+		guard words(original).count >= 8, words(result).count >= 8 else { return false }
+		func language(_ text: String) -> NLLanguage? {
+			let recognizer = NLLanguageRecognizer()
+			recognizer.processString(text)
+			guard let language = recognizer.dominantLanguage, (recognizer.languageHypotheses(withMaximum: 3)[language] ?? 0) >= 0.6 else { return nil }
+			return language
+		}
+		guard let source = language(original) else { return false }
+		return language(result) == source
+	}
+
 	// MARK: - Failures of any style
 
 	/// Phrases a model uses when it talks about the text instead of returning it.
@@ -449,9 +470,16 @@ public enum PolishGuard {
 				}
 			}
 		}
+		// Lines compare without list markers and closing punctuation: a list may repeat a sentence
+		// as often as the dictation says it.
+		func core(_ line: Substring) -> String {
+			line.trimmingCharacters(in: .whitespaces).lowercased()
+				.replacingOccurrences(of: #"^(?:[-•*]\s+(?:\[[ x]\]\s+)?|\d+[.)]\s+)"#, with: "", options: .regularExpression)
+				.trimmingCharacters(in: CharacterSet(charactersIn: ".;,:!? "))
+		}
 		var counts: [String: Int] = [:]
 		for line in result.split(separator: "\n") {
-			let key = line.trimmingCharacters(in: .whitespaces).lowercased()
+			let key = core(line)
 			guard key.count >= 20 else { continue }
 			counts[key, default: 0] += 1
 		}
@@ -533,6 +561,47 @@ public enum PolishGuard {
 	/// "3,5 mg" and "3.5 mg" (or "1.000" and "1,000") compare equal; "35" stays different.
 	static func normalizedNumber(_ value: String) -> String {
 		String(value.map { $0 == "." || $0 == "," ? "·" : $0 })
+	}
+
+	/// Times written as "3:30 PM", "3 p.m." or "15:30" in the 24-hour form of the dictation
+	/// ("15.30", "15"), so a translation that changes the clock format keeps its numbers. A lowercase
+	/// "am" without dots is the German word and stays as it is.
+	static func withTimesAs24Hours(_ text: String) -> String {
+		func replace(_ pattern: String, in text: String, _ transform: ([String]) -> String?) -> String {
+			guard let regex = try? NSRegularExpression(pattern: pattern) else { return text }
+			var result = text
+			for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
+				let groups = (0 ..< match.numberOfRanges).map { index -> String in
+					Range(match.range(at: index), in: text).map { String(text[$0]) } ?? ""
+				}
+				guard let range = Range(match.range, in: result), let replacement = transform(groups) else { continue }
+				result.replaceSubrange(range, with: replacement)
+			}
+			return result
+		}
+		func hour24(_ hour: String, _ marker: String) -> Int? {
+			guard let value = Int(hour), (1 ... 12).contains(value) else { return nil }
+			return value % 12 + (marker.lowercased().hasPrefix("p") ? 12 : 0)
+		}
+		let marker = #"(AM|A\.M\.|a\.m\.|PM|P\.M\.|p\.m\.|pm)(?![\p{L}])"#
+		var text = replace(#"(?<![\d.,:])(\d{1,2})[:.](\d{2})\s?"# + marker, in: text) { groups in
+			hour24(groups[1], groups[3]).map { "\($0).\(groups[2])" }
+		}
+		text = replace(#"(?<![\d.,:])(\d{1,2})\s?"# + marker, in: text) { groups in
+			hour24(groups[1], groups[2]).map { "\($0)" }
+		}
+		return replace(#"(?<![\d.,:])(\d{1,2}):(\d{2})(?![\d:])"#, in: text) { "\($0[1]).\($0[2])" }
+	}
+
+	/// A number with thousands groups without its separators ("40.000 mg" → "40000 mg");
+	/// other values as `normalizedNumber` gives them.
+	static func ungrouped(_ value: String) -> String {
+		let pieces = value.split(separator: " ", maxSplits: 1).map(String.init)
+		guard let number = pieces.first, number.range(of: #"^\d{1,3}([.,]\d{3})+$"#, options: .regularExpression) != nil else {
+			return normalizedNumber(value)
+		}
+		let digits = number.filter(\.isNumber)
+		return pieces.count == 2 ? digits + " " + pieces[1] : digits
 	}
 
 	static func numbers(in text: String) -> [String: Int] {

@@ -2,7 +2,7 @@ import ComposableArchitecture
 import HexCore
 import SwiftUI
 
-/// Menu bar icon: idle / literal / recording / processing (plan appendix B).
+/// Menu bar icon: idle / literal / recording / processing.
 struct MenuBarIcon: View {
   let store: StoreOf<AppFeature>
 

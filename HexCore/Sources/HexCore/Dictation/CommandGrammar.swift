@@ -10,7 +10,7 @@ public enum CommandAction: Sendable, Equatable {
 }
 
 /// Spoken command tables (German + English). Data only; matching lives in the
-/// classifier and the inline renderer. See plan appendix A.
+/// classifier and the inline renderer.
 public enum CommandGrammar {
 	public struct Phrase: Sendable {
 		public let words: [String]      // normalized, e.g. ["neuer", "absatz"]

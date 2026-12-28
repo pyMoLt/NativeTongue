@@ -6,7 +6,7 @@ import MLXVLM
 
 /// Measurement helpers for the acceleration benchmark. The app does not
 /// call them; they answer whether batched or concurrent decoding of several
-/// paragraphs beats the sequential path on this Mac.
+/// paragraphs beats the sequential path.
 extension LocalLLMEngine {
 	public struct DecodeMeasurement: Sendable {
 		public var outputs: [String]

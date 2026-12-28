@@ -1,5 +1,7 @@
 import Foundation
 import FoundationModels
+import NaturalLanguage
+import ComposableArchitecture
 import HexCore
 
 /// Whether Apple's on-device model can run (AI Post-Processing → Source → Apple Intelligence).
@@ -55,9 +57,35 @@ enum AppleIntelligence {
     LanguageModelSession(model: SystemLanguageModel(useCase: .general, guardrails: .permissiveContentTransformations)).prewarm()
   }
 
-  /// Words per request: the on-device context holds about 4,000 tokens for instructions,
-  /// text and answer together.
-  static let maxWordsPerPart = 500
+  /// Words per request. Longer requests come back unchanged instead of edited (a translation
+  /// stops at about 500 words), so a part holds at most 450 words, and less when the on-device
+  /// context is small: instructions, text and answer share it, about two tokens per word for the
+  /// text and as much again for the answer.
+  static var maxWordsPerPart: Int {
+    let context = SystemLanguageModel(useCase: .general, guardrails: .permissiveContentTransformations).contextSize
+    return min(450, max(200, (context - 800) / 6))
+  }
+
+  /// Names the language of the text: told the person's locale, or given German examples, the
+  /// model writes in that language and so translates English text. A translation names the target.
+  /// Meeting minutes get their headings in that language (the instruction names both sets).
+  static func languageNote(for text: String, translating: Bool, minutes: Bool = false) -> String {
+    let recognizer = NLLanguageRecognizer()
+    recognizer.processString(text)
+    guard let language = recognizer.dominantLanguage, (recognizer.languageHypotheses(withMaximum: 2)[language] ?? 0) >= 0.6 else { return "" }
+    let headings = minutes
+      ? (language == .german
+        ? " Use the headings ## Zusammenfassung, ## Entscheidungen, ## Aufgaben and ## Offene Punkte."
+        : " Use the headings ## Summary, ## Decisions, ## Action items and ## Open points.")
+      : ""
+    switch (language, translating) {
+    case (.german, false): return "\n\nThe text is German. Write the whole answer in German." + headings
+    case (.english, false): return "\n\nThe text is English. Write the whole answer in English." + headings
+    case (.german, true): return "\n\nThe text is German. Write the whole answer in English."
+    case (.english, true): return "\n\nThe text is English. Write the whole answer in German."
+    default: return ""
+    }
+  }
 
   enum Failure: Error, LocalizedError {
     /// The style works on the whole text, and the text does not fit the on-device context.
@@ -86,8 +114,11 @@ enum AppleIntelligence {
   /// Runs one section on Apple's model; it must fit the on-device context (`maxWordsPerPart`).
   /// `retry` samples instead of decoding greedily, so a second attempt can differ. `timeout`
   /// (seconds) applies to this section.
-  static func respond(system: String, text: String, factor: Double, retry: Bool, timeout: Int, plain: Bool = false) async throws -> String {
-    let instructions = system + "\n\nThe person's locale is \(Locale.current.identifier). Answer in the language of the text."
+  static func respond(
+    system: String, text: String, factor: Double, retry: Bool, timeout: Int, plain: Bool = false, translating: Bool = false,
+    minutes: Bool = false
+  ) async throws -> String {
+    let instructions = system + languageNote(for: text, translating: translating, minutes: minutes)
     try Task.checkCancellation()
     let content = try await withTimeout(seconds: timeout) {
       let model = SystemLanguageModel(useCase: .general, guardrails: .permissiveContentTransformations)
@@ -109,5 +140,66 @@ extension PostProcessingSettings {
   /// available the app behaves as if AI post-processing were off (no AI step, no AI buttons).
   var isAIAvailable: Bool {
     enabled && (source != .appleIntelligence || AppleIntelligence.state().isAvailable)
+  }
+}
+
+// MARK: - Apple Intelligence in the AI pipeline
+
+private let appleLogger = HexLog.llm
+
+/// Everything Apple-specific runs here and never from the user's model settings: parts sized
+/// for the on-device model, short instructions for the built-in clean-up styles, the language
+/// of the text named in the instructions. Styles, check and time limits are the shared ones.
+extension LLMHost {
+  /// Apple's on-device model. When it is not available the text stays as it is, as if there were
+  /// no AI post-processing (the callers hide the step in that case).
+  func polishWithAppleIntelligence(
+    _ request: PolishRequest, keepAIResultOnIssues: Bool, onText: (@Sendable (String) -> Void)?
+  ) async -> PolishOutcome {
+    let original = request.text
+    guard AppleIntelligence.state().isAvailable else {
+      return PolishOutcome(text: original, original: original, aiText: nil, issues: [], failed: false)
+    }
+    let (system, plain) = AppleIntelligence.instruction(
+      for: request.style, fallback: PolishPrompt.system(for: request.style, settings: request.settings, context: request.context)
+    )
+    let timeout = request.timeoutSeconds ?? request.settings.timeLimit(for: request.purpose)
+    do {
+      let started = Date()
+      // The on-device context holds about 500 words: forms that may split do so; a style that
+      // needs the whole text fails visibly when the text does not fit.
+      let plan = SplitPlan.make(
+        text: original, form: request.style.longTextForm, contextWords: AppleIntelligence.maxWordsPerPart, pauses: request.pauses
+      )
+      if !plan.isSplit, original.split(whereSeparator: \.isWhitespace).count > AppleIntelligence.maxWordsPerPart {
+        throw AppleIntelligence.Failure.textTooLong
+      }
+      let factor = request.style.outputFactor
+      let write: SectionWriter = { job, partial in
+        let text = try await AppleIntelligence.respond(
+          system: job.system ?? system, text: job.input, factor: job.factor ?? factor, retry: job.retry,
+          timeout: timeout, plain: plain && job.system == nil,
+          translating: job.system == nil && request.style.id == AIStyleCatalog.translateID,
+          minutes: request.style.id == AIStyleCatalog.meetingMinutesID
+        )
+        partial(text)
+        return (text, false)
+      }
+      let (ai, issues) = try await Self.run(request, plan: plan, keepAIResultOnIssues: keepAIResultOnIssues, timeout: timeout, write: write, onText: onText)
+      guard !Task.isCancelled else { return PolishOutcome(text: original, original: original, aiText: nil, issues: [], failed: true) }
+      @Dependency(\.usageStats) var usageStats
+      await usageStats.recordPolish()
+      await usageStats.recordRun(LastRunMetric(timestamp: Date(), kind: .llm, modelName: AppleIntelligenceModel.id, elapsedSeconds: Date().timeIntervalSince(started)))
+      appleLogger.notice("AI post-processing finished with Apple Intelligence; issues=\(issues.count)")
+      let useAI = issues.isEmpty || keepAIResultOnIssues
+      return PolishOutcome(text: useAI ? ai : original, original: original, aiText: ai, issues: issues, failed: false)
+    } catch let failure as AppleIntelligence.Failure {
+      // A text too long for the on-device model in a style that needs it whole: say so.
+      appleLogger.notice("Apple Intelligence: text too long for this style")
+      return PolishOutcome(text: original, original: original, aiText: nil, issues: [], failed: true, notice: failure.localizedDescription)
+    } catch {
+      appleLogger.error("Apple Intelligence failed: \(error.localizedDescription, privacy: .private)")
+      return PolishOutcome(text: original, original: original, aiText: nil, issues: [], failed: true)
+    }
   }
 }

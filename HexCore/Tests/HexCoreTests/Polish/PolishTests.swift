@@ -6,6 +6,11 @@ final class PolishGuardTests: XCTestCase {
 		PolishGuard.check(original: original, result: result, strictness: strictness, lengthTolerancePercent: 25, protectedTerms: terms).map(\.kind)
 	}
 
+	func testARepeatedInputMarkerBeforeTheAnswerIsRemoved() {
+		let output = "<<<\nDie Lieferung wird bis nächsten Dienstag verzögert."
+		XCTAssertEqual(PolishOutputSanitizer.clean(output, input: "The delivery is delayed until next Tuesday."), "Die Lieferung wird bis nächsten Dienstag verzögert.")
+	}
+
 	func testCleanEditPasses() {
 		XCTAssertEqual(check("der patient bekommt 2,5 mg rivaroxaban und keine weiteren medikamente", "Der Patient bekommt 2,5 mg Rivaroxaban und keine weiteren Medikamente."), [])
 	}

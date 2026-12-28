@@ -2,7 +2,7 @@ import ComposableArchitecture
 import HexCore
 import SwiftUI
 
-/// „Befehle“: all spoken commands (plan appendix A) plus their switches.
+/// Commands page: all spoken commands plus their switches.
 struct CommandsPageView: View {
   @Bindable var store: StoreOf<SettingsFeature>
   @State private var search = ""

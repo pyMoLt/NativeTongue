@@ -734,9 +734,12 @@ final class EngineSmokeTests: XCTestCase {
 		// Whisper MLX benchmark checkpoints live in the bench folder, not in the app's models folder.
 		if let benchRoot = env["LOCAL_ASR_WHISPER_MLX_ROOT"] { WhisperMLXClient.rootOverride = URL(fileURLWithPath: benchRoot, isDirectory: true) }
 		if env["LOCAL_ASR_AUDIT_PARAKEET_ENCODER"] == "gpu" { ParakeetClient.encoderComputeOverride = .cpuAndGPU }
+		// WhisperKit decoding without timestamp tokens (and so without word timings), to compare quality.
+		if env["LOCAL_ASR_AUDIT_WHISPER_NO_TIMESTAMPS"] == "1" { WhisperDecodingPolicy.withoutTimestamps = true }
 		defer {
 			WhisperMLXClient.rootOverride = nil
 			ParakeetClient.encoderComputeOverride = nil
+			WhisperDecodingPolicy.withoutTimestamps = false
 		}
 		func write(_ text: String, _ name: String) throws {
 			try text.write(to: output.appendingPathComponent(name), atomically: true, encoding: .utf8)

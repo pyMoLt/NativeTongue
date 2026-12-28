@@ -12,6 +12,18 @@ final class LongTextPlanTests: XCTestCase {
 		return out.trimmingCharacters(in: .whitespacesAndNewlines)
 	}
 
+	func testMergedHeadingsFollowTheLanguageOfMostSections() {
+		let outputs = [
+			"## Zusammenfassung\nThe inspection moved.\n\n## Decisions\n- Inspection on Tuesday.",
+			"## Summary\nThe generator runs on Sundays.\n\n## Decisions\n- Test every second Sunday.",
+			"## Summary\nClara goes to the hospital.\n\n## Action items\n- Clara: drive mother, Tuesday",
+		]
+		let merged = PolishMerge.headings(outputs, summary: "## Summary\nInspection moved; generator tested on Sundays.")
+		XCTAssertTrue(merged.hasPrefix("## Summary\nInspection moved; generator tested on Sundays."), merged)
+		XCTAssertFalse(merged.contains("Zusammenfassung"), merged)
+		XCTAssertEqual(merged.components(separatedBy: "## Summary").count, 2, merged)
+	}
+
 	func testShortTextsAndTheWholeFormStayInOnePiece() {
 		let short = text(sentences: 50) // 500 words
 		XCTAssertFalse(SplitPlan.make(text: short, form: .sections).isSplit)

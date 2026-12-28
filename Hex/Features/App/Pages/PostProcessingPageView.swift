@@ -287,7 +287,7 @@ struct PostProcessingPageView: View {
     switch slot {
     case "compact": "Compact & fast"
     case "allround": "All-round"
-    case "specialized": "Medical / specialised"
+    case "specialized": "Specialised"
     default: slot
     }
   }
