@@ -163,7 +163,7 @@
       "de",
       "en"
     ],
-    "blurb": "Fast and light. Good for punctuation, grammar and spoken commands; misses more medical names and mixed-language commands than the 4B model.",
+    "blurb": "Fast and light. Good for punctuation, grammar and spoken commands; for specialist terms and mixed-language text a 4B model is the safer choice.",
     "parameterBillions": 2.0,
     "ramEstimateGB": 3.2,
     "featuredSlot": "compact"
@@ -227,7 +227,7 @@
       "de",
       "en"
     ],
-    "blurb": "Liquid's newest compact model. Fast, but in clean-up it often drops words or adds comments; better suited to short rewrites.",
+    "blurb": "Liquid's newest compact model. Fast and best suited to short rewrites; for faithful clean-up a model built for editing is the safer choice.",
     "parameterBillions": 1.7,
     "ramEstimateGB": 2.4
   },
@@ -293,6 +293,28 @@
     "blurb": "Compact, fast on-device chat model by OpenBMB with a small memory footprint.",
     "parameterBillions": 2.0,
     "ramEstimateGB": 1.8
+  },
+  {
+    "id": "minicpm5-15b-a2.5b-4bit",
+    "displayName": "MiniCPM5 15B-A2.5B",
+    "family": "MiniCPM5",
+    "repository": "openbmb/MiniCPM5-15B-A2.5B-MLX",
+    "revision": "233b013dd0f63b6797f6df964957da157bc35287",
+    "variant": "4-bit",
+    "downloadSize": "9.22 GB",
+    "license": "Apache 2.0",
+    "sizeClass": "large",
+    "speed": "medium",
+    "recommendedFor": [],
+    "experimental": true,
+    "languages": [
+      "de",
+      "en"
+    ],
+    "blurb": "Mixture of experts with 15B parameters and about 2.5B active per word: broad world knowledge in a mid-size download. Trained mainly for Chinese and English, so German is less tested. Needs about 10 GB of memory (Macs with 24 GB or more).",
+    "parameterBillions": 15.0,
+    "ramEstimateGB": 10.3,
+    "category": "large"
   },
   {
     "id": "g9v3-3b-4bit",
@@ -419,10 +441,20 @@
       "de",
       "en"
     ],
-    "blurb": "Recommended all-round model for automatic clean-up and the dictation box. The NVFP4 build keeps the speed and size of 4-bit and corrects misheard terms more reliably.",
+    "blurb": "Recommended all-round model for automatic clean-up and the Dictation Box. NVFP4: 4-bit speed and size, finer quantization.",
     "parameterBillions": 4.0,
     "ramEstimateGB": 3.7,
-    "featuredSlot": "allround"
+    "featuredSlot": "allround",
+    "accelerator": {
+      "kind": "mtp",
+      "repository": "mlx-community/Qwen3.5-4B-MTP-4bit",
+      "revision": "ab6f59bc6627196c611ab8851638651078170485",
+      "downloadSize": "0.09 GB",
+      "ramGB": 0.1,
+      "blockSize": 2,
+      "license": "Apache-2.0",
+      "gain": 1
+    }
   },
   {
     "id": "qwen35-4b-4bit",
@@ -485,7 +517,48 @@
     ],
     "blurb": "Google's efficient Gemma 4 with strong multilingual writing. The download includes image and audio parts the app does not use.",
     "parameterBillions": 2.0,
-    "ramEstimateGB": 4.1
+    "ramEstimateGB": 4.1,
+    "accelerator": {
+      "kind": "assistant",
+      "repository": "mlx-community/gemma-4-E2B-it-qat-assistant-4bit",
+      "revision": "7acb8d02364777be103dbf8c8dcb007f55f717e6",
+      "downloadSize": "0.08 GB",
+      "ramGB": 0.1,
+      "blockSize": 4,
+      "license": "Gemma Terms of Use",
+      "gain": 3
+    }
+  },
+  {
+    "id": "gemma4-e2b-qat",
+    "displayName": "Gemma 4 E2B",
+    "family": "Gemma 4",
+    "repository": "mlx-community/gemma-4-e2b-it-qat-4bit",
+    "revision": "42f62737af7a9fd8c1d55d79666c1a217be4e2e2",
+    "variant": "QAT",
+    "downloadSize": "4.36 GB",
+    "license": "Gemma Terms of Use",
+    "sizeClass": "large",
+    "speed": "medium",
+    "recommendedFor": [],
+    "experimental": true,
+    "languages": [
+      "de",
+      "en"
+    ],
+    "blurb": "Quantization-aware build of Gemma 4 E2B: attention in 4-bit, feed-forward layers in 8-bit. Larger and a little slower than the 4-bit build, aimed at steadier results on long texts.",
+    "parameterBillions": 2.0,
+    "ramEstimateGB": 4.9,
+    "accelerator": {
+      "kind": "assistant",
+      "repository": "mlx-community/gemma-4-E2B-it-qat-assistant-4bit",
+      "revision": "7acb8d02364777be103dbf8c8dcb007f55f717e6",
+      "downloadSize": "0.08 GB",
+      "ramGB": 0.1,
+      "blockSize": 4,
+      "license": "Gemma Terms of Use",
+      "gain": 3
+    }
   },
   {
     "id": "gemma4-e4b-4bit",
@@ -506,7 +579,48 @@
     ],
     "blurb": "The bigger Gemma 4 for the best wording in the dictation box. Needs more memory and time.",
     "parameterBillions": 4.0,
-    "ramEstimateGB": 5.9
+    "ramEstimateGB": 5.9,
+    "accelerator": {
+      "kind": "assistant",
+      "repository": "mlx-community/gemma-4-E4B-it-qat-assistant-4bit",
+      "revision": "dac8da1a066d5e00bc085e281fa73f2d5ec2fbe0",
+      "downloadSize": "0.08 GB",
+      "ramGB": 0.1,
+      "blockSize": 4,
+      "license": "Gemma Terms of Use",
+      "gain": 3
+    }
+  },
+  {
+    "id": "gemma4-e4b-qat",
+    "displayName": "Gemma 4 E4B",
+    "family": "Gemma 4",
+    "repository": "mlx-community/gemma-4-e4b-it-qat-4bit",
+    "revision": "0f35c6f6d386f7f74e628bd7c6526ce531212300",
+    "variant": "QAT",
+    "downloadSize": "6.83 GB",
+    "license": "Gemma Terms of Use",
+    "sizeClass": "large",
+    "speed": "slow",
+    "recommendedFor": [],
+    "experimental": true,
+    "languages": [
+      "de",
+      "en"
+    ],
+    "blurb": "Quantization-aware build of Gemma 4 E4B: attention in 4-bit, feed-forward layers in 8-bit. Larger and slower than the 4-bit build, aimed at steadier results on long texts.",
+    "parameterBillions": 4.0,
+    "ramEstimateGB": 7.6,
+    "accelerator": {
+      "kind": "assistant",
+      "repository": "mlx-community/gemma-4-E4B-it-qat-assistant-4bit",
+      "revision": "dac8da1a066d5e00bc085e281fa73f2d5ec2fbe0",
+      "downloadSize": "0.08 GB",
+      "ramGB": 0.1,
+      "blockSize": 4,
+      "license": "Gemma Terms of Use",
+      "gain": 3
+    }
   },
   {
     "id": "medgemma2-e4b-mxfp4",
@@ -525,11 +639,84 @@
       "de",
       "en"
     ],
-    "blurb": "Google's medical Gemma for clinical wording and task lists. Not a medical device: check every result. Short German sentences are sometimes left uncorrected.",
+    "blurb": "Google's medical Gemma for clinical wording and task lists. Not a medical device: check every result.",
     "parameterBillions": 4.0,
     "ramEstimateGB": 4.8,
     "category": "specialized",
-    "featuredSlot": "specialized"
+    "featuredSlot": "specialized",
+    "accelerator": {
+      "kind": "assistant",
+      "repository": "mlx-community/gemma-4-E4B-it-qat-assistant-4bit",
+      "revision": "dac8da1a066d5e00bc085e281fa73f2d5ec2fbe0",
+      "downloadSize": "0.08 GB",
+      "ramGB": 0.1,
+      "blockSize": 3,
+      "license": "Gemma Terms of Use",
+      "gain": 3
+    }
+  },
+  {
+    "id": "medgemma2-26b-a4b-4bit",
+    "displayName": "MedGemma 2 26B-A4B",
+    "family": "MedGemma 2",
+    "repository": "nativ-community/medgemma-2-26B-A4B-it-4bit",
+    "revision": "399439b15050517423968583d61dbaed2d640a5a",
+    "variant": "4-bit",
+    "downloadSize": "15.38 GB",
+    "license": "Health AI Developer Foundations Terms",
+    "sizeClass": "large",
+    "speed": "medium",
+    "recommendedFor": [],
+    "experimental": true,
+    "languages": [
+      "de",
+      "en"
+    ],
+    "blurb": "The large medical Gemma (mixture of experts, about 4B active) for clinical wording and findings. Not a medical device: check every result. Needs about 17 GB of memory (Macs with 32 GB or more).",
+    "parameterBillions": 26.0,
+    "ramEstimateGB": 17.2,
+    "category": "specialized",
+    "accelerator": {
+      "kind": "assistant",
+      "repository": "mlx-community/gemma-4-26B-A4B-it-qat-assistant-4bit",
+      "revision": "bb94eae1b70a80dac16cbf959bb4b7d56bd1fb8c",
+      "downloadSize": "0.27 GB",
+      "ramGB": 0.3,
+      "blockSize": 4,
+      "license": "Gemma Terms of Use",
+      "gain": 1
+    }
+  },
+  {
+    "id": "gemma4-12b-4bit",
+    "displayName": "Gemma 4 12B",
+    "family": "Gemma 4",
+    "repository": "mlx-community/gemma-4-12B-it-4bit",
+    "revision": "73bcf09092aa277861d5a191b989b666f7f32e8f",
+    "variant": "4-bit",
+    "downloadSize": "6.77 GB",
+    "license": "Gemma Terms of Use",
+    "sizeClass": "large",
+    "speed": "slow",
+    "recommendedFor": [],
+    "experimental": true,
+    "languages": [
+      "de",
+      "en"
+    ],
+    "blurb": "For maximum quality: refined phrasing in the dictation box. Needs about 8 GB of memory (recommended on Macs with 16 GB or more) and noticeably more time per sentence.",
+    "parameterBillions": 12.0,
+    "ramEstimateGB": 7.8,
+    "accelerator": {
+      "kind": "assistant",
+      "repository": "mlx-community/gemma-4-12B-it-qat-assistant-4bit",
+      "revision": "37ae18bbbc2c569d1c9ff6a5ca9359051f522df4",
+      "downloadSize": "0.27 GB",
+      "ramGB": 0.3,
+      "blockSize": 3,
+      "license": "Gemma Terms of Use",
+      "gain": 2
+    }
   },
   {
     "id": "gemma4-12b-8bit",
@@ -548,9 +735,42 @@
       "de",
       "en"
     ],
-    "blurb": "For maximum quality: the largest model in the catalog, suited to refined phrasing in the dictation box. Requires about 13 GB of memory (recommended on Macs with 32 GB or more) and noticeably more time per sentence.",
+    "blurb": "For maximum quality: Gemma 4 12B with 8-bit weights for refined phrasing in the dictation box. Requires about 13 GB of memory (recommended on Macs with 32 GB or more) and noticeably more time per sentence.",
     "parameterBillions": 12.0,
-    "ramEstimateGB": 14.2
+    "ramEstimateGB": 14.2,
+    "legacy": true
+  },
+  {
+    "id": "gemma4-26b-a4b-4bit",
+    "displayName": "Gemma 4 26B-A4B",
+    "family": "Gemma 4",
+    "repository": "mlx-community/gemma-4-26B-A4B-it-qat-4bit",
+    "revision": "0e3cbab38ce568cf6e23543010d08d03b731910c",
+    "variant": "QAT 4-bit",
+    "downloadSize": "15.64 GB",
+    "license": "Gemma Terms of Use",
+    "sizeClass": "large",
+    "speed": "medium",
+    "recommendedFor": [],
+    "experimental": true,
+    "languages": [
+      "de",
+      "en"
+    ],
+    "blurb": "Mixture of experts: 26B parameters, about 4B active per word, so it writes faster than its size suggests. Very good wording and broad world knowledge. Needs about 17 GB of memory (Macs with 32 GB or more).",
+    "parameterBillions": 26.0,
+    "ramEstimateGB": 17.5,
+    "category": "large",
+    "accelerator": {
+      "kind": "assistant",
+      "repository": "mlx-community/gemma-4-26B-A4B-it-qat-assistant-4bit",
+      "revision": "bb94eae1b70a80dac16cbf959bb4b7d56bd1fb8c",
+      "downloadSize": "0.27 GB",
+      "ramGB": 0.3,
+      "blockSize": 4,
+      "license": "Gemma Terms of Use",
+      "gain": 2
+    }
   },
   {
     "id": "lfm25-8b-a1b-4bit",

@@ -11,16 +11,20 @@ public struct WhisperMLXOptions: Sendable, Equatable {
     /// Return MLX's buffer cache after every chunk (lowest memory).
     public var clearCacheAfterChunk: Bool
     public var maxTokens: Int
+    /// Decode with Whisper's timestamp tokens (segment times, as in training) under its
+    /// timestamp rules; the timestamps are dropped from the text. Off: `<|notimestamps|>`.
+    public var timestampTokens: Bool
 
     public init(
         suppressedCharacters: String? = nil, wordTimestamps: Bool = true, pipelinedDecode: Bool = false,
-        clearCacheAfterChunk: Bool = true, maxTokens: Int = 224
+        clearCacheAfterChunk: Bool = true, maxTokens: Int = 224, timestampTokens: Bool = false
     ) {
         self.suppressedCharacters = suppressedCharacters
         self.wordTimestamps = wordTimestamps
         self.pipelinedDecode = pipelinedDecode
         self.clearCacheAfterChunk = clearCacheAfterChunk
         self.maxTokens = maxTokens
+        self.timestampTokens = timestampTokens
     }
 }
 
@@ -115,27 +119,34 @@ public final class WhisperMLXModel: @unchecked Sendable {
         eval(memory)
         let code = language ?? detectLanguage(memory: memory)
         let languageToken = tokenizer.languageToken(code) ?? tokenizer.languageToken("en")!
-        let start = tokenizer.startSequence(language: languageToken) + [tokenizer.noTimestamps]
+        let alignmentStart = tokenizer.startSequence(language: languageToken) + [tokenizer.noTimestamps]
+        let start = options.timestampTokens ? tokenizer.startSequence(language: languageToken) : alignmentStart
         let budget = min(options.maxTokens, config.nTextCtx / 2)
         let tokens: [Int]
         do {
             let caches = core.decoder.blocks.map { _ in WhisperLayerCache() }
             let promptLogits = core.decoder(MLXArray(start.map(Int32.init)).reshaped(1, -1), memory: memory, caches: caches).0
-            tokens = options.pipelinedDecode
-                ? decodePipelined(promptLogits, budget: budget, bias: bias, memory: memory, caches: caches)
-                : decodeSynchronous(promptLogits, budget: budget, bias: bias, memory: memory, caches: caches)
+            if options.timestampTokens {
+                let timestampBias = suppressionBias(options.suppressedCharacters, timestamps: true)
+                tokens = decodeWithTimestamps(promptLogits, budget: budget, bias: timestampBias, memory: memory, caches: caches)
+                    .filter { $0 < tokenizer.eot }
+            } else {
+                tokens = options.pipelinedDecode
+                    ? decodePipelined(promptLogits, budget: budget, bias: bias, memory: memory, caches: caches)
+                    : decodeSynchronous(promptLogits, budget: budget, bias: bias, memory: memory, caches: caches)
+            }
         }
         let text = tokenizer.decode(tokens).trimmingCharacters(in: .whitespacesAndNewlines)
         guard options.wordTimestamps, !tokens.isEmpty, !alignmentHeads.isEmpty else { return (text, [], code) }
         // Forced pass over the decoded tokens for the alignment heads' cross-attention.
-        let forced = start + tokens + [tokenizer.eot]
+        let forced = alignmentStart + tokens + [tokenizer.eot]
         let caches = core.decoder.blocks.map { _ in WhisperLayerCache() }
         let (logits, crossQK) = core.decoder(
             MLXArray(forced.map(Int32.init)).reshaped(1, -1), memory: memory, caches: caches, wantQK: true, lastOnly: false)
         let frames = min(WhisperMLXAudio.contentFrames(sampleCount: samples.count), WhisperMLXAudio.windowFrames)
         let words = WhisperMLXAlignment.words(
             textTokens: tokens, crossQK: crossQK, logits: logits, alignmentHeads: alignmentHeads,
-            contentFrames: frames, tokenizer: tokenizer, language: code, startLength: start.count
+            contentFrames: frames, tokenizer: tokenizer, language: code, startLength: alignmentStart.count
         ).map {
             WhisperMLXWord(word: $0.word, start: $0.start + offsetSeconds, end: $0.end + offsetSeconds, probability: $0.probability)
         }
@@ -152,11 +163,12 @@ public final class WhisperMLXModel: @unchecked Sendable {
 
     /// Additive logit bias: Whisper's suppressed symbols and special tokens (and the
     /// Literal punctuation); the first step also blocks a blank start and end-of-text.
-    private func suppressionBias(_ characters: String?) -> (first: MLXArray, rest: MLXArray) {
-        let key = characters ?? ""
+    private func suppressionBias(_ characters: String?, timestamps: Bool = false) -> (first: MLXArray, rest: MLXArray) {
+        let key = (characters ?? "") + (timestamps ? "|timestamps" : "")
         if let rest = maskCache[key], let first = maskCache[key + "|first"] { return (first, rest) }
         var suppressed = Set(tokenizer.defaultSuppressedTokens)
-        suppressed.formUnion((tokenizer.eot + 1) ..< config.nVocab)
+        // With timestamp tokens only the special tokens before them stay blocked.
+        suppressed.formUnion((tokenizer.eot + 1) ..< (timestamps ? tokenizer.timestampBegin : config.nVocab))
         if let characters, !characters.isEmpty { suppressed.formUnion(tokenizer.tokenIDs(matchingCharacters: characters)) }
         var values = [Float](repeating: 0, count: config.nVocab)
         for id in suppressed where id < config.nVocab { values[id] = -.infinity }
@@ -180,6 +192,49 @@ public final class WhisperMLXModel: @unchecked Sendable {
             let token = (logits + (step == 0 ? bias.first : bias.rest)).argMax(axis: -1).item(Int.self)
             if token == tokenizer.eot { break }
             tokens.append(token)
+            logits = core.decoder(MLXArray([Int32(token)]).reshaped(1, 1), memory: memory, caches: caches).0
+        }
+        return tokens
+    }
+
+    /// Greedy decoding with Whisper's timestamp rules: timestamps come in pairs (except right
+    /// before the end), never go back, the first one is a timestamp of at most 1 s, and a
+    /// timestamp is forced when all timestamps together are likelier than any text token.
+    private func decodeWithTimestamps(
+        _ promptLogits: MLXArray, budget: Int, bias: (first: MLXArray, rest: MLXArray),
+        memory: MLXArray, caches: [WhisperLayerCache]
+    ) -> [Int] {
+        let vocabulary = config.nVocab
+        let begin = tokenizer.timestampBegin
+        let positions = MLXArray(Int32(0) ..< Int32(vocabulary))
+        let blocked = MLXArray(-Float.infinity)
+        let open = MLXArray(Float(0))
+        func block(_ range: Range<Int>) -> MLXArray {
+            MLX.where((positions .>= Int32(range.lowerBound)) .&& (positions .< Int32(range.upperBound)), blocked, open)
+        }
+        let textTokens = block(0 ..< tokenizer.eot)
+        let belowTimestamps = block(0 ..< begin)
+        let timestampTokens = block(begin ..< vocabulary)
+        var logits = promptLogits
+        var tokens: [Int] = []
+        for step in 0 ..< budget {
+            var scores = logits.reshaped(-1).asType(.float32) + (step == 0 ? bias.first : bias.rest).reshaped(-1).asType(.float32)
+            let lastWasTimestamp = (tokens.last ?? 0) >= begin && !tokens.isEmpty
+            let penultimateWasTimestamp = tokens.count < 2 || tokens[tokens.count - 2] >= begin
+            if lastWasTimestamp { scores = scores + (penultimateWasTimestamp ? timestampTokens : textTokens) }
+            if let lastTimestamp = tokens.last(where: { $0 >= begin }) {
+                let lowest = lastWasTimestamp && !penultimateWasTimestamp ? lastTimestamp : lastTimestamp + 1
+                if lowest > begin { scores = scores + block(begin ..< min(lowest, vocabulary)) }
+            }
+            if tokens.isEmpty { scores = scores + belowTimestamps + block((begin + 51) ..< vocabulary) }
+            let logprobs = scores - logSumExp(scores)
+            let timestampMass = logSumExp(logprobs[begin...])
+            let bestText = logprobs[..<begin].max()
+            scores = MLX.where(timestampMass .> bestText, scores + belowTimestamps, scores)
+            let token = scores.argMax().item(Int.self)
+            if token == tokenizer.eot { break }
+            tokens.append(token)
+            guard step + 1 < budget else { break }
             logits = core.decoder(MLXArray([Int32(token)]).reshaped(1, 1), memory: memory, caches: caches).0
         }
         return tokens

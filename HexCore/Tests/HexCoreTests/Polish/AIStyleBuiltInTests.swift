@@ -18,11 +18,11 @@ final class AIStyleBuiltInTests: XCTestCase {
 	func testNewStylesAndTheirChecks() throws {
 		let minutes = try XCTUnwrap(AIStyleCatalog.builtIn(id: AIStyleCatalog.meetingMinutesID))
 		XCTAssertEqual(minutes.strictness, .off)
-		XCTAssertFalse(minutes.chunked)
+		XCTAssertEqual(minutes.longTextForm, .headings)
 		XCTAssertTrue(minutes.instruction.contains("## Action items"))
 		let formal = try XCTUnwrap(AIStyleCatalog.builtIn(id: AIStyleCatalog.formalReportID))
 		XCTAssertEqual(formal.strictness, .keyFacts)
-		XCTAssertTrue(formal.chunked)
+		XCTAssertEqual(formal.longTextForm, .sections)
 		let translate = try XCTUnwrap(AIStyleCatalog.builtIn(id: AIStyleCatalog.translateID))
 		XCTAssertEqual(translate.strictness, .numbersOnly)
 		XCTAssertEqual(AIStyleCatalog.builtIn(id: AIStyleCatalog.keyFactsID)?.strictness, .keyFacts)
@@ -33,7 +33,8 @@ final class AIStyleBuiltInTests: XCTestCase {
 		let good = "Please do not give more than 3.5 mg and do not change config.json."
 		XCTAssertEqual(PolishGuard.check(original: original, result: good, strictness: .numbersOnly, lengthTolerancePercent: 25), [])
 		let lostNumber = "Please do not give more than 35 mg and do not change config.json."
-		XCTAssertEqual(PolishGuard.check(original: original, result: lostNumber, strictness: .numbersOnly, lengthTolerancePercent: 25).map(\.kind), [.numberChanged])
+		// "3,5 mg" is gone and "35 mg" is new: both count as a changed number.
+		XCTAssertEqual(Set(PolishGuard.check(original: original, result: lostNumber, strictness: .numbersOnly, lengthTolerancePercent: 25).map(\.kind)), [.numberChanged])
 		let lostCode = "Please do not give more than 3.5 mg and do not change the configuration."
 		XCTAssertEqual(PolishGuard.check(original: original, result: lostCode, strictness: .numbersOnly, lengthTolerancePercent: 25).map(\.kind), [.codeChanged])
 		// The key-facts check would reject the correct translation ("nicht" is gone).

@@ -45,7 +45,7 @@ struct TranscriptionIndicatorView: View {
           }
         }
       case .transcribing:
-        Text(message ?? "Transcribing").flowFont(size: 13, weight: .medium, design: .rounded)
+        Text((message ?? "Transcribing").uiLocalized).flowFont(size: 13, weight: .medium, design: .rounded)
           .foregroundStyle(.secondary)
       case .streaming:
         LevelBars(level: meter.averagePower)
@@ -81,7 +81,7 @@ struct TranscriptionIndicatorView: View {
     .scaleEffect(status == .hidden && !showsWarning ? 0.85 : 1)
     .animation(theme.animation(.smooth(duration: 0.25)), value: status)
     .accessibilityElement(children: .combine)
-    .accessibilityLabel(accessibilityText)
+    .accessibilityLabel(accessibilityText.uiLocalized)
     .help("Esc cancels the current dictation")
     .enableInjection()
   }

@@ -18,7 +18,7 @@ struct RecordingPageView: View {
       microphoneGroup
       soundGroup
 
-      FlowAdvancedSection("Advanced", subtitle: "Key timing, instant start, audio behaviour and extra shortcuts") {
+      FlowAdvancedSection("Advanced", subtitle: "Key timing, instant start, audio, more shortcuts") {
         keyAdvancedGroup
         recordingAdvancedGroup
         shortcutsGroup
@@ -33,7 +33,7 @@ struct RecordingPageView: View {
     let hotKey = settings.hotkey
     let key = store.isSettingHotKey ? nil : hotKey.key
     let modifiers = store.isSettingHotKey ? store.currentModifiers : hotKey.modifiers
-    return FlowGroup("Dictation key", footer: "Esc cancels a running dictation without inserting anything.") {
+    return FlowGroup("Dictation key", footer: String(localized: "\(settings.stopKey.symbol) stops a running dictation.")) {
       FlowRow("Shortcut", caption: store.isSettingHotKey ? "Press the new key combination." : "Click to change.") {
         HotKeyView(modifiers: modifiers, key: key, isActive: store.isSettingHotKey)
           .contentShape(Capsule())
@@ -51,11 +51,21 @@ struct RecordingPageView: View {
       .flowRow("Hands-free mode", caption: settings.hotkeyTapToggle
         ? "Hold to speak, or tap once to start and again to stop."
         : "Hold to speak, or double-tap to record hands-free.")
+      FlowSegmented(
+        selection: Binding(get: { settings.stopKey }, set: { key in store.$hexSettings.withLock { $0.stopKey = key } }),
+        options: StopKey.allCases.map { FlowOption($0, $0.symbol) }
+      )
+      .flowRow("Stop key")
+      FlowSegmented(
+        selection: Binding(get: { settings.stopAIFirst }, set: { value in store.$hexSettings.withLock { $0.stopAIFirst = value } }),
+        options: [FlowOption(true, "AI only"), FlowOption(false, "Everything")]
+      )
+      .flowRow("Stops", caption: settings.stopAIFirst ? "A press stops the AI; a second one right after stops the dictation." : nil)
     }
   }
 
   private var inputDeviceOptions: [FlowOption<String>] {
-    var options = [FlowOption(Self.systemDefaultTag, store.defaultInputDeviceName.map { "Default (\($0))" } ?? "System default")]
+    var options = [FlowOption(Self.systemDefaultTag, store.defaultInputDeviceName.map { String(localized: "Default (\($0))") } ?? "System default")]
     options += store.availableInputDevices.map { FlowOption($0.id, $0.name) }
     if let missingSelectedDeviceID {
       options.append(FlowOption(missingSelectedDeviceID, "Unavailable device"))
@@ -64,7 +74,7 @@ struct RecordingPageView: View {
   }
 
   private var microphoneGroup: some View {
-    FlowGroup("Microphone", footer: microphonePermission == .granted ? nil : "Allow microphone access under General to pick a specific device.") {
+    FlowGroup("Microphone", footer: microphonePermission == .granted ? nil : "Allow microphone access under General to pick a device.") {
       if microphonePermission == .granted {
         FlowRow("Input device", caption: missingSelectedDeviceID != nil ? "Disconnected — using system default." : nil) {
           HStack(spacing: 6) {
@@ -104,7 +114,7 @@ struct RecordingPageView: View {
         get: { settings.soundEffectsEnabled },
         set: { store.send(.setSoundEffectsEnabled($0)) }
       )) {
-        FlowLabel("Soft chimes", caption: "Play a subtle sound when dictation starts and finishes.")
+        FlowLabel("Soft chimes", caption: "A subtle sound at the start and end.")
       }
     }
   }
@@ -123,7 +133,7 @@ struct RecordingPageView: View {
             ),
             options: Modifier.Side.allCases.map { FlowOption($0, $0.displayName) }
           )
-          .flowRow("\(kind.symbol) \(kind.displayName) side", caption: "Which side of the keyboard triggers dictation.")
+          .flowRow(String(localized: "\(kind.symbol) \(kind.displayName.uiLocalized) side"), caption: "Which side of the keyboard triggers dictation.")
         }
       }
       if !settings.hotkeyTapToggle {
@@ -157,7 +167,7 @@ struct RecordingPageView: View {
         get: { settings.superFastModeEnabled },
         set: { store.send(.toggleSuperFastMode($0)) }
       )) {
-        FlowLabel("Instant start", caption: "Keeps a short audio buffer warm so the first syllable is never clipped.")
+        FlowLabel("Instant start", caption: "Keeps a short audio buffer so the first syllable is never cut.")
       }
     }
   }
@@ -200,7 +210,7 @@ struct RecordingPageView: View {
   private var shortcutsGroup: some View {
     let conflicts = settings.shortcutConflicts()
     return VStack(alignment: .leading, spacing: 8) {
-      FlowGroup("Global shortcuts", footer: "Optional system-wide shortcuts — all require at least one modifier key so normal typing is never affected.") {
+      FlowGroup("Global shortcuts", footer: "System-wide shortcuts; each needs a modifier key.") {
         shortcutRow(
           slot: .pasteLastTranscript,
           title: "Paste last transcript",
@@ -209,7 +219,7 @@ struct RecordingPageView: View {
         shortcutRow(
           slot: .copyLastTranscript,
           title: "Copy last transcript",
-          caption: "Copies your last dictation to the clipboard without pasting."
+          caption: "Copies your last dictation without pasting."
         )
         shortcutRow(
           slot: .cycleMode,
@@ -226,7 +236,7 @@ struct RecordingPageView: View {
           title: "Menu bar panel",
           caption: "Opens or closes the menu bar panel for quick switching."
         )
-        if settings.postProcessing.enabled, settings.postProcessing.commandModeEnabled {
+        if settings.postProcessing.isAIAvailable, settings.postProcessing.commandModeEnabled {
           shortcutRow(
             slot: .commandMode,
             title: "Command Mode",
@@ -238,7 +248,7 @@ struct RecordingPageView: View {
           withAnimation(.smooth(duration: 0.2)) { showsDirectModeShortcuts.toggle() }
         } label: {
           HStack {
-            FlowLabel("Direct mode shortcuts", caption: "Optional dedicated keys for Normal, Literal or Streaming.")
+            FlowLabel("Direct mode shortcuts", caption: "Optional keys for Normal, Literal or Streaming.")
             Spacer()
             Image(systemName: "chevron.right")
               .flowFont(.caption, weight: .semibold)
@@ -262,7 +272,7 @@ struct RecordingPageView: View {
           .sorted { $0.key.rawValue < $1.key.rawValue }
           .map { "\($0.key.shortLabel) conflicts with \($0.value.joined(separator: ", "))" }
           .joined(separator: " · ")
-        FlowNote("Duplicate shortcut: \(summary).", systemImage: "exclamationmark.triangle.fill", tone: .warning)
+        FlowNote(String(localized: "Duplicate shortcut: \(summary)."), systemImage: "exclamationmark.triangle.fill", tone: .warning)
       }
     }
   }

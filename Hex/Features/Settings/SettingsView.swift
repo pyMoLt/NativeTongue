@@ -26,7 +26,7 @@ struct SettingsView: View {
   // MARK: Permissions
 
   private var permissionsGroup: some View {
-    FlowGroup("Permissions", footer: "NativeTongue needs Microphone to hear you, Accessibility to insert text and Input Monitoring for the global dictation key.") {
+    FlowGroup("Permissions", footer: "Needs Microphone to hear you, Accessibility to insert and Input Monitoring for the key.") {
       permissionRow("Microphone", symbol: "mic.fill", status: microphonePermission) {
         store.send(.requestMicrophone)
       }
@@ -78,13 +78,13 @@ struct SettingsView: View {
         get: { settings.useClipboardPaste },
         set: { store.send(.setUseClipboardPaste($0)) }
       )) {
-        FlowLabel("Insert via the clipboard", caption: "Fast and works everywhere; your previous clipboard is restored afterwards. Off: simulated typing.")
+        FlowLabel("Insert via the clipboard", caption: "Fast and works everywhere; your clipboard is restored. Off: typing.")
       }
       Toggle(isOn: Binding(
         get: { settings.copyToClipboard },
         set: { value in store.$hexSettings.withLock { $0.copyToClipboard = value } }
       )) {
-        FlowLabel("Keep the transcript on the clipboard", caption: "Off (default): restores your previous clipboard including images and files.")
+        FlowLabel("Keep the transcript on the clipboard", caption: "Off (default): your clipboard is restored, images and files too.")
       }
     }
   }

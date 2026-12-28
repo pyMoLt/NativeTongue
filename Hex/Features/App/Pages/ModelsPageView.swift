@@ -41,7 +41,7 @@ struct ModelsPageView: View {
   }
 
   var body: some View {
-    FlowPage("Models", subtitle: "Everything runs on this Mac. Only one speech model is loaded at a time.", symbol: "cpu") {
+    FlowPage("Models", subtitle: "Everything runs on this Mac; one speech model at a time.", symbol: "cpu") {
       if let error = store.downloadError {
         FlowNote(error, systemImage: "exclamationmark.triangle.fill", tone: .warning)
       }
@@ -62,59 +62,62 @@ struct ModelsPageView: View {
         }
       }
 
-      SpeechModelBrowser(
-        models: LocalASRModelCatalog.bundled,
-        installed: Set(LocalASRModelCatalog.bundled.filter(isInstalled).map(\.internalName))
-      ) { model in AnyView(modelCard(for: model)) }
+      // Collapsible rows follow each other closely.
+      VStack(alignment: .leading, spacing: 8) {
+        SpeechModelBrowser(
+          models: LocalASRModelCatalog.bundled,
+          installed: Set(LocalASRModelCatalog.bundled.filter(isInstalled).map(\.internalName))
+        ) { model in AnyView(modelCard(for: model)) }
 
-      FlowAdvancedSection("Advanced", subtitle: "Memory management, Whisper decoding and vocabulary biasing") {
-        FlowGroup("Memory & decoding", footer: "Idle unloading frees memory automatically; the model loads again on your next dictation.") {
-          FlowPicker(
-            selection: idleUnloadMinutes,
-            options: [
-              FlowOption(0, "Never"),
-              FlowOption(2, "After 2 minutes"),
-              FlowOption(5, "After 5 minutes"),
-              FlowOption(10, "After 10 minutes"),
-              FlowOption(30, "After 30 minutes"),
-            ]
-          )
-          .flowRow("Unload an idle model")
-
-          Toggle(isOn: Binding(
-            get: { store.hexSettings.prewarmOnModeSwitch },
-            set: { value in store.$hexSettings.withLock { $0.prewarmOnModeSwitch = value } }
-          )) {
-            FlowLabel(
-              "Pre-warm model on mode switch",
-              caption: "Loads the selected Normal or Literal model in the background when you switch modes (keeps at most one model in memory)."
+        FlowAdvancedSection("Advanced", subtitle: "Memory, Whisper decoding, vocabulary biasing") {
+          FlowGroup("Memory & decoding", footer: "Unloading frees memory; the model reloads when needed.") {
+            FlowPicker(
+              selection: idleUnloadMinutes,
+              options: [
+                FlowOption(0, "Never"),
+                FlowOption(2, "After 2 minutes"),
+                FlowOption(5, "After 5 minutes"),
+                FlowOption(10, "After 10 minutes"),
+                FlowOption(30, "After 30 minutes"),
+              ]
             )
+            .flowRow("Unload an idle model")
+
+            Toggle(isOn: Binding(
+              get: { store.hexSettings.prewarmOnModeSwitch },
+              set: { value in store.$hexSettings.withLock { $0.prewarmOnModeSwitch = value } }
+            )) {
+              FlowLabel(
+                "Pre-warm model on mode switch",
+                caption: "Loads the Normal or Literal model when you switch modes."
+              )
+            }
+
+            Toggle(isOn: whisperGapFill) {
+              FlowLabel(
+                "Whisper: decode skipped passages again",
+                caption: "Re-reads passages Whisper sometimes skips after pauses."
+              )
+            }
           }
 
-          Toggle(isOn: whisperGapFill) {
-            FlowLabel(
-              "Whisper: decode skipped passages again",
-              caption: "Re-decodes speech passages that Whisper occasionally skips after pauses, such as lists at the end of a dictation."
-            )
-          }
-        }
-
-        if !installedBiasingModels.isEmpty {
-          FlowGroup("Vocabulary biasing (experimental)", footer: "Uses terms from Vocabulary to boost recognition on models that support prompting, hotword fusion or CTC rescoring.") {
-            ForEach(installedBiasingModels) { model in
-              Toggle(isOn: Binding(
-                get: { store.hexSettings.isBiasingEnabled(for: model.internalName) },
-                set: { value in store.$hexSettings.withLock { $0.modelBiasing[model.internalName] = value } }
-              )) {
-                FlowLabel(Self.shortName(model))
+          if !installedBiasingModels.isEmpty {
+            FlowGroup("Vocabulary biasing (experimental)", footer: "Uses your vocabulary for better recognition where supported.") {
+              ForEach(installedBiasingModels) { model in
+                Toggle(isOn: Binding(
+                  get: { store.hexSettings.isBiasingEnabled(for: model.internalName) },
+                  set: { value in store.$hexSettings.withLock { $0.modelBiasing[model.internalName] = value } }
+                )) {
+                  FlowLabel(Self.shortName(model))
+                }
+              }
+              if installedBiasingModels.contains(where: { $0.capabilities.biasing.contains(.ctcBoost) }) {
+                ctcBoosterRow
               }
             }
-            if installedBiasingModels.contains(where: { $0.capabilities.biasing.contains(.ctcBoost) }) {
-              ctcBoosterRow
+            if let ctcInstallError {
+              FlowNote(ctcInstallError, systemImage: "exclamationmark.triangle.fill", tone: .warning)
             }
-          }
-          if let ctcInstallError {
-            FlowNote(ctcInstallError, systemImage: "exclamationmark.triangle.fill", tone: .warning)
           }
         }
       }
@@ -132,7 +135,7 @@ struct ModelsPageView: View {
   private var ctcBoosterRow: some View {
     let _ = ctcInstalledTick
     if ParakeetClient.isCtcBoosterInstalled() {
-      FlowRow("Parakeet CTC booster", caption: "Optional acoustic rescoring model for Parakeet vocabulary boosting.") {
+      FlowRow("Parakeet CTC booster", caption: "Optional rescoring model for Parakeet vocabulary boosting.") {
         HStack(spacing: 8) {
           Badge(text: "Installed", systemImage: "checkmark.circle.fill", style: .positive)
           Button(role: .destructive) {
@@ -256,7 +259,7 @@ struct ModelsPageView: View {
     let normal = all.filter { $0.recommendedFor.contains(.normal) }.map(Self.shortName).joined(separator: ", ")
     let literal = all.filter { $0.recommendedFor.contains(.literal) }.map(Self.shortName).joined(separator: ", ")
     let streaming = all.filter(\.recommendedForStreaming).map(Self.shortName).joined(separator: ", ")
-    return "Recommended · Normal: \(normal) · Literal: \(literal) · Streaming: \(streaming)."
+    return String(localized: "★ Recommended · Normal: \(normal) · Literal: \(literal) · Streaming: \(streaming).")
   }
 
   private func pickerLabel(_ model: LocalASRModelDescriptor, recommended: Bool) -> String {
@@ -340,11 +343,15 @@ private struct ModelCard: View {
   var body: some View {
     FlowBlock(padding: 16) {
       header
-      if let blurb = model.blurb {
-        Text(blurb)
-          .flowFont(.callout)
-          .foregroundStyle(.secondary)
-          .fixedSize(horizontal: false, vertical: true)
+      HStack(alignment: .top, spacing: 12) {
+        if let blurb = model.blurb {
+          Text(blurb.uiLocalized)
+            .flowFont(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        Spacer(minLength: 0)
+        ModelTraits(items: traits).padding(.top, 2)
       }
       if let benchmark {
         benchmarkStrip(benchmark)
@@ -361,6 +368,36 @@ private struct ModelCard: View {
     } message: {
       Text("Frees \(model.storageSize). You can reinstall it at any time.")
     }
+  }
+
+  /// Speed, accuracy (public word error rates) and special fit as symbols.
+  private var traits: [ModelTraits.Item] {
+    var items: [ModelTraits.Item] = [.speed(Self.speedLevel(model.resolvedSpeedTier))]
+    if let level = Self.accuracyLevel(benchmark) {
+      items.append(.accuracy(level.level, basis: level.basis))
+    }
+    if model.backend == .omiMedicalParakeetCoreML { items.append(.medical) }
+    if model.streaming == .native { items.append(.live) }
+    return items
+  }
+
+  static func speedLevel(_ tier: LocalASRSpeedTier) -> Int {
+    switch tier {
+    case .fastest: 3
+    case .fast: 2
+    case .balanced: 1
+    }
+  }
+
+  /// German FLEURS word error rate where known, else the English Open ASR value.
+  static func accuracyLevel(_ benchmark: PublicModelBenchmark?) -> (level: Int, basis: String)? {
+    if let german = benchmark?.fleursGermanWER {
+      return (german <= 3.0 ? 3 : german <= 4.5 ? 2 : 1, "German word error rate \(wer(german)) %")
+    }
+    if let english = benchmark?.openASRLeaderboardEN {
+      return (english <= 5.5 ? 3 : english <= 7.0 ? 2 : 1, "English word error rate \(wer(english)) %")
+    }
+    return nil
   }
 
   // MARK: Header
@@ -413,7 +450,7 @@ private struct ModelCard: View {
       Label("Needs macOS \(model.minimumOS ?? "")", systemImage: "lock")
         .flowFont(.caption, weight: .medium)
         .foregroundStyle(.secondary)
-        .help("This model uses Apple's Core AI runtime, available from macOS \(model.minimumOS ?? "") on.")
+        .help(String(localized: "This model uses Apple's Core AI runtime, available from macOS \(model.minimumOS ?? "") on."))
     } else {
       Button(action: onInstall) {
         Label("Install · \(model.storageSize)", systemImage: "arrow.down.circle")
@@ -527,7 +564,7 @@ private struct ModelCard: View {
 
   private func detailRow(_ title: String, _ value: String) -> some View {
     GridRow {
-      Text(title).foregroundStyle(.secondary)
+      Text(title.uiLocalized).foregroundStyle(.secondary)
       Text(value).textSelection(.enabled).lineLimit(2)
     }
   }
@@ -539,7 +576,7 @@ private struct ModelCard: View {
   private func metric(_ title: String, _ value: String) -> some View {
     VStack(alignment: .leading, spacing: 1) {
       Text(value).flowFont(.callout, weight: .semibold, monospacedDigit: true)
-      Text(title).flowFont(.caption2).foregroundStyle(.secondary)
+      Text(title.uiLocalized).flowFont(.caption2).foregroundStyle(.secondary)
     }
   }
 }

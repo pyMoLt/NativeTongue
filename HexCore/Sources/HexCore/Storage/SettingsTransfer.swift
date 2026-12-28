@@ -12,6 +12,9 @@ public struct SettingsTransfer: Codable, Equatable, Sendable {
 	public var userLexicon: UserLexicon
 
 	public init(settings: HexSettings, userLexicon: UserLexicon, exportedAt: Date = Date()) {
+		var settings = settings
+		// Server keys stay on this Mac.
+		settings.postProcessing.endpoint.clearKeys()
 		self.settings = settings
 		self.userLexicon = userLexicon
 		self.exportedAt = exportedAt
@@ -29,7 +32,7 @@ public struct SettingsTransfer: Codable, Equatable, Sendable {
 		decoder.dateDecodingStrategy = .iso8601
 		let transfer = try decoder.decode(SettingsTransfer.self, from: data)
 		guard transfer.format == "nativetongue-settings", transfer.version <= currentVersion else {
-			throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "This is not a NativeTongue settings file."])
+			throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: String(localized: "This is not a NativeTongue settings file.")])
 		}
 		return transfer
 	}
@@ -42,6 +45,12 @@ public struct SettingsTransfer: Codable, Equatable, Sendable {
 		result.hasCompletedStorageMigration = current.hasCompletedStorageMigration
 		result.hasMigratedLexicon = true
 		result.selectedMicrophoneID = current.selectedMicrophoneID
+		// Imported profiles keep the keys stored here for the same profile.
+		for index in result.postProcessing.endpoint.profiles.indices {
+			let id = result.postProcessing.endpoint.profiles[index].id
+			result.postProcessing.endpoint.profiles[index].obfuscatedKey =
+				current.postProcessing.endpoint.profiles.first { $0.id == id }?.obfuscatedKey ?? ""
+		}
 		return result
 	}
 }

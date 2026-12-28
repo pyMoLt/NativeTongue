@@ -51,7 +51,7 @@ public enum HuggingFaceDownloader {
 
         // New Hub-style path:
         //   ~/Library/Caches/qwen3-speech/models/aufklarer/Qwen3-ASR-0.6B-MLX-4bit/
-        let hub = HubApi(downloadBase: base)
+        let hub = HubApi(downloadBase: base, cache: nil)
         let repo = Hub.Repo(id: modelId)
         let dir = hub.localRepoLocation(repo)
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -548,7 +548,7 @@ public enum HuggingFaceDownloader {
             // Hub won't match this path, so we derive base from env/defaults.
             downloadBase = resolveBaseCacheDir(cacheDirName: repoDir.deletingLastPathComponent().lastPathComponent)
         }
-        return HubApi(downloadBase: downloadBase, endpoint: resolvedEndpoint(), useOfflineMode: offlineMode)
+        return HubApi(downloadBase: downloadBase, cache: nil, endpoint: resolvedEndpoint(), useOfflineMode: offlineMode)
     }
 }
 

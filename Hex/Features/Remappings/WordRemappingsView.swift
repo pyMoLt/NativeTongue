@@ -9,7 +9,7 @@ struct WordRemappingsView: View {
 	@FocusState private var isScratchpadFocused: Bool
 
 	var body: some View {
-		FlowPage("Word Rules", subtitle: "Remove filler words and shape the final text of every dictation", symbol: "text.badge.minus") {
+		FlowPage("Word Rules", subtitle: "Remove fillers and shape the final text", symbol: "text.badge.minus") {
 			previewSection
 			removalsSection
 			FlowAdvancedSection("Advanced", subtitle: "Global casing and punctuation overrides") {
@@ -23,7 +23,7 @@ struct WordRemappingsView: View {
 	}
 
 	private var previewSection: some View {
-		FlowGroup("Preview", footer: "Replacements of words live in Vocabulary (spelling + variants).", grouped: false) {
+		FlowGroup("Preview", footer: "Word replacements live in Vocabulary.", grouped: false) {
 			HStack(alignment: .center, spacing: 10) {
 				TextField("Type or speak a sample…", text: $store.remappingScratchpadText)
 					.flowField()

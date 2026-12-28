@@ -118,6 +118,8 @@ struct TranscriptionFeature {
     /// deletes it at once instead of leaving it for recovery.
     var activeAudioURL: URL?
     @Shared(.hexSettings) var hexSettings: HexSettings
+    /// When the stop key last stopped only the AI (a second press right after stops everything).
+    var lastStopPress: Date?
     @Shared(.isRemappingScratchpadFocused) var isRemappingScratchpadFocused: Bool = false
     @Shared(.isDictationBoxPresented) var isDictationBoxPresented: Bool = false
     @Shared(.isDictationBoxVisible) var isDictationBoxVisible: Bool = false
@@ -126,7 +128,8 @@ struct TranscriptionFeature {
 
     /// Settings of this dictation: the global settings with the target app's
     /// profile laid over them (nothing is stored).
-    var sessionSettings: HexSettings { hexSettings.effective(forApp: sessionAppBundleID) }
+    /// Settings for this dictation: per-app profile, plus the Low Energy speech model while Low Energy is in effect.
+    var sessionSettings: HexSettings { LowEnergySpeechModel.applied(to: hexSettings.effective(forApp: sessionAppBundleID)) }
     var sessionProfile: DictationProfile { hexSettings.profiles.profile(forApp: sessionAppBundleID) }
     @Shared(.modelBootstrapState) var modelBootstrapState: ModelBootstrapState
     @Shared(.transcriptionHistory) var transcriptionHistory: TranscriptionHistory
@@ -301,7 +304,8 @@ struct TranscriptionFeature {
           duration: duration,
           isRecovery: isRecovery,
           protectedTerms: output.document.corrections.map(\.replacement),
-          edits: output.document.unappliedEdits
+          edits: output.document.unappliedEdits,
+          wordTimings: output.wordTimings
         )
 
       case let .polishCompleted(warning):
@@ -356,6 +360,15 @@ struct TranscriptionFeature {
         guard state.isRecording || state.isTranscribing else {
           return .none
         }
+        // While the AI works: the first press stops only the AI (the recognised text is
+        // inserted), a second press within a moment stops everything.
+        let now = wallClock.now()
+        if state.isPolishing, state.hexSettings.stopAIFirst,
+           state.lastStopPress.map({ now.timeIntervalSince($0) > 1.0 }) ?? true {
+          state.lastStopPress = now
+          return .run { [llm] _ in await llm.stopCurrent() }
+        }
+        state.lastStopPress = nil
         return handleCancel(&state)
 
       case .discard:
@@ -423,7 +436,7 @@ private extension TranscriptionFeature {
           // If Escape is pressed with no modifiers while idle, let's treat that as `cancel`.
           // Escape cancels a running job and is consumed only while one is
           // active, so it never also closes a dialog in the frontmost app.
-          if keyEvent.key == .escape, keyEvent.modifiers.isEmpty,
+          if hexSettings.stopKey.matches(keyEvent),
              hotKeyProcessor.state == .idle
           {
             let consume = DictationActivity.isJobActive
@@ -801,7 +814,8 @@ private extension TranscriptionFeature {
     duration: TimeInterval,
     isRecovery: Bool,
     protectedTerms: [String] = [],
-    edits: [EditCommand] = []
+    edits: [EditCommand] = [],
+    wordTimings: [TranscriptWordTiming] = []
   ) -> Effect<Action> {
     state.isTranscribing = false
     state.isPrewarming = false
@@ -880,16 +894,20 @@ private extension TranscriptionFeature {
     let transcriptionHistory = state.$transcriptionHistory
     let saveTranscriptionHistory = state.hexSettings.saveTranscriptionHistory
     let maxHistoryEntries = state.hexSettings.maxHistoryEntries
-    let polish = isRecovery || state.isRemappingScratchpadFocused ? nil : Self.automaticPolish(for: contextualResult, settings: state.sessionSettings, contextPrompt: contextPrompt)
+    var polish = isRecovery || state.isRemappingScratchpadFocused ? nil : Self.automaticPolish(for: contextualResult, settings: state.sessionSettings, contextPrompt: contextPrompt)
+    // Engines with word timestamps tell where the speaker paused: preferred places to split.
+    if !wordTimings.isEmpty { polish?.pauses = SpeechPauses.afterWords(of: contextualResult, timings: wordTimings) }
     let contextTerms = hints?.terms ?? []
     if polish != nil {
       // Still "processing": a hotkey press is dropped and Esc cancels.
       state.isTranscribing = true
       state.isPolishing = true
       state.activeAudioURL = audioURL
-    } else {
-      state.$lastTranscript.withLock { $0 = LastTranscript(text: resultForInsertion, date: wallClock.now(), appName: sourceAppName) }
     }
+    // History and "Copy last transcript" keep the recognised text or the inserted text, as set
+    // under History → Advanced; until the AI step ends it is the recognised text.
+    let historyChoice = state.hexSettings.historyText.choice(for: state.sessionSettings.dictationMode)
+    state.$lastTranscript.withLock { $0 = LastTranscript(text: resultForInsertion, date: wallClock.now(), appName: sourceAppName) }
     let lastTranscript = state.$lastTranscript
     let now = wallClock.now()
     return .run { [llm, lexicon, insertionEditor] send in
@@ -906,7 +924,9 @@ private extension TranscriptionFeature {
         guard !Task.isCancelled else { return }
         finalText = outcome.text
         warning = outcome.hasWarning
-        lastTranscript.withLock { $0 = LastTranscript(text: finalText, date: now, appName: sourceAppName) }
+        if historyChoice == .asInserted {
+          lastTranscript.withLock { $0 = LastTranscript(text: finalText, date: now, appName: sourceAppName) }
+        }
       }
       if let continuation {
         finalText = ContextAnalyzer.adaptInsertion(finalText, hints: continuation)
@@ -917,6 +937,7 @@ private extension TranscriptionFeature {
       do {
         try await finalizeRecordingAndStoreTranscript(
           result: finalText,
+          historyText: polish != nil && historyChoice == .beforeAI ? resultForInsertion : nil,
           duration: duration,
           sourceAppBundleID: sourceAppBundleID,
           sourceAppName: sourceAppName,
@@ -955,6 +976,7 @@ private extension TranscriptionFeature {
   /// separate history copy when transcript history is enabled.
   func finalizeRecordingAndStoreTranscript(
     result: String,
+    historyText: String? = nil,
     duration: TimeInterval,
     sourceAppBundleID: String?,
     sourceAppName: String?,
@@ -966,7 +988,7 @@ private extension TranscriptionFeature {
     if saveTranscriptionHistory {
       // The leading space that fits the text field is not part of the transcript.
       let transcript = try await transcriptPersistence.save(
-        result.trimmingCharacters(in: .whitespaces),
+        (historyText ?? result).trimmingCharacters(in: .whitespaces),
         audioURL,
         duration,
         sourceAppBundleID,
@@ -1078,6 +1100,9 @@ struct TranscriptionView: View {
       pendingText: store.streamingPending
     )
     .flowThemed(store.hexSettings.appearance)
+    .onChange(of: status == .hidden) { wasHidden, isHidden in
+      if wasHidden, !isHidden { NotificationCenter.default.post(name: .transcriptionIndicatorWillAppear, object: nil) }
+    }
     .task {
       await store.send(.task).finish()
     }
@@ -1105,6 +1130,11 @@ extension TranscriptionFeature {
     state.streamingStopPending = false
     state.error = nil
     state.recordingStartTime = wallClock.now()
+    // The app the text goes to, for the history entry.
+    if !isTesting, let activeApp = NSWorkspace.shared.frontmostApplication {
+      state.sourceAppBundleID = activeApp.bundleIdentifier
+      state.sourceAppName = activeApp.localizedName
+    }
     var sessionSettings = state.sessionSettings
     let intoBox = sessionSettings.dictationBoxEnabled(for: sessionSettings.dictationMode)
     if intoBox && sessionSettings.dictationMode == .literal {
@@ -1202,6 +1232,28 @@ extension TranscriptionFeature {
       return stopStreaming(&state)
     case .textMovedToClipboard:
       return showWarning(&state)
+    case let .transcript(text):
+      // Streaming runs no AI: the history keeps what was typed between start and stop.
+      guard isCurrent else { return .none }
+      let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !trimmed.isEmpty else { return .none }
+      let now = wallClock.now()
+      state.$lastTranscript.withLock { $0 = LastTranscript(text: trimmed, date: now, appName: state.sourceAppName) }
+      guard state.hexSettings.saveTranscriptionHistory else { return .none }
+      let transcript = Transcript(
+        timestamp: now,
+        text: trimmed,
+        audioPath: URL(fileURLWithPath: ""),
+        duration: state.recordingStartTime.map { max(0, now.timeIntervalSince($0)) } ?? 0,
+        sourceAppBundleID: state.sourceAppBundleID,
+        sourceAppName: state.sourceAppName
+      )
+      let history = state.$transcriptionHistory
+      let limit = state.hexSettings.maxHistoryEntries
+      return .run { [transcriptPersistence] _ in
+        let removed = history.withLock { $0.insertNewest(transcript, limit: limit) }
+        for entry in removed { try? await transcriptPersistence.deleteAudio(entry) }
+      }
     case .finished:
       guard isCurrent else { return .none }
       let streamedSeconds = state.recordingStartTime.map { max(0, wallClock.now().timeIntervalSince($0)) } ?? 0
@@ -1252,9 +1304,12 @@ extension TranscriptionFeature {
       || (settings.dictationMode == .literal && post.autoScope == .normalAndLiteralWithoutBox)
     guard modeAllowed else { return nil }
     guard text.split(whereSeparator: \.isWhitespace).count >= post.minimumWords else { return nil }
+    // Apple Intelligence not available: no AI step at all (no warning, original text).
+    if post.source == .appleIntelligence, !AppleIntelligence.state().isAvailable { return nil }
     // The selected model only; without one the original is inserted with ⚠︎.
-    var request = PolishRequest(text: text, style: post.autoStyle, modelID: post.autoModel, settings: post)
+    var request = PolishRequest(text: text, style: post.autoStyle, modelID: post.effectiveAutoModel, settings: post)
     request.context = contextPrompt
+    request.purpose = settings.dictationMode == .literal ? .literalDictation : .normalDictation
     return request
   }
 }

@@ -2,6 +2,59 @@
 
 All notable NativeTongue changes. The app version is set in the Xcode project.
 
+## 3.6.0
+
+### Added
+
+- **Performance tab** (App → Performance): *Low Energy*, *Balanced* (default) and *Max* plus *Auto*, the same switch as on Overview. macOS Low Power Mode switches to Low Energy (can be ignored for the moment) and heat steps one mode down. *This Mac* shows the chip, memory class and the recommended speech workers; *Advanced* sets workers (up to 16), fast decode, file overlap, MLX cache, an optional GPU power target and the AI unload delay per mode.
+- **Power limit** (experimental): Low Energy limits GPU power (10 W by default, adjustable or off) only while NativeTongue transcribes or writes, then removes it. It is hidden where macOS does not allow it.
+- **Live system** on the Performance tab: memory, CPU, GPU and power as a timeline or gauges, sampled only while a window is visible.
+- **AI source**: *App*, *Server* or *Apple Intelligence* (AI Post-Processing → Source); each source shows only its own settings.
+- **Servers on this Mac**: oMLX, LM Studio, Ollama or another OpenAI-compatible server as profiles, each with its model, a remembered model list and a connection test. Only addresses on this Mac are accepted; if a server fails, an installed app model or the original text is used.
+- **Apple Intelligence** (experimental): Apple's on-device model from Foundation Models, never a server model. Its availability is checked whenever it is chosen; while it is not available, dictations are inserted without AI post-processing. The app adapts to it on its own: parts of at most 450 words (fewer with a small context), the language of the text named in the instructions, short instructions for the clean-up styles; styles that need the whole text say when a text is too long for it.
+- **Sampling parameters per model**: app default, developer values, custom values (temperature, top P/K, min P, presence, frequency and repetition penalties with their window) or, for servers, the server's own values; thinking, answer length, template parameters and extra request fields.
+- **Acceleration per AI model**: a small drafter model proposes words that the model checks in one step, now for all Gemma and MedGemma models (QAT assistants) and Qwen 3.5 4B (MTP). Prompt Lookup is a second acceleration on every card. Both are off by default.
+- **New AI models**: Gemma 4 26B-A4B, MedGemma 2 26B-A4B, MiniCPM5 15B-A2.5B and the quantization-aware Gemma 4 E2B and E4B builds; Gemma 4 12B is now offered in 4 bit.
+- **Second attempt**: when an AI result fails the check or repeats itself, the AI tries once more and keeps the better result (on for Literal mode, the Dictation Box and files; off for normal dictation).
+- **Single AI changes in the Dictation Box** can go back to the original by a click or a selection in the comparison.
+- **Model cards show key facts as symbols**: speed, accuracy or wording quality, medical focus and live streaming, with help texts.
+- **German interface**.
+- **Thinking** per model under Sampling parameters (off by default); reasoning is never inserted.
+- **AI time limits** per kind (normal dictation, Literal and Dictation Box, files), per section; after the limit the original is used.
+- **Stop key** (Recording → Dictation key): Esc or ⌘.; *AI only* (default) stops the AI first and inserts the recognised text, a second press right after stops the dictation. The AI button stops a running job in the Dictation Box and in Files.
+- **Overview** counts down until the speech model unloads and shows a loaded AI model with its own countdown.
+- **Setup assistant**: installs one start model of your choice (Parakeet Ultra, Cohere Transcribe 2, Whisper Large v3 Turbo or Apple speech recognition) and can be skipped.
+- **Resizable sidebar**: drag its edge to resize, narrow it to icons only or close it; a grip at the window edge brings it back; ⌃⌘S closes and opens it.
+- **In-app release notes in German.**
+- **Long texts per style**: each style has a form for long texts (*Whole*, *Sections*, *Points*, *Headings*, set in the style editor). Long texts split at paragraphs and speech pauses (gaps between file segments, word timings of dictations; the AI never sees the timings). Key facts collect their points from every part in text order; meeting minutes merge equal headings, in the language most sections used, under one summary. Each section is checked on its own and only a failed section is written again; nothing is dropped silently. Per model, *Split long texts*, *Split from* and *Section size* sit under Sampling parameters; a server profile can write several sections at once (*Batching*).
+
+### Changed
+
+- Faster Whisper MLX word timestamps and a faster Cohere Transcribe 2 encoder with identical results.
+- Every mode now reaches the engines: job priority, MLX buffer cache, power limit (also while streaming with Voxtral) and the AI unload delay follow the mode; speaker separation of files runs next to the transcription in Max.
+- The recording indicator uses a small panel and no longer watches mouse movement.
+- Reasoning blocks of all common model families are removed from AI results.
+- AI models no longer loop on long texts: a presence penalty on generated words by default and a loop guard that stops repeating output.
+- The AI check also catches repetitions, refusals, answers about the text, answers in another language and lengths far outside the style. Each check mode checks its own items and asks for a share of them: *Strict* (clean-up) falls back early, *Key facts* allows a summary to leave out a side remark or a number. Negations count in sentences the result took over; numbers written as words, times, dates and model names written in pieces are recognised. Literal mode and the Dictation Box check more loosely.
+- MiniCPM5 runs on the fast quantized kernels.
+- History and *Copy last transcript* keep the text before the AI step or the inserted text, set per kind of dictation (History → Advanced → Saved text; Normal and Literal keep the text before AI by default, the Dictation Box the inserted text). Streaming sessions are saved too, from start to stop.
+- A click on the menu bar icon brings an open settings window to the front instead of opening the menu panel.
+- The menu bar panel shows the ⌘C shortcut next to the Copy button.
+- Low Energy suggests a Neural Engine speech model or macOS Low Power Mode for the biggest saving.
+- Row titles in narrow columns no longer push their controls out of view.
+
+### Fixed
+
+- The AI check's language test ran for no style, because "Never translate" in every built-in style counted as a translating instruction. A translation returned in its own language is flagged now too.
+- English texts no longer come back in German: every built-in style shows a German example, so clearly English text gets a note naming English as the answer language.
+- No more false alarms for thousands separators (40000 / 40.000 / 40,000), times written on the 12-hour clock by a translation, sentences a list repeats as often as the dictation, and negations in a dictation without punctuation that the result split into sentences.
+- Meeting minutes from a short text no longer break off: every answer may use at least 160 tokens.
+- A repeated input marker before an AI answer is removed.
+
+### Removed
+
+- The unused chunk setting from 3.5.
+
 ## 3.5.0
 
 ### Added (3.5.0 final)

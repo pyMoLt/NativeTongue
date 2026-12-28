@@ -6,9 +6,13 @@ import SwiftUI
 struct OnboardingView: View {
   @Bindable var store: StoreOf<AppFeature>
   @Environment(\.flowTheme) private var theme
-  @State private var step = 0
+  @State private var step: Int
   @State private var isImporterPresented = false
-  private let recommendedModel = "openai_whisper-large-v3-v20240930_turbo"
+
+  init(store: StoreOf<AppFeature>, step: Int = 0) {
+    self.store = store
+    _step = State(initialValue: step)
+  }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -59,8 +63,8 @@ struct OnboardingView: View {
     HStack(spacing: 14) {
       FlowOrb(symbol: symbol, size: 42)
       VStack(alignment: .leading, spacing: 3) {
-        Text(text).flowFont(size: 22, weight: .semibold)
-        Text(subtitle).foregroundStyle(.secondary)
+        Text(text.uiLocalized).flowFont(size: 22, weight: .semibold)
+        Text(subtitle.uiLocalized).foregroundStyle(.secondary)
       }
     }
     .padding(.bottom, 16)
@@ -69,10 +73,10 @@ struct OnboardingView: View {
   private var welcome: some View {
     VStack(alignment: .leading, spacing: 12) {
       title("Welcome to \(AppBrand.name)", "Private dictation in German and English – entirely on this Mac.", symbol: "paragraphsign")
-      bullet("lock.shield", "No cloud: recording, recognition and correction stay on your Mac.")
-      bullet("waveform", "Normal mode: natural text for chats and AI agents, inserted directly.")
-      bullet("paragraphsign", "Literal mode: only spoken punctuation, with a dictation box for demanding texts.")
-      bullet("character.book.closed", "Domain vocabulary (medicine, Latin, technology) is corrected and suggested.")
+      bullet("lock.shield", "No cloud: everything stays on your Mac.")
+      bullet("waveform", "Normal: natural text for chats and AI agents.")
+      bullet("paragraphsign", "Literal: spoken punctuation only, with a box.")
+      bullet("character.book.closed", "Domain terms, e.g. medicine or technology, are corrected.")
     }
   }
 
@@ -85,44 +89,56 @@ struct OnboardingView: View {
     }
   }
 
+  /// The models offered at the start: one is enough, more are under Models.
+  private static let startModels: [(name: String, title: String, detail: String)] = [
+    ("parakeet-ultra-coreml", "Parakeet Ultra", "Very fast on the Neural Engine · German, English and more"),
+    ("cohere-transcribe-2-8bit-mlx", "Cohere Transcribe 2", "Most accurate · German, English and more"),
+    ("whisper-large-v3-turbo-8bit-mlx", "Whisper Large v3 Turbo", "Reliable punctuation · many languages"),
+    ("apple-speechanalyzer-dictation", "Apple speech recognition", "German and English · built into macOS, no large download"),
+  ]
+
   private var model: some View {
-    let installed = store.settings.modelDownload.availableModels.first { $0.name == recommendedModel }?.isDownloaded ?? false
-    let downloading = store.settings.modelDownload.downloadingModelName == recommendedModel
-    return VStack(alignment: .leading, spacing: 12) {
-      title("Install a model", "Recommended starter: Whisper Large v3 Turbo – reliable spoken punctuation and strong multilingual accuracy.", symbol: "cpu")
-      FlowBlock {
-        HStack {
-          VStack(alignment: .leading, spacing: 4) {
-            Text("Whisper Large v3 Turbo").flowFont(.headline)
-            Text("\((try? LocalASRModelCatalog.descriptor(named: recommendedModel))?.storageSize ?? "~1.64 GB") · German and English, automatic language").flowFont(.caption).foregroundStyle(.secondary)
-            LocalASRLiteralRating.reliable.badge
-          }
-          Spacer()
-          if installed {
-            Label("Installed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-          } else if downloading {
-            ProgressView(value: store.settings.modelDownload.downloadProgress).frame(width: 120)
-          } else {
-            Button {
-              store.send(.settings(.modelDownload(.selectModel(recommendedModel))))
-              store.send(.settings(.modelDownload(.downloadModel(recommendedModel))))
-            } label: {
-              Label("Install", systemImage: "arrow.down.circle")
-            }
-            .buttonStyle(.flowPrimary)
-          }
+    VStack(alignment: .leading, spacing: 10) {
+      title("Choose a model", "One is enough to start.", symbol: "cpu")
+      FlowGroup {
+        ForEach(Self.startModels, id: \.name) { entry in
+          modelChoice(entry.name, title: entry.title, detail: entry.detail)
         }
       }
-      Text("More models (Parakeet, Qwen, Canary, Cohere, Apple) are available under Models. Nothing is downloaded unless you choose it.")
+      Text("More models under Models. Nothing downloads unless you choose it.")
         .flowFont(.callout)
         .foregroundStyle(.secondary)
     }
   }
 
+  private func modelChoice(_ name: String, title: String, detail: String) -> some View {
+    let download = store.settings.modelDownload
+    let installed = download.availableModels.first { $0.name == name }?.isDownloaded ?? false
+    let downloading = download.downloadingModelName == name
+    let size = (try? LocalASRModelCatalog.descriptor(named: name))?.storageSize
+    let caption = size.map { $0 == "system-managed" ? detail.uiLocalized : "\(detail.uiLocalized) · \($0)" } ?? detail.uiLocalized
+    return FlowRow(title, caption: caption) {
+      if installed, store.hexSettings.selectedModel == name {
+        Label("In use", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+      } else if downloading {
+        ProgressView(value: download.downloadProgress).frame(width: 110)
+      } else {
+        Button {
+          store.send(.settings(.modelDownload(.selectModel(name))))
+          if !installed { store.send(.settings(.modelDownload(.downloadModel(name)))) }
+        } label: {
+          if installed { Text("Use") } else { Label("Install", systemImage: "arrow.down.circle") }
+        }
+        .buttonStyle(.flowCompact)
+        .disabled(download.downloadingModelName != nil)
+      }
+    }
+  }
+
   private var packs: some View {
     VStack(alignment: .leading, spacing: 12) {
-      title("Word packs (optional)", "Domain vocabularies (medicine, anatomy, technology) for suggestions and corrections.", symbol: "character.book.closed")
-      Text("Import word pack JSON files. They stay on this Mac and are never sent to the speech model.")
+      title("Word packs (optional)", "Word lists, e.g. medicine or technology.", symbol: "character.book.closed")
+      Text("Import word pack files. They stay on this Mac.")
         .foregroundStyle(.secondary)
       Button {
         isImporterPresented = true
@@ -147,9 +163,9 @@ struct OnboardingView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .flowPanel()
-      Text("In Literal mode the dictation box opens. Hover over a word to see suggestions, then insert with ✓.")
+      Text("Literal opens the box. Hover a word for suggestions.")
         .foregroundStyle(.secondary)
-      Label("Changed your mind? Press Esc to cancel the current dictation — nothing is inserted.", systemImage: "escape")
+      Label("Esc cancels the dictation; nothing is inserted.", systemImage: "escape")
         .foregroundStyle(.secondary)
       Button("Switch to Literal mode") { store.send(.settings(.setDictationMode(.literal))) }
         .buttonStyle(.flow)
@@ -159,7 +175,7 @@ struct OnboardingView: View {
 
   private func bullet(_ symbol: String, _ text: String) -> some View {
     Label {
-      Text(text)
+      Text(text.uiLocalized)
     } icon: {
       Image(systemName: symbol).foregroundStyle(.tint)
     }
@@ -169,7 +185,7 @@ struct OnboardingView: View {
   private func permissionRow(_ title: String, _ reason: String, _ status: PermissionStatus, request: @escaping () -> Void) -> some View {
     HStack {
       VStack(alignment: .leading, spacing: 2) {
-        Text(title).flowFont(.headline)
+        Text(title.uiLocalized).flowFont(.headline)
         Text(reason).flowFont(.caption).foregroundStyle(.secondary)
       }
       Spacer()

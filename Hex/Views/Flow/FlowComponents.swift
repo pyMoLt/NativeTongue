@@ -7,10 +7,20 @@ private struct FlowInsideCardKey: EnvironmentKey {
   static let defaultValue = false
 }
 
+private struct FlowTitleMinimumWidthKey: EnvironmentKey {
+  static let defaultValue = FlowMetrics.titleMinimumWidth
+}
+
 extension EnvironmentValues {
   var flowInsideCard: Bool {
     get { self[FlowInsideCardKey.self] }
     set { self[FlowInsideCardKey.self] = newValue }
+  }
+
+  /// Width row titles keep before the control may take space; smaller in narrow side columns.
+  var flowTitleMinimumWidth: CGFloat {
+    get { self[FlowTitleMinimumWidthKey.self] }
+    set { self[FlowTitleMinimumWidthKey.self] = newValue }
   }
 }
 
@@ -59,8 +69,8 @@ struct PageHeader: View {
     HStack(alignment: .center, spacing: 14) {
       FlowOrb(symbol: symbol, size: 38)
       VStack(alignment: .leading, spacing: 2) {
-        Text(title).flowFont(size: 22, weight: .semibold)
-        Text(subtitle).flowFont(.callout).foregroundStyle(.secondary)
+        Text(title.uiLocalized).flowFont(size: 22, weight: .semibold)
+        Text(subtitle.uiLocalized).flowFont(.callout).foregroundStyle(.secondary)
           .fixedSize(horizontal: false, vertical: true)
       }
       Spacer(minLength: 0)
@@ -116,7 +126,7 @@ struct FlowGroup<Content: View>: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 7) {
       if let title {
-        Text(title)
+        Text(title.uiLocalized)
           .flowFont(size: 12, weight: .semibold)
           .foregroundStyle(.secondary)
           .padding(.leading, 4)
@@ -161,9 +171,11 @@ struct FlowAdvancedSection<Content: View>: View {
   @ViewBuilder var content: Content
   @Environment(\.flowTheme) private var theme
 
-  init(_ title: String = "Advanced", subtitle: String? = nil, @ViewBuilder content: () -> Content) {
+  /// `initiallyExpanded` opens the section at first display (snapshot tests); otherwise it starts collapsed.
+  init(_ title: String = "Advanced", subtitle: String? = nil, initiallyExpanded: Bool = false, @ViewBuilder content: () -> Content) {
     self.title = title
     self.subtitle = subtitle
+    self._isExpanded = State(initialValue: initiallyExpanded)
     self.content = content()
   }
 
@@ -180,11 +192,11 @@ struct FlowAdvancedSection<Content: View>: View {
             .foregroundStyle(isExpanded ? theme.accent : .secondary)
             .frame(width: 20)
           VStack(alignment: .leading, spacing: 1) {
-            Text(title)
+            Text(title.uiLocalized)
               .flowFont(.body, weight: .medium)
               .foregroundStyle(.primary)
             if let subtitle, !subtitle.isEmpty {
-              Text(subtitle)
+              Text(subtitle.uiLocalized)
                 .flowFont(.caption)
                 .foregroundStyle(.secondary)
             }
@@ -203,7 +215,7 @@ struct FlowAdvancedSection<Content: View>: View {
       .buttonStyle(.plain)
       .flowCard()
       .accessibilityAddTraits(.isButton)
-      .accessibilityLabel(isExpanded ? "Hide \(title)" : "Show \(title)")
+      .accessibilityLabel(isExpanded ? "Hide \(title.uiLocalized)" : "Show \(title.uiLocalized)")
 
       if isExpanded {
         VStack(alignment: .leading, spacing: FlowMetrics.groupSpacing - 4) {
@@ -264,7 +276,7 @@ struct FlowSliderRow: View {
           .foregroundStyle(.secondary)
           .frame(width: FlowMetrics.valueWidth * scale, alignment: .trailing)
       }
-      .frame(width: FlowMetrics.controlWidth * scale)
+      .frame(minWidth: FlowMetrics.controlMinimumWidth * scale, idealWidth: FlowMetrics.controlWidth * scale, maxWidth: FlowMetrics.controlWidth * scale)
     }
   }
 }
@@ -300,6 +312,7 @@ struct FlowRowLayout<Trailing: View>: View {
   @ViewBuilder var trailing: Trailing
   @Environment(\.flowTheme) private var theme
   @Environment(\.flowInsideCard) private var insideCard
+  @Environment(\.flowTitleMinimumWidth) private var titleMinimumWidth
 
   var body: some View {
     let row = HStack(alignment: .center, spacing: 14) {
@@ -310,14 +323,16 @@ struct FlowRowLayout<Trailing: View>: View {
           .frame(width: 20)
       }
       VStack(alignment: .leading, spacing: 2) {
-        Text(title)
+        Text(title.uiLocalized)
           .fixedSize(horizontal: false, vertical: true)
         if let caption, !caption.isEmpty {
-          Text(caption).flowFont(.caption).foregroundStyle(.secondary)
+          // A caption that starts with ⚠︎ is a warning for this row and stands out.
+          Text(caption.uiLocalized).flowFont(.caption)
+            .foregroundStyle(caption.hasPrefix("⚠︎") ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.secondary))
             .fixedSize(horizontal: false, vertical: true)
         }
       }
-      .frame(maxWidth: .infinity, alignment: .leading)
+      .frame(minWidth: titleMinimumWidth * max(1, theme.textScale), maxWidth: .infinity, alignment: .leading)
       trailing
         .layoutPriority(1)
     }
@@ -407,10 +422,10 @@ struct FlowLabel: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
-      Text(title)
+      Text(title.uiLocalized)
         .fixedSize(horizontal: false, vertical: true)
       if let caption, !caption.isEmpty {
-        Text(caption).flowFont(.caption).foregroundStyle(.secondary)
+        Text(caption.uiLocalized).flowFont(.caption).foregroundStyle(.secondary)
           .fixedSize(horizontal: false, vertical: true)
       }
     }
@@ -434,7 +449,7 @@ struct FlowNote: View {
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 6) {
       if let systemImage { Image(systemName: systemImage) }
-      Text(text).fixedSize(horizontal: false, vertical: true)
+      Text(text.uiLocalized).fixedSize(horizontal: false, vertical: true)
     }
     .flowFont(.caption)
     .foregroundStyle(tone == .warning ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.secondary))
@@ -449,12 +464,26 @@ struct FlowOption<Value: Hashable>: Identifiable {
   let value: Value
   let title: String
   var systemImage: String?
+  /// Abbreviation used when the full title does not fit (default: first word of a multi-word title).
+  var shortTitle: String?
+  /// Symbol shown alone when even the abbreviation does not fit (only in segmented controls).
+  var compactSymbol: String?
   var id: Value { value }
 
-  init(_ value: Value, _ title: String, systemImage: String? = nil) {
+  init(_ value: Value, _ title: String, systemImage: String? = nil, short: String? = nil, compactSymbol: String? = nil) {
     self.value = value
     self.title = title
     self.systemImage = systemImage
+    self.shortTitle = short
+    self.compactSymbol = compactSymbol
+  }
+
+  /// The abbreviation to try before truncating, nil if it would not be shorter.
+  var abbreviation: String? {
+    if let shortTitle { return shortTitle }
+    let words = title.split(separator: " ")
+    guard words.count > 1, let first = words.first else { return nil }
+    return String(first)
   }
 }
 
@@ -469,51 +498,82 @@ struct FlowSegmented<Value: Hashable>: View {
   @Environment(\.flowTheme) private var theme
   @Environment(\.isEnabled) private var isEnabled
 
+  /// How much of each label fits; the whole control switches together so segments stay consistent.
+  private enum LabelStyle { case full, short, symbol, truncated }
+
+  private var hasShortLabels: Bool { options.contains { $0.abbreviation != nil } }
+  private var allHaveSymbols: Bool { options.allSatisfy { ($0.compactSymbol ?? $0.systemImage) != nil } }
+
   var body: some View {
     let scale = max(1, theme.textScale)
-    let targetHeight = (compact ? 24 : FlowMetrics.controlHeight) * scale
-    let track = HStack(spacing: 2) {
+    let control = ViewThatFits(in: .horizontal) {
+      track(.full)
+      if hasShortLabels { track(.short) }
+      if allHaveSymbols { track(.symbol) }
+      track(.truncated)
+    }
+    .frame(height: (compact ? 24 : FlowMetrics.controlHeight) * scale)
+
+    if let width {
+      // Full width when the row has room; narrower rows shrink the control and its labels
+      // step down to short forms or symbols.
+      control.frame(minWidth: min(width, FlowMetrics.controlMinimumWidth) * scale, idealWidth: width * scale, maxWidth: width * scale)
+    } else {
+      control
+    }
+  }
+
+  private func track(_ style: LabelStyle) -> some View {
+    HStack(spacing: 2) {
       ForEach(options) { option in
         let selected = option.value == selection
         Button {
           withAnimation(theme.animation(.smooth(duration: 0.24))) { selection = option.value }
         } label: {
-          HStack(spacing: 4) {
-            if let symbol = option.systemImage {
-              Image(systemName: symbol)
-                .flowFont(compact ? .caption2 : .caption, weight: .medium)
+          label(option, style: style)
+            .flowFont(compact ? .caption : .callout, weight: selected ? .semibold : .regular)
+            .padding(.horizontal, compact ? 6 : 8)
+            .frame(maxWidth: width != nil ? .infinity : nil, maxHeight: .infinity)
+            .foregroundStyle(selected ? Color.white : Color.primary)
+            .background {
+              if selected {
+                Capsule()
+                  .fill(theme.accent)
+                  .matchedGeometryEffect(id: "selection", in: namespace)
+              }
             }
-            Text(option.title)
-              .lineLimit(1)
-              .truncationMode(.tail)
-          }
-          .flowFont(compact ? .caption : .callout, weight: selected ? .semibold : .regular)
-          .padding(.horizontal, compact ? 6 : 8)
-          .frame(maxWidth: width != nil ? .infinity : nil, maxHeight: .infinity)
-          .foregroundStyle(selected ? Color.white : Color.primary)
-          .background {
-            if selected {
-              Capsule()
-                .fill(theme.accent)
-                .matchedGeometryEffect(id: "selection", in: namespace)
-            }
-          }
-          .contentShape(Capsule())
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        // The full title stays available as tooltip and for VoiceOver when only a short form shows.
+        .help(option.title.uiLocalized)
+        .accessibilityLabel(option.title.uiLocalized)
         .accessibilityAddTraits(selected ? .isSelected : [])
       }
     }
     .padding(2.5)
-    .frame(height: targetHeight)
     .background(Color.primary.opacity(0.06), in: Capsule())
     .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
     .opacity(isEnabled ? 1 : 0.5)
+  }
 
-    if let width {
-      track.frame(width: width * scale)
-    } else {
-      track
+  @ViewBuilder
+  private func label(_ option: FlowOption<Value>, style: LabelStyle) -> some View {
+    switch style {
+    case .full:
+      HStack(spacing: 4) {
+        if let symbol = option.systemImage {
+          Image(systemName: symbol).flowFont(compact ? .caption2 : .caption, weight: .medium)
+        }
+        Text(option.title.uiLocalized).lineLimit(1)
+      }
+      .fixedSize()
+    case .short:
+      Text((option.abbreviation ?? option.title).uiLocalized).lineLimit(1).fixedSize()
+    case .symbol:
+      Image(systemName: option.compactSymbol ?? option.systemImage ?? "circle").fixedSize()
+    case .truncated:
+      Text((option.abbreviation ?? option.title).uiLocalized).lineLimit(1).truncationMode(.tail)
     }
   }
 }
@@ -543,7 +603,7 @@ struct FlowPicker<Value: Hashable>: View {
             if let symbol = option.systemImage {
               Image(systemName: symbol)
             }
-            Text(option.title)
+            Text(option.title.uiLocalized)
             if option.value == selection {
               Spacer()
               Image(systemName: "checkmark")
@@ -558,18 +618,27 @@ struct FlowPicker<Value: Hashable>: View {
             .flowFont(.caption, weight: .medium)
             .foregroundStyle(theme.accent)
         }
-        Text(selectedOption?.title ?? fallbackTitle ?? "—")
-          .flowFont(.callout, weight: .medium)
-          .foregroundStyle(.primary)
-          .lineLimit(1)
-          .truncationMode(.tail)
+        // Full title if it fits, else its abbreviation, else truncated.
+        ViewThatFits(in: .horizontal) {
+          Text((selectedOption?.title ?? fallbackTitle ?? "—").uiLocalized).lineLimit(1).fixedSize()
+          if let short = selectedOption?.abbreviation {
+            Text(short.uiLocalized).lineLimit(1).fixedSize()
+          }
+          Text((selectedOption?.abbreviation ?? selectedOption?.title ?? fallbackTitle ?? "—").uiLocalized)
+            .lineLimit(1)
+            .truncationMode(.tail)
+        }
+        .flowFont(.callout, weight: .medium)
+        .foregroundStyle(.primary)
+        .help(selectedOption?.title.uiLocalized ?? "")
         Spacer(minLength: 4)
         Image(systemName: "chevron.up.chevron.down")
           .flowFont(.caption2, weight: .semibold)
           .foregroundStyle(.secondary)
       }
       .padding(.horizontal, 12)
-      .frame(width: width * scale, height: FlowMetrics.controlHeight * scale)
+      .frame(minWidth: min(width, FlowMetrics.controlMinimumWidth) * scale, idealWidth: width * scale, maxWidth: width * scale)
+      .frame(height: FlowMetrics.controlHeight * scale)
       .background(Color.primary.opacity(0.06), in: Capsule())
       .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
       .contentShape(Capsule())
@@ -659,9 +728,9 @@ struct FlowEmptyState: View {
       Image(systemName: symbol)
         .flowFont(size: 26, weight: .light)
         .foregroundStyle(.secondary)
-      Text(title).flowFont(.headline)
+      Text(title.uiLocalized).flowFont(.headline)
       if let message {
-        Text(message).flowFont(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        Text(message.uiLocalized).flowFont(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
       }
     }
     .frame(maxWidth: .infinity)

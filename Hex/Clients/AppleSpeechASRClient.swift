@@ -37,7 +37,7 @@ actor AppleSpeechASRClient {
 		for language in ["de", "en"] {
 			let module = transcriber(language: language, punctuation: true)
 			guard await AssetInventory.status(forModules: [module]) != .unsupported else {
-				throw NSError(domain: "AppleSpeech", code: 1, userInfo: [NSLocalizedDescriptionKey: "Apple speech recognition does not support \(language) on this Mac."])
+				throw NSError(domain: "AppleSpeech", code: 1, userInfo: [NSLocalizedDescriptionKey: String(localized: "Apple speech recognition does not support \(language) on this Mac.")])
 			}
 			if let request = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
 				progress(request.progress)
@@ -53,7 +53,7 @@ actor AppleSpeechASRClient {
 		guard !samples.isEmpty else { return EngineResult(text: "") }
 		let module = transcriber(language: options.language, punctuation: options.punctuation == .natural)
 		guard await AssetInventory.status(forModules: [module]) == .installed else {
-			throw NSError(domain: "AppleSpeech", code: 2, userInfo: [NSLocalizedDescriptionKey: "Apple speech assets are not installed. Install the model first."])
+			throw NSError(domain: "AppleSpeech", code: 2, userInfo: [NSLocalizedDescriptionKey: String(localized: "Apple speech assets are not installed. Install the model first.")])
 		}
 		let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module])
 			?? AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
@@ -113,7 +113,7 @@ actor AppleSpeechASRClient {
 		samples.withUnsafeBufferPointer { input.floatChannelData![0].update(from: $0.baseAddress!, count: samples.count) }
 		if format == source { return input }
 		guard let converter = AVAudioConverter(from: source, to: format) else {
-			throw NSError(domain: "AppleSpeech", code: 3, userInfo: [NSLocalizedDescriptionKey: "Unsupported audio format for Apple speech recognition."])
+			throw NSError(domain: "AppleSpeech", code: 3, userInfo: [NSLocalizedDescriptionKey: String(localized: "Unsupported audio format for Apple speech recognition.")])
 		}
 		let capacity = AVAudioFrameCount(Double(samples.count) * format.sampleRate / 16_000) + 1_024
 		let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity)!

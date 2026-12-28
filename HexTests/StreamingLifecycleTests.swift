@@ -341,6 +341,37 @@ final class StreamingLifecycleTests: XCTestCase {
     XCTAssertEqual(count, 0)
   }
 
+  func testAStreamingSessionGoesIntoTheHistoryAndLastTranscript() async {
+    let probe = StreamingClientProbe()
+    let store = makeStore(probe: probe)
+    store.exhaustivity = .off
+    store.state.$hexSettings.withLock { $0.saveTranscriptionHistory = true }
+    await store.send(.hotKeyPressed)
+    await probe.waitForStart()
+    await probe.emit(.transcript(" Hallo Welt, das ist gestreamt. "))
+    await store.receive(\.streamingEvent)
+    await probe.emit(.finished)
+    await store.receive(\.streamingEvent)
+    await store.finish()
+    XCTAssertEqual(store.state.transcriptionHistory.history.first?.text, "Hallo Welt, das ist gestreamt.")
+    XCTAssertEqual(store.state.lastTranscript?.text, "Hallo Welt, das ist gestreamt.")
+  }
+
+  func testTheTypistReportsTheWholeSessionText() async {
+    let typist = Typist(method: .keyboard, adapt: false, appSwitch: .pause, targetApp: nil, sink: nil, environment: .init(
+      frontmostApp: { nil },
+      textBeforeCursor: { _ in nil },
+      type: { _, _ in },
+      deleteBackward: { _ in },
+      copyToClipboard: { _ in }
+    ))
+    _ = await typist.type("Erster Satz.", startsSegment: true)
+    await typist.beginSegment()
+    _ = await typist.type(" Zweiter Satz.", startsSegment: true)
+    let text = await typist.sessionText
+    XCTAssertEqual(text, "Erster Satz. Zweiter Satz.")
+  }
+
   // MARK: - Helpers
 
   private func makeStore(probe: StreamingClientProbe, clock: TestClock<Duration> = TestClock()) -> TestStoreOf<TranscriptionFeature> {

@@ -59,7 +59,8 @@ private struct DictationBoxContent: View {
   @Environment(\.flowTheme) private var theme
   @State private var isHovering = false
   /// Natural height of the AI diff text (the panel never reserves more).
-  @State private var diffTextHeight: CGFloat = 0
+  /// Changes touched by the selection in the AI comparison.
+  @State private var selectedChanges: [Int] = []
 
   private var look: DictationBoxAppearance { store.hexSettings.appearance.dictationBox }
   private var config: DictationBoxConfig { store.hexSettings.dictationBoxConfig }
@@ -175,7 +176,7 @@ private struct DictationBoxContent: View {
           }
         }
         HStack(spacing: 8) {
-          Text(store.lastAction.isEmpty ? " " : store.lastAction)
+          Text(store.lastAction.isEmpty ? " " : store.lastAction.uiLocalized)
             .flowFont(.caption)
             .foregroundStyle(.secondary)
             .lineLimit(1)
@@ -344,7 +345,7 @@ private struct DictationBoxContent: View {
         Button {
           store.send(.tapeSetRecordMode(mode))
         } label: {
-          Text(mode.displayName)
+          Text(mode.displayName.uiLocalized)
             .flowFont(.caption2, weight: selected ? .semibold : .medium)
             .lineLimit(1)
             .fixedSize()
@@ -369,16 +370,16 @@ private struct DictationBoxContent: View {
           store.send(.tapeSetRecordMode(mode))
         } label: {
           if store.tape.recordMode == mode {
-            Label(mode.displayName, systemImage: "checkmark")
+            Label(mode.displayName.uiLocalized, systemImage: "checkmark")
           } else {
-            Text(mode.displayName)
+            Text(mode.displayName.uiLocalized)
           }
         }
         .help(mode.helpText)
       }
     } label: {
       HStack(spacing: 3) {
-        Text(store.tape.recordMode.displayName)
+        Text(store.tape.recordMode.displayName.uiLocalized)
           .flowFont(.caption2, weight: .semibold)
           .lineLimit(1)
         Image(systemName: "chevron.down")
@@ -542,7 +543,7 @@ private struct DictationBoxContent: View {
     .buttonStyle(.plain)
     .disabled(disabled)
     .help(help)
-    .accessibilityLabel(help)
+    .accessibilityLabel(help.uiLocalized)
   }
 
   private var tapeMoreMenu: some View {
@@ -628,7 +629,7 @@ private struct DictationBoxContent: View {
           Button {
             store.send(.tapeSetViewMode(mode))
           } label: {
-            Text(mode.displayName)
+            Text(mode.displayName.uiLocalized)
               .flowFont(.caption2, weight: selected ? .semibold : .medium)
               .foregroundStyle(selected ? Color.white : Color.secondary)
               .padding(.horizontal, 8)
@@ -661,7 +662,7 @@ private struct DictationBoxContent: View {
   private var tapeFooter: some View {
     HStack(spacing: 8) {
       let summary: String = {
-        if !store.lastAction.isEmpty { return store.lastAction }
+        if !store.lastAction.isEmpty { return store.lastAction.uiLocalized }
         if store.tape.hasAudio {
           return "Full tape · \(DictationBoxFeature.formatTapeTime(store.tape.durationSec))"
         }
@@ -904,7 +905,7 @@ private struct DictationBoxContent: View {
   @ViewBuilder
   private var fontItems: some View {
     ForEach(BoxTextStyle.fontChoices, id: \.name) { choice in
-      Button(choice.title) { store.send(.setFont(choice.name)) }
+      Button(choice.title.uiLocalized) { store.send(.setFont(choice.name)) }
     }
   }
 
@@ -1004,7 +1005,7 @@ private struct DictationBoxContent: View {
             Button {
               store.send(.aiTapped(style.id))
             } label: {
-              Label(style.name, systemImage: style.symbol)
+              Label(style.name.uiLocalized, systemImage: style.symbol)
             }
           }
         }
@@ -1079,9 +1080,9 @@ private struct DictationBoxContent: View {
         } label: {
           let label = "Original: \(origin.name)"
           if store.destination == .origin {
-            Label(label, systemImage: "checkmark")
+            Label(label.uiLocalized, systemImage: "checkmark")
           } else {
-            Label(label, systemImage: "arrow.uturn.left")
+            Label(label.uiLocalized, systemImage: "arrow.uturn.left")
           }
         }
       }
@@ -1091,9 +1092,9 @@ private struct DictationBoxContent: View {
         } label: {
           let label = "Active: \(front.name)"
           if store.destination == .frontmost {
-            Label(label, systemImage: "checkmark")
+            Label(label.uiLocalized, systemImage: "checkmark")
           } else {
-            Label(label, systemImage: "arrow.up.forward.app")
+            Label(label.uiLocalized, systemImage: "arrow.up.forward.app")
           }
         }
       }
@@ -1204,12 +1205,12 @@ private struct DictationBoxContent: View {
           Button {
             store.send(.aiTapped(style.id))
           } label: {
-            Label(style.name, systemImage: style.symbol)
+            Label(style.name.uiLocalized, systemImage: style.symbol)
           }
         }
       } label: {
         if showLabels {
-          Label(store.targetSettings.postProcessing.boxStyle.name, systemImage: "sparkles")
+          Label(store.targetSettings.postProcessing.boxStyle.name.uiLocalized, systemImage: "sparkles")
             .flowFont(.caption, weight: .medium)
         } else {
           Image(systemName: "sparkles")
@@ -1272,15 +1273,27 @@ private struct DictationBoxContent: View {
           .foregroundStyle(.secondary)
           .lineLimit(1)
           .fixedSize()
-        if let issue = store.aiIssues.first {
-          Label(issue.explanation, systemImage: "exclamationmark.triangle.fill")
+        if !store.aiIssues.isEmpty {
+          Label("AI check failed", systemImage: "exclamationmark.triangle.fill")
             .flowFont(.caption)
             .foregroundStyle(.orange)
             .lineLimit(1)
             .truncationMode(.tail)
-            .help(issue.explanation)
         }
         Spacer(minLength: 4)
+        if !selectedChanges.isEmpty {
+          Button {
+            store.send(.aiChangesKeptOriginal(selectedChanges))
+            selectedChanges = []
+          } label: {
+            Label("Keep original", systemImage: "text.badge.checkmark")
+              .labelStyle(.titleAndIcon)
+              .lineLimit(1)
+          }
+          .buttonStyle(.flowQuiet)
+          .fixedSize()
+          .help("Use the original text for the selected changes")
+        }
         Button {
           store.send(.aiRevertTapped)
         } label: {
@@ -1292,44 +1305,20 @@ private struct DictationBoxContent: View {
         .fixedSize()
         .help("Restore the text from before the AI run")
       }
-      ScrollView {
-        diffTextView
-          .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { diffTextHeight = $0 }
-      }
-      .scrollBounceBehavior(.basedOnSize)
-      .frame(height: min(max(diffTextHeight, 14), 88 * look.clampedScale))
+      AIDiffTextView(
+        pieces: store.aiPieces,
+        reverted: store.aiKeptOriginal,
+        font: .systemFont(ofSize: (FlowTextStyle.baseSize(.callout) * theme.textScale).rounded()),
+        maxHeight: 88 * look.clampedScale,
+        onToggle: { store.send(.aiChangeToggled($0)) },
+        onSelect: { selectedChanges = $0 }
+      )
+      .help("Click a change to keep the original.")
     }
     .padding(.horizontal, 12)
     .padding(.vertical, 8)
     .flowSurface(RoundedRectangle(cornerRadius: FlowMetrics.panelRadius, style: .continuous), highlighted: true)
     .padding(.horizontal, 10)
-  }
-
-  private var diffTextView: some View {
-    Text(diffText)
-      .flowFont(.callout)
-      .textSelection(.enabled)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .fixedSize(horizontal: false, vertical: true)
-  }
-
-  private var diffText: AttributedString {
-    var result = AttributedString()
-    for segment in WordDiff.diff(store.aiOriginalText, store.aiResultText) {
-      var part = AttributedString(segment.text + " ")
-      switch segment.kind {
-      case .same:
-        part.foregroundColor = .secondary
-      case .removed:
-        part.foregroundColor = .red
-        part.strikethroughStyle = .single
-      case .added:
-        part.foregroundColor = .green
-        part.backgroundColor = .green.opacity(0.12)
-      }
-      result += part
-    }
-    return result
   }
 
   private func toolButton(_ symbol: String, _ help: String, active: Bool = false, action: @escaping () -> Void) -> some View {
@@ -1343,14 +1332,14 @@ private struct DictationBoxContent: View {
     }
     .buttonStyle(.plain)
     .help(help)
-    .accessibilityLabel(help)
+    .accessibilityLabel(help.uiLocalized)
   }
 
   // MARK: Footer
 
   private var footer: some View {
     HStack(spacing: 8) {
-      Text(store.lastAction.isEmpty ? " " : store.lastAction)
+      Text(store.lastAction.isEmpty ? " " : store.lastAction.uiLocalized)
         .flowFont(.callout)
         .foregroundStyle(.secondary)
         .lineLimit(1)
@@ -1375,7 +1364,7 @@ private struct DictationBoxContent: View {
     VStack(alignment: .leading, spacing: 10) {
       Text(store.learnCandidates.count == 1 ? "Always replace?" : "Always replace these \(store.learnCandidates.count)?")
         .flowFont(.headline)
-      Text("You corrected this by hand before. Ticked pairs are replaced from now on; unticked ones are not suggested again.")
+      Text("You corrected these before; ticked pairs are replaced.")
         .flowFont(.caption)
         .foregroundStyle(.secondary)
       ScrollView {

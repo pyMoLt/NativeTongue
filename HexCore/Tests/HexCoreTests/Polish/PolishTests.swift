@@ -6,6 +6,17 @@ final class PolishGuardTests: XCTestCase {
 		PolishGuard.check(original: original, result: result, strictness: strictness, lengthTolerancePercent: 25, protectedTerms: terms).map(\.kind)
 	}
 
+	func testEnglishTextGetsALanguageNoteAndGermanTextNone() {
+		XCTAssertTrue(PolishPrompt.languageNote(for: "so I just wanted to let you know that the delivery is delayed until next tuesday", translating: false).contains("English"))
+		XCTAssertEqual(PolishPrompt.languageNote(for: "also ich wollte nur sagen dass das Meeting morgen nicht stattfindet", translating: false), "")
+		XCTAssertEqual(PolishPrompt.languageNote(for: "so I just wanted to let you know that the delivery is delayed until next tuesday", translating: true), "")
+	}
+
+	func testARepeatedInputMarkerBeforeTheAnswerIsRemoved() {
+		let output = "<<<\nDie Lieferung wird bis nächsten Dienstag verzögert."
+		XCTAssertEqual(PolishOutputSanitizer.clean(output, input: "The delivery is delayed until next Tuesday."), "Die Lieferung wird bis nächsten Dienstag verzögert.")
+	}
+
 	func testCleanEditPasses() {
 		XCTAssertEqual(check("der patient bekommt 2,5 mg rivaroxaban und keine weiteren medikamente", "Der Patient bekommt 2,5 mg Rivaroxaban und keine weiteren Medikamente."), [])
 	}
@@ -155,6 +166,14 @@ final class PolishPromptTests: XCTestCase {
 		XCTAssertEqual(decoded.autoStyle.strictness, .strict)
 		XCTAssertEqual(decoded.style(id: AIStyleCatalog.taskID).strictness, .keyFacts)
 		XCTAssertTrue(decoded.editedStyles.isEmpty)
+		XCTAssertTrue(decoded.acceleratedModels.isEmpty)
+	}
+
+	func testAcceleratedModelsRoundTrip() throws {
+		var settings = PostProcessingSettings()
+		settings.acceleratedModels = ["gemma4-e4b-4bit"]
+		let again = try JSONDecoder().decode(PostProcessingSettings.self, from: JSONEncoder().encode(settings))
+		XCTAssertEqual(again.acceleratedModels, ["gemma4-e4b-4bit"])
 	}
 
 	func testPre26SettingsMoveOntoStyles() throws {
@@ -213,8 +232,52 @@ final class PolishChunkerTests: XCTestCase {
 		let text = [paragraph, paragraph, paragraph].joined(separator: "\n\n")
 		let chunks = PolishChunker.chunks(text, maxWords: 100)
 		XCTAssertGreaterThan(chunks.count, 1)
-		XCTAssertTrue(chunks.allSatisfy { PolishGuard.words($0).count <= 100 })
+		// The size is a guide: sections end at the next sentence or paragraph end, never past twice the size.
+		XCTAssertTrue(chunks.allSatisfy { PolishGuard.words($0).count <= 200 })
+		XCTAssertTrue(chunks.allSatisfy { $0.hasSuffix(".") })
 		XCTAssertEqual(chunks.flatMap { PolishGuard.words($0) }.count, PolishGuard.words(text).count)
+	}
+
+	/// Decimals, dates and abbreviations are no sentence ends, so a section never ends inside them.
+	func testSectionsNeverEndInsideNumbersOrAbbreviations() {
+		let sentence = "Der Patient bekommt 2.5 mg Ramipril am 14.3. um 9 Uhr, z. B. nach dem Frühstück mit Dr. Meier. "
+		let text = String(repeating: sentence, count: 12)
+		let split = PolishChunker.split(text, maxWords: 40)
+		XCTAssertGreaterThan(split.chunks.count, 2)
+		for chunk in split.chunks {
+			XCTAssertTrue(chunk.hasSuffix("Meier."), chunk)
+			XCTAssertTrue(chunk.hasPrefix("Der Patient"), chunk)
+		}
+		XCTAssertEqual(PolishChunker.join(split.chunks, separators: split.separators), text.trimmingCharacters(in: .whitespaces))
+	}
+
+	/// Once the size is reached, a paragraph end shortly after is preferred to the next sentence end.
+	func testAParagraphEndShortlyAfterIsPreferred() {
+		let sentence = "Hier steht ein ganz normaler Satz mit zehn Wörtern drin. "
+		let first = String(repeating: sentence, count: 6).trimmingCharacters(in: .whitespaces)
+		let second = String(repeating: sentence, count: 6).trimmingCharacters(in: .whitespaces)
+		let text = first + "\n\n" + second
+		let split = PolishChunker.split(text, maxWords: 50, hardMaxWords: 200)
+		XCTAssertEqual(split.chunks, [first, second])
+		XCTAssertEqual(split.separators, ["\n\n", ""])
+	}
+
+	/// Text without any punctuation is cut between words, never past the hard limit.
+	func testTextWithoutPunctuationIsCutAtTheHardLimit() {
+		let text = Array(repeating: "wort", count: 500).joined(separator: " ")
+		let split = PolishChunker.split(text, maxWords: 100)
+		XCTAssertGreaterThan(split.chunks.count, 1)
+		XCTAssertTrue(split.chunks.allSatisfy { PolishGuard.words($0).count <= 200 })
+		XCTAssertEqual(PolishChunker.join(split.chunks, separators: split.separators), text)
+	}
+
+	/// A very small rest joins the section before it; line breaks inside a paragraph stay as they were.
+	func testSmallRestJoinsThePreviousSectionAndLineBreaksStay() {
+		let sentence = "Ein Satz mit genau acht Wörtern steht hier.\n"
+		let text = String(repeating: sentence, count: 13) + "Kurz."
+		let split = PolishChunker.split(text, maxWords: 50)
+		XCTAssertFalse(split.chunks.contains("Kurz."))
+		XCTAssertEqual(PolishChunker.join(split.chunks, separators: split.separators), text)
 	}
 
 	/// A long paragraph split at sentences must not gain paragraph breaks.
@@ -260,7 +323,7 @@ final class AIStyleCatalogTests: XCTestCase {
 		XCTAssertEqual(AIStyleCatalog.builtIn(id: "clean")?.instruction, PolishPrompt.defaultClean)
 		// Numbers and negations of a fact list are checked; the length is not (key-facts mode).
 		XCTAssertEqual(AIStyleCatalog.builtIn(id: "key-facts")?.strictness, .keyFacts)
-		XCTAssertTrue(AIStyleCatalog.builtIn(id: "clean")!.chunked)
+		XCTAssertEqual(AIStyleCatalog.builtIn(id: "clean")!.longTextForm, .sections)
 	}
 
 	func testOneOffInstruction() {
@@ -351,5 +414,61 @@ final class ContextAnalyzerTests: XCTestCase {
 		XCTAssertEqual(decoded.use, .off)
 		XCTAssertEqual(decoded.characters, 1000)
 		XCTAssertFalse(decoded.terms)
+	}
+}
+
+/// The check as a share of kept items per check mode.
+final class PolishGuardScoreTests: XCTestCase {
+	private func kinds(_ original: String, _ result: String, _ strictness: GuardStrictness, lenient: Bool = false, translates: Bool = false) -> Set<PolishGuardIssue.Kind> {
+		Set(PolishGuard.check(original: original, result: result, strictness: strictness, lengthTolerancePercent: 40, lenient: lenient, allowsLanguageChange: translates).map(\.kind))
+	}
+
+	func testNeighbouringNumbersThatSpellAnOriginalNumberAreKept() {
+		let original = "Wir nehmen das Modell Gemma 412b und vergleichen es mit der 426b-Variante im Test morgen."
+		let result = "Wir nehmen das Modell Gemma 4 12B und vergleichen es mit der 4 26B-Variante im Test morgen."
+		XCTAssertEqual(kinds(original, result, .strict), [])
+	}
+
+	func testAnswerInAnotherLanguageFailsUnlessTheStyleTranslates() {
+		let original = "Ich würde den Neuversuch eher nur für den Literal-Modus einbauen, weil das dort ein bisschen länger dauern darf und die Diktate sichtbar bleiben."
+		let english = "I would rather only include the new attempt for the Literal mode, because it may take a bit longer there and the dictations stay visible."
+		XCTAssertTrue(kinds(original, english, .strict).contains(.languageChanged))
+		XCTAssertTrue(kinds(original, english, .keyFacts).contains(.languageChanged))
+		XCTAssertFalse(kinds(original, english, .keyFacts, translates: true).contains(.languageChanged))
+		XCTAssertFalse(kinds(original, english, .numbersOnly).contains(.languageChanged))
+	}
+
+	func testSummariesMayDropNegatedSideRemarksButNotNegatedFacts() {
+		let original = "Ich weiß nicht genau, wann das war. Das Release kommt am 14. März. Die Tests übernimmt Frau Weber. Eine neue Umfrage machen wir nicht."
+		let summary = "- Release am 14. März\n- Frau Weber übernimmt die Tests\n- Keine neue Umfrage"
+		XCTAssertEqual(kinds(original, summary, .keyFacts), [])
+		let inverted = "- Release am 14. März\n- Frau Weber übernimmt die Tests\n- Neue Umfrage machen wir"
+		XCTAssertTrue(kinds(original, inverted, .keyFacts).contains(.negationChanged))
+	}
+
+	func testSummariesKeepMostNumbersAndInventNone() {
+		let original = "Budget 500 Euro, Termin am 3. Mai, Raum 12, Gruppe 7 und Beginn um 9 Uhr. Das Team trifft sich danach."
+		XCTAssertEqual(kinds(original, "- Budget 500 Euro\n- Termin am 3. Mai\n- Raum 12\n- Gruppe 7", .keyFacts), [])
+		XCTAssertTrue(kinds(original, "- Budget 500 Euro\n- Termin am 3. Mai", .keyFacts).contains(.numberChanged))
+		XCTAssertTrue(kinds(original, "- Budget 600 Euro\n- Termin am 3. Mai\n- Raum 12\n- Gruppe 7\n- Beginn 9 Uhr", .keyFacts).contains(.numberChanged))
+	}
+
+	func testStrictFallsBackEarlyButToleratesOneSlipInALongText() {
+		let sentences = (1 ... 30).map { "Messung \($0) ergab den Wert \($0 * 3) im Labor." }
+		let original = sentences.joined(separator: " ")
+		var kept = sentences
+		kept[10] = "Messung 11 ergab den Wert im Labor."
+		XCTAssertFalse(kinds(original, kept.joined(separator: " "), .strict, lenient: true).contains(.numberChanged))
+		var lost = sentences
+		for i in [3, 10, 20] { lost[i] = "Messung ergab einen Wert im Labor." }
+		XCTAssertTrue(kinds(original, lost.joined(separator: " "), .strict, lenient: true).contains(.numberChanged))
+		// A short dictation has no room: one lost dose fails.
+		XCTAssertTrue(kinds("Bitte 2,5 mg Apixaban geben und morgen kontrollieren.", "Bitte Apixaban geben und morgen kontrollieren.", .strict).contains(.numberChanged))
+	}
+
+	func testListNumbersAreLayoutNotInventedNumbers() {
+		let original = "Wir müssen den Vertrag prüfen, die Rechnung über 400 Euro bezahlen und den Termin verschieben."
+		let note = "1. Vertrag prüfen\n2. Rechnung über 400 Euro bezahlen\n3. Termin verschieben"
+		XCTAssertEqual(kinds(original, note, .keyFacts), [])
 	}
 }

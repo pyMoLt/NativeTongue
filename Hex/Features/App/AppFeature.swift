@@ -24,6 +24,7 @@ struct AppFeature {
     case files
     case history
     case settings
+    case performance
     case remappings
     case appearance
     case about
@@ -54,6 +55,8 @@ struct AppFeature {
 		var activity = ActivityStatus()
 		/// Power adapter (true) or battery; updated by IOKit notifications, not polling.
 		var isOnACPower = true
+		/// Low Power Mode, heat and the "ignore this time" choice, mirrored from `PowerSourceMonitor`.
+		var performanceEnvironment = PerformanceEnvironment.current
 		var isOnboardingPresented = false
 		@Shared(.hexSettings) var hexSettings: HexSettings
 		@Shared(.modelBootstrapState) var modelBootstrapState: ModelBootstrapState
@@ -85,6 +88,8 @@ struct AppFeature {
     case unloadLanguageModel
     case resetUsageStats
     case powerSourceChanged(Bool)
+    case performanceEnvironmentChanged(PerformanceEnvironment)
+    case ignoreSystemLowPower(Bool)
     case presentOnboarding(Bool)
     case finishOnboarding
     case lexiconMigrated
@@ -387,6 +392,15 @@ struct AppFeature {
         state.isOnACPower = onAC
         return .none
 
+      case let .performanceEnvironmentChanged(environment):
+        state.performanceEnvironment = environment
+        return .none
+
+      case let .ignoreSystemLowPower(ignores):
+        PowerSourceMonitor.shared.setIgnoresSystemLowPower(ignores)
+        state.performanceEnvironment = PerformanceEnvironment.current
+        return .none
+
       case let .presentOnboarding(presented):
         state.isOnboardingPresented = presented
         return .none
@@ -435,7 +449,7 @@ struct AppFeature {
         return .run { _ in
           await MainActor.run {
             let alert = NSAlert()
-            alert.messageText = "Import failed"
+            alert.messageText = String(localized: "Import failed")
             alert.informativeText = message
             alert.runModal()
           }
@@ -485,8 +499,16 @@ struct AppFeature {
     return .run { send in
       let monitor = PowerSourceMonitor.shared
       await send(.powerSourceChanged(monitor.isOnACPower))
-      for await onAC in monitor.changes() {
-        await send(.powerSourceChanged(onAC))
+      await send(.performanceEnvironmentChanged(monitor.environment))
+      @Shared(.hexSettings) var hexSettings: HexSettings
+      await LowEnergySpeechModel.refresh(hexSettings.performance.lowEnergyASRModel)
+      await withTaskGroup(of: Void.self) { group in
+        group.addTask {
+          for await onAC in monitor.changes() { await send(.powerSourceChanged(onAC)) }
+        }
+        group.addTask {
+          for await environment in monitor.environmentChanges() { await send(.performanceEnvironmentChanged(environment)) }
+        }
       }
     }
   }
@@ -501,7 +523,7 @@ struct AppFeature {
   /// Pure shortcut matcher used by the global event monitor and unit tests.
   static func globalShortcutAction(for keyEvent: KeyEvent, settings: HexSettings) -> Action? {
     guard let key = keyEvent.key else { return nil }
-    if settings.postProcessing.enabled, settings.postProcessing.commandModeEnabled,
+    if settings.postProcessing.isAIAvailable, settings.postProcessing.commandModeEnabled,
        let hk = settings.commandModeHotkey, hk.matches(key: key, modifiers: keyEvent.modifiers) {
       return .commandModeTriggered
     }
@@ -647,10 +669,10 @@ struct AppFeature {
           let restore = await MainActor.run { () -> Bool in
             NSApp.activate(ignoringOtherApps: true)
             let alert = NSAlert()
-            alert.messageText = "Restore unsent dictation?"
-            alert.informativeText = "The dictation box was neither inserted nor discarded (\(BoxTextEditing.wordCount(draft.string)) words). The text is stored only on this Mac."
-            alert.addButton(withTitle: "Restore")
-            alert.addButton(withTitle: "Discard")
+            alert.messageText = String(localized: "Restore unsent dictation?")
+            alert.informativeText = String(localized: "The dictation box was neither inserted nor discarded (\(BoxTextEditing.wordCount(draft.string)) words). The text is stored only on this Mac.")
+            alert.addButton(withTitle: String(localized: "Restore"))
+            alert.addButton(withTitle: String(localized: "Discard"))
             return alert.runModal() == .alertFirstButtonReturn
           }
           for recording in pending { try? store.remove(recording) }
@@ -667,15 +689,15 @@ struct AppFeature {
           NSApp.activate(ignoringOtherApps: true)
           let alert = NSAlert()
           alert.alertStyle = .warning
-          alert.messageText = "Unfinished local dictation found"
+          alert.messageText = String(localized: "Unfinished local dictation found")
           let countDescription = pending.count == 1
-            ? "One interrupted recording is still stored on this Mac."
-            : "\(pending.count) interrupted recordings are still stored on this Mac."
+            ? String(localized: "One interrupted recording is still stored on this Mac.")
+            : String(localized: "\(pending.count) interrupted recordings are still stored on this Mac.")
           let dateString = DateFormatter.localizedString(from: newest.createdAt, dateStyle: .medium, timeStyle: .short)
-          alert.informativeText = "\(countDescription) The newest is from \(dateString). Recovering will transcribe it locally."
-          alert.addButton(withTitle: "Recover newest")
-          alert.addButton(withTitle: "Later")
-          alert.addButton(withTitle: "Discard all")
+          alert.informativeText = String(localized: "\(countDescription) The newest is from \(dateString). Recovering will transcribe it locally.")
+          alert.addButton(withTitle: String(localized: "Recover newest"))
+          alert.addButton(withTitle: String(localized: "Later"))
+          alert.addButton(withTitle: String(localized: "Discard all"))
           return alert.runModal()
         }
 

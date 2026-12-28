@@ -139,6 +139,11 @@ struct DictationBoxFeature {
     /// Box text before the last AI run (diff "before" side).
     var aiOriginalText = ""
     var aiResultText = ""
+    /// Changes of the AI result that show the original text instead.
+    var aiKeptOriginal: Set<Int> = []
+
+    /// The AI result in pieces against the text before the AI run.
+    var aiPieces: [HunkDiff.Piece] { HunkDiff.pieces(original: aiOriginalText, ai: aiResultText) }
     var aiIssues: [PolishGuardIssue] = []
     var isShowingDiff = false
     /// Command Mode: the box holds a selection from another app; a
@@ -165,7 +170,7 @@ struct DictationBoxFeature {
 
     /// The ✨ button is offered when AI post-processing and the box button are on.
     var offersAI: Bool {
-      hexSettings.postProcessing.enabled && hexSettings.postProcessing.boxButtonEnabled
+      hexSettings.postProcessing.isAIAvailable && hexSettings.postProcessing.boxButtonEnabled
     }
 
     /// True when the standalone Audio-Tape box style is active.
@@ -256,6 +261,10 @@ struct DictationBoxFeature {
     case aiCancelTapped
     case diffToggled
     case aiRevertTapped
+    /// Switches one change between the AI version and the original.
+    case aiChangeToggled(Int)
+    /// Keeps the original for these changes (a selection in the comparison).
+    case aiChangesKeptOriginal([Int])
     // Tape mode (standalone 4th box style)
     case tapeInstalledModelsLoaded([String])
     case tapeApplied(TapeSyncPayload)
@@ -331,7 +340,7 @@ struct DictationBoxFeature {
         state.mode = mode
         state.language = state.hexSettings.outputLanguage ?? "de"
         state.$isDictationBoxPresented.withLock { $0 = true }
-        state.lastAction = targetAppName.map { "Target: \($0)" } ?? ""
+        state.lastAction = targetAppName.map { String(localized: "Target: \($0)") } ?? ""
         let captureEffect: Effect<Action> = isTesting ? .none : .run { [targetBundleID, targetAppName] send in
           let captured = await MainActor.run {
             DictationTargetTracker.shared.captureOrigin(fallbackBundleID: targetBundleID, fallbackAppName: targetAppName)
@@ -491,6 +500,20 @@ struct DictationBoxFeature {
         state.isShowingDiff.toggle()
         return .none
 
+      case let .aiChangeToggled(change):
+        guard state.aiPhase == .done else { return .none }
+        if state.aiKeptOriginal.contains(change) {
+          state.aiKeptOriginal.remove(change)
+        } else {
+          state.aiKeptOriginal.insert(change)
+        }
+        return applyAIChoices(&state)
+
+      case let .aiChangesKeptOriginal(changes):
+        guard state.aiPhase == .done, !changes.isEmpty else { return .none }
+        state.aiKeptOriginal.formUnion(changes)
+        return applyAIChoices(&state)
+
       case .aiRevertTapped:
         guard state.aiPhase == .done else { return .none }
         if let previous = state.snapshots.popLast() { state.text = previous }
@@ -547,7 +570,7 @@ struct DictationBoxFeature {
       case let .applySuggestion(term):
         guard let suggestion = state.suggestion else { return .none }
         replace(&state, range: suggestion.range, with: term, learnFrom: suggestion.original ?? suggestion.word)
-        state.lastAction = "“\(suggestion.word)” → “\(term)”"
+        state.lastAction = String(localized: "“\(suggestion.word)” → “\(term)”")
         return saveDraft(state)
 
       case .revertCorrection:
@@ -565,7 +588,7 @@ struct DictationBoxFeature {
         }()
         let restored = needsLeadingSpace ? " \(spoken)" : spoken
         replace(&state, range: suggestion.range, with: restored, learnFrom: nil)
-        state.lastAction = "Reverted to “\(spoken)”"
+        state.lastAction = String(localized: "Reverted to “\(spoken)”")
         return saveDraft(state)
 
       case let .insertSnippet(snippet):
@@ -575,7 +598,7 @@ struct DictationBoxFeature {
         let target = BoxTextEditing.clamp(state.selection, length: state.text.length)
         insert(&state, attributed, at: target)
         state.hadText = true
-        state.lastAction = "Snippet: “\(snippet.trigger)”"
+        state.lastAction = String(localized: "Snippet: “\(snippet.trigger)”")
         return .merge(settle(&state), saveDraft(state))
 
       case let .snippetsLoaded(snippets):
@@ -611,7 +634,7 @@ struct DictationBoxFeature {
           autoReplace: true
         )
         state.suggestion = nil
-        state.lastAction = "“\(suggestion.word)” added to vocabulary"
+        state.lastAction = String(localized: "“\(suggestion.word)” added to vocabulary")
         return .run { [lexicon] _ in try? await lexicon.addUserEntries([entry]) }
 
       case .dismissSuggestions:
@@ -771,7 +794,7 @@ struct DictationBoxFeature {
           if hi - lo >= 0.05 {
             state.tape.selectionSec = lo..<hi
             state.tape.playheadSec = lo
-            state.lastAction = "Selected \(Self.formatTapeTime(lo))–\(Self.formatTapeTime(hi)) — press dictation key to replace"
+            state.lastAction = String(localized: "Selected \(Self.formatTapeTime(lo))–\(Self.formatTapeTime(hi)) — press dictation key to replace")
           } else {
             state.tape.selectionSec = nil
           }
@@ -953,7 +976,7 @@ struct DictationBoxFeature {
         let modelID = modelOverride ?? state.hexSettings.model(for: state.mode)
         let modelDisplay = (try? LocalASRModelCatalog.descriptor(named: modelID))?.displayName ?? modelID
         state.tape.isRetranscribing = true
-        state.lastAction = windowSec == nil ? "Re-transcribing with \(modelDisplay) …" : "Refining splice …"
+        state.lastAction = windowSec == nil ? String(localized: "Re-transcribing with \(modelDisplay) …") : String(localized: "Refining splice …")
         let settings = state.targetSettings
         let mode = state.mode
         let language = state.language
@@ -1035,7 +1058,7 @@ struct DictationBoxFeature {
           caseSensitive: true,
           autoReplace: true
         )
-        state.lastAction = "Added “\(clean)” to vocabulary"
+        state.lastAction = String(localized: "Added “\(clean)” to vocabulary")
         return .run { [lexicon] _ in
           try? await lexicon.addUserEntries([entry])
         }
@@ -1048,7 +1071,7 @@ struct DictationBoxFeature {
           state.targetAppName = target.name
         }
         if state.lastAction.isEmpty {
-          state.lastAction = "Target: \(target.name)"
+          state.lastAction = String(localized: "Target: \(target.name)")
         }
         return .none
 
@@ -1201,14 +1224,14 @@ struct DictationBoxFeature {
         var text = state.text.value
         for _ in 0..<count { text = BoxTextEditing.deleteLastWord(text) }
         state.text = BoxText(text)
-        state.lastAction = "Deleted last \(count) words"
+        state.lastAction = String(localized: "Deleted last \(count) words")
       case let .replace(old, new):
         if let replaced = BoxTextEditing.replaceLast(old, with: new, in: state.text.value) {
           state.snapshots.append(state.text)
           state.text = BoxText(replaced)
-          state.lastAction = "Replaced “\(old)” with “\(new)”"
+          state.lastAction = String(localized: "Replaced “\(old)” with “\(new)”")
         } else {
-          state.lastAction = "⚠︎ “\(old)” not found"
+          state.lastAction = String(localized: "⚠︎ “\(old)” not found")
         }
       case .clearAll:
         state.snapshots.append(state.text)
@@ -1231,7 +1254,7 @@ struct DictationBoxFeature {
         let original = (state.text.string as NSString).substring(with: BoxTextEditing.clamp(target, length: state.text.length))
         insert(&state, NSAttributedString(string: spelled, attributes: BoxTextStyle.attributes(font: state.baseFont)), at: target)
         state.learnCandidates.append(LearnCandidate(original: original, replacement: spelled))
-        state.lastAction = "Spelled: “\(spelled)”"
+        state.lastAction = String(localized: "Spelled: “\(spelled)”")
       }
     } else if !output.markdown.isEmpty, !output.document.isEmpty {
       let converted = BoxTextConverter.attributed(fromMarkdown: output.markdown, baseFont: state.baseFont, corrections: output.document.corrections)
@@ -1382,7 +1405,7 @@ struct DictationBoxFeature {
   private func copyToClipboard(_ state: inout State) -> Effect<Action> {
     guard let payload = buildPayload(state) else { return .none }
     let closes = state.hexSettings.dictationBoxConfig.copyClosesBox
-    let historyText = BoxTextConverter.plainText(from: state.text.value)
+    let historyText = boxHistoryText(state)
     state.$lastTranscript.withLock { $0 = LastTranscript(text: historyText, date: Date(), appName: state.resolvedDestination.appName) }
     state.lastAction = "Copied to clipboard"
     let copyEffect: Effect<Action> = .run { [pasteboard] _ in
@@ -1417,7 +1440,7 @@ struct DictationBoxFeature {
     let saveHistory = state.hexSettings.saveTranscriptionHistory
     let maxHistoryEntries = state.hexSettings.maxHistoryEntries
     let history = state.$transcriptionHistory
-    let historyText = BoxTextConverter.plainText(from: text)
+    let historyText = boxHistoryText(state)
     let isTape = state.isTapeStyle
     let tapeDuration = state.tape.durationSec
     state.tape.isPlaying = false
@@ -1631,11 +1654,11 @@ struct DictationBoxFeature {
     else { return .none }
     let post = state.targetSettings.postProcessing
     guard post.preloadOnHotkey,
-          let model = LLMModelCatalog.descriptor(id: post.boxModel, settings: post),
+          let model = LLMModelCatalog.descriptor(id: post.effectiveBoxModel, settings: post),
           llm.isInstalled(model)
     else { return .none }
     state.hasPreloadedLLM = true
-    let modelID = post.boxModel
+    let modelID = post.effectiveBoxModel
     return .run { [llm] _ in
       await llm.preload(modelID, post)
     }
@@ -1657,6 +1680,31 @@ struct DictationBoxFeature {
     state.aiPhase = .idle
     state.aiIssues = []
     state.isShowingDiff = false
+    state.aiKeptOriginal = []
+  }
+
+  /// The text history and "Copy last transcript" keep (History → Advanced → Saved text): the
+  /// box text, or with an AI result in the box the text from before the AI run.
+  private func boxHistoryText(_ state: State) -> String {
+    if state.hexSettings.historyText.dictationBox == .beforeAI, state.aiPhase == .done, !state.aiOriginalText.isEmpty {
+      return BoxTextConverter.plainText(from: BoxTextConverter.attributed(fromMarkdown: state.aiOriginalText, baseFont: state.baseFont))
+    }
+    return BoxTextConverter.plainText(from: state.text.value)
+  }
+
+  /// The box text with the AI version, except the changes kept as original.
+  private func applyAIChoices(_ state: inout State) -> Effect<Action> {
+    let markdown = HunkDiff.compose(state.aiPieces, reverted: state.aiKeptOriginal, original: state.aiOriginalText, ai: state.aiResultText)
+    let attributed = NSMutableAttributedString(attributedString: BoxTextConverter.attributed(fromMarkdown: markdown, baseFont: state.baseFont))
+    let marked = state.aiIssues.map(\.detail).filter { !$0.isEmpty && markdown.contains($0) }
+    BoxTextConverter.markUncertain(marked, in: attributed)
+    state.text = BoxText(attributed)
+    state.selection = NSRange(location: attributed.length, length: 0)
+    state.revision += 1
+    let kept = state.aiKeptOriginal.count
+    state.lastAction = kept == 0 ? String(localized: "AI version restored")
+      : kept == 1 ? String(localized: "1 change keeps the original") : String(localized: "\(kept) changes keep the original")
+    return saveDraft(state)
   }
 
   private func startAI(_ state: inout State, style: AIStyle) -> Effect<Action> {
@@ -1664,11 +1712,11 @@ struct DictationBoxFeature {
     guard state.offersAI || state.isCommandMode, state.aiPhase != .running(style.id) else { return .none }
     let markdown = BoxTextConverter.markdown(from: state.text.value).trimmingCharacters(in: .whitespacesAndNewlines)
     guard !markdown.isEmpty else { return .none }
-    let modelID = settings.boxModel
+    let modelID = settings.effectiveBoxModel
     guard let model = LLMModelCatalog.descriptor(id: modelID, settings: settings), llm.isInstalled(model) else {
       state.lastAction = modelID.isEmpty
-        ? "⚠︎ No AI model selected — choose one under AI Post-Processing"
-        : "⚠︎ The selected AI model is not installed — install it under AI Post-Processing"
+        ? "⚠︎ No AI model selected"
+        : "⚠︎ AI model not installed"
       return .none
     }
     state.snapshots.append(state.text)
@@ -1676,8 +1724,9 @@ struct DictationBoxFeature {
     state.aiPhase = .running(style.id)
     state.isShowingDiff = false
     state.suggestion = nil
-    state.lastAction = "\(style.name) …"
+    state.lastAction = String(localized: "\(style.name.uiLocalized) …")
     var prepared = PolishRequest(text: markdown, style: style, modelID: modelID, settings: settings)
+    prepared.purpose = .literalDictation
     if settings.context.use != .off {
       // The box text is the whole text; only the app is useful context.
       var appOnly = settings.context
@@ -1708,7 +1757,7 @@ struct DictationBoxFeature {
       if let previous = state.snapshots.popLast() { state.text = previous }
       state.revision += 1
       resetAI(&state)
-      state.lastAction = "⚠︎ AI post-processing failed — text unchanged"
+      state.lastAction = outcome.notice.map { "⚠︎ " + $0 } ?? "⚠︎ AI post-processing failed — text unchanged"
       return .none
     }
     let attributed = NSMutableAttributedString(attributedString: BoxTextConverter.attributed(fromMarkdown: aiText, baseFont: state.baseFont))
@@ -1718,10 +1767,13 @@ struct DictationBoxFeature {
     state.selection = NSRange(location: attributed.length, length: 0)
     state.revision += 1
     state.aiResultText = aiText
+    state.aiKeptOriginal = []
     state.aiIssues = outcome.issues
     state.aiPhase = .done
     state.isShowingDiff = state.hexSettings.postProcessing.boxShowsDiffAutomatically
-    state.lastAction = outcome.issues.first.map { "⚠︎ \($0.explanation)" } ?? "AI done — ⇄ shows the changes"
+    // Which check failed is not shown; uncertain numbers and terms stay marked in the text.
+    state.lastAction = outcome.issues.isEmpty
+      ? String(localized: "AI done — ⇄ shows the changes") : String(localized: "⚠︎ AI check failed — ⇄ shows the changes")
     return saveDraft(state)
   }
 

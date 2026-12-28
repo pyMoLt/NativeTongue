@@ -76,11 +76,11 @@ extension RecordingFailure: LocalizedError {
   var errorDescription: String? {
     switch self {
     case let .captureWriteFailed(message):
-      "Failed to write captured audio: \(message)"
+      String(localized: "Failed to write captured audio: \(message)")
     case let .fallbackExportFailed(message):
-      "Failed to export recorded audio: \(message)"
+      String(localized: "Failed to export recorded audio: \(message)")
     case .noCapturedAudio:
-      "Recording stopped without captured audio."
+      String(localized: "Recording stopped without captured audio.")
     }
   }
 }

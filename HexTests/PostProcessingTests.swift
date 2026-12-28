@@ -133,6 +133,71 @@ final class PostProcessingTests: XCTestCase {
     XCTAssertEqual(store.state.aiPhase, .idle)
   }
 
+  /// With the safety check off, numbers are no longer compared, but repetitions and refusals
+  /// are still caught.
+  func testRepetitionIsCaughtWithTheSafetyCheckOff() {
+    var settings = PostProcessingSettings()
+    settings.guardEnabled = false
+    let style = AIStyleCatalog.builtIns.first { $0.id == AIStyleCatalog.cleanID }!
+    let line = "Der Patient bekommt heute 25 mg Ramipril am Morgen."
+    let request = PolishRequest(text: line, style: style, modelID: "qwen35-4b-4bit", settings: settings)
+    let repeated = Array(repeating: line, count: 4).joined(separator: "\n")
+    XCTAssertTrue(LLMHost.issues(of: repeated, looped: false, request: request).contains { $0.kind == .repetition })
+    XCTAssertTrue(LLMHost.issues(of: "Der Patient bekommt heute 50 mg Ramipril am Morgen.", looped: false, request: request).isEmpty)
+    settings.guardEnabled = true
+    let checked = PolishRequest(text: line, style: style, modelID: "qwen35-4b-4bit", settings: settings)
+    XCTAssertFalse(LLMHost.issues(of: "Der Patient bekommt heute 50 mg Ramipril am Morgen.", looped: false, request: checked).isEmpty)
+  }
+
+  /// A small model that returns the example from the instructions instead of the text fails the check.
+  func testExampleFromTheInstructionsIsNotAccepted() {
+    let style = AIStyleCatalog.builtIns.first { $0.id == AIStyleCatalog.cleanID }!
+    let input = "ähm der patient bekommt 2,5 mg rivaroxaban einmal täglich"
+    let request = PolishRequest(text: input, style: style, modelID: "qwen35-0.8b-8bit", settings: PostProcessingSettings())
+    let echo = "Befund: keine Blutung (links). Das Wort Klammer steht im Bericht."
+    XCTAssertTrue(LLMHost.issues(of: echo, looped: false, request: request).contains { $0.kind == .metaAnswer })
+    XCTAssertFalse(LLMHost.issues(of: "Der Patient bekommt 2,5 mg Rivaroxaban einmal täglich.", looped: false, request: request)
+      .contains { $0.kind == .metaAnswer })
+  }
+
+  /// Single AI changes go back to the original by a click or a selection; the rest of the AI
+  /// version and the line breaks stay.
+  func testBoxAIChangesCanKeepTheOriginalOneByOne() async {
+    var hexSettings = HexSettings()
+    hexSettings.postProcessing.enabled = true
+    hexSettings.postProcessing.boxModel = "qwen35-0.8b-8bit"
+    var state = DictationBoxFeature.State(hexSettings: Shared(value: hexSettings))
+    state.isPresented = true
+    state.text = BoxText(BoxTextConverter.attributed(fromMarkdown: "Einkauf:\n- Milch\n- Brot\n\nDanach anrufen", baseFont: state.baseFont))
+    let store = TestStore(initialState: state) {
+      DictationBoxFeature()
+    } withDependencies: {
+      $0.lexicon.userLexicon = { UserLexicon() }
+      $0.llm.isInstalled = { $0.id == "qwen35-0.8b-8bit" }
+      $0.llm.polish = { request, _, _ in
+        let ai = "Einkauf:\n- Milch\n- Vollkornbrot\n\nDanach Anna anrufen"
+        return PolishOutcome(text: ai, original: request.text, aiText: ai, issues: [], failed: false)
+      }
+    }
+    store.exhaustivity = .off
+
+    await store.send(.aiTapped("clean"))
+    await store.receive(\.aiFinished)
+    XCTAssertEqual(store.state.aiOriginalText, "Einkauf:\n- Milch\n- Brot\n\nDanach anrufen")
+    XCTAssertEqual(store.state.aiPieces.filter(\.isChange).count, 2)
+
+    await store.send(.aiChangeToggled(0))
+    XCTAssertEqual(store.state.text.string, "Einkauf:\n• Milch\n• Brot\n\nDanach Anna anrufen")
+    XCTAssertEqual(store.state.aiPhase, .done)
+
+    await store.send(.aiChangeToggled(0))
+    XCTAssertEqual(store.state.text.string, "Einkauf:\n• Milch\n• Vollkornbrot\n\nDanach Anna anrufen")
+
+    await store.send(.aiChangesKeptOriginal([0, 1]))
+    XCTAssertEqual(store.state.text.string, "Einkauf:\n• Milch\n• Brot\n\nDanach anrufen")
+    XCTAssertEqual(store.state.aiKeptOriginal, [0, 1])
+  }
+
   /// Dictating while the AI runs restores the original and appends,
   /// instead of mixing a half-finished AI text with the dictation.
   func testDictationDuringBoxAIRestoresOriginalAndCancelsAI() async throws {

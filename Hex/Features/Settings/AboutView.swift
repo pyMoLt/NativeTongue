@@ -15,7 +15,7 @@ struct AboutView: View {
   }
 
   var body: some View {
-    FlowPage("About", subtitle: "Version \(version) · private dictation – audio never leaves this Mac", symbol: "info.circle") {
+    FlowPage("About", subtitle: String(localized: "Version \(version) · private dictation – audio never leaves this Mac"), symbol: "info.circle") {
       FlowBlock {
         HStack(spacing: 16) {
           Image(nsImage: NSApp.applicationIconImage)
@@ -35,7 +35,7 @@ struct AboutView: View {
       }
 
       FlowGroup("Settings and vocabulary") {
-        FlowRow("Move to another Mac", caption: "All settings and your vocabulary in one file. Word packs are not included, only which ones are active.") {
+        FlowRow("Move to another Mac", caption: "All settings and your vocabulary in one file. Word packs: only which are active.") {
           HStack(spacing: 6) {
             Button("Export…") { store.send(.exportSettings) }
             Button("Import…") { store.send(.importSettings) }
@@ -50,7 +50,7 @@ struct AboutView: View {
             get: { store.hexSettings.diagnosticsEnabled },
             set: { value in store.$hexSettings.withLock { $0.diagnosticsEnabled = value } }
           )) {
-            FlowLabel("Record local diagnostics", caption: "Only metrics (duration, model, counts, error codes) in a local file – never text, audio or file names.")
+            FlowLabel("Record local diagnostics", caption: "Only metrics in a local file – never text, audio or file names.")
           }
           FlowRow("Diagnostics file") {
             Button("Show in Finder") { DiagnosticsStore.revealInFinder() }
@@ -79,8 +79,8 @@ struct AboutView: View {
 
   private func credit(_ title: String, _ detail: String) -> some View {
     VStack(alignment: .leading, spacing: 1) {
-      Text(title).flowFont(.callout, weight: .semibold)
-      Text(detail).flowFont(.caption).foregroundStyle(.secondary)
+      Text(title.uiLocalized).flowFont(.callout, weight: .semibold)
+      Text(detail.uiLocalized).flowFont(.caption).foregroundStyle(.secondary)
     }
   }
 }

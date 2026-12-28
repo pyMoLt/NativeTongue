@@ -209,7 +209,7 @@ final class SuperFastCaptureController {
       throw NSError(
         domain: "SuperFastCapture",
         code: -1,
-        userInfo: [NSLocalizedDescriptionKey: "Unable to create the capture engine audio converter."]
+        userInfo: [NSLocalizedDescriptionKey: String(localized: "Unable to create the capture engine audio converter.")]
       )
     }
     if inputFormat.channelCount > 1 {

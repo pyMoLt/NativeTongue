@@ -201,7 +201,7 @@ actor TranscriptionClientLive {
         domain: "TranscriptionClient",
         code: -3,
         userInfo: [
-          NSLocalizedDescriptionKey: "Cannot download model: Empty model name",
+          NSLocalizedDescriptionKey: String(localized: "Cannot download model: Empty model name"),
         ]
       )
     }
@@ -564,7 +564,7 @@ actor TranscriptionClientLive {
         domain: "TranscriptionClient",
         code: -1,
         userInfo: [
-          NSLocalizedDescriptionKey: "Failed to initialize WhisperKit for model: \(model)",
+          NSLocalizedDescriptionKey: String(localized: "Failed to initialize WhisperKit for model: \(model)"),
         ]
       )
     }
@@ -684,6 +684,23 @@ actor TranscriptionClientLive {
     let descriptor = try LocalASRModelCatalog.descriptor(named: model)
     try await loadInstalledModel(variant: model) { _ in }
 
+    let performance = Self.performance(for: options)
+    let onACPower = PowerSourceMonitor.shared.isOnACPower
+    // Power limit (GPU power target) and the mode's MLX buffer cache only while a GPU engine runs.
+    let powerJob = descriptor.backend.runsOnGPU
+      ? GPUPowerTargetController.shared.begin(milliwatts: performance.resolvedGPUTargetMilliwatts(onACPower: onACPower))
+      : nil
+    defer { GPUPowerTargetController.shared.end(powerJob) }
+    if descriptor.backend.runsOnGPU {
+      MLXMemoryControl.setCacheLimit(performance.resolvedMLXCacheBytes(onACPower: onACPower))
+    }
+    let result = try await EnginePriority.run(performance.resolvedPriority(onACPower: onACPower)) { [self] in
+      try await runEngine(descriptor, model: model, samples: samples, options: options)
+    }
+    return EngineResultNormalizer.apply(result, punctuation: options.punctuation)
+  }
+
+  private func runEngine(_ descriptor: LocalASRModelDescriptor, model: String, samples: [Float], options: RequestOptions) async throws -> EngineResult {
     let result: EngineResult
     switch descriptor.backend {
     case .parakeetFluidAudioCoreML:
@@ -717,13 +734,13 @@ actor TranscriptionClientLive {
     case .whisperKitCoreML:
       result = try await transcribeWhisper(samples: samples, model: model, options: options)
     }
-    return EngineResultNormalizer.apply(result, punctuation: options.punctuation)
+    return result
   }
 
   private func transcribeWhisper(samples: [Float], model: String, options: RequestOptions) async throws -> EngineResult {
     guard let loadedKit = whisperKit else {
       throw NSError(domain: "TranscriptionClient", code: -1, userInfo: [
-        NSLocalizedDescriptionKey: "Failed to initialize WhisperKit for model: \(model)",
+        NSLocalizedDescriptionKey: String(localized: "Failed to initialize WhisperKit for model: \(model)"),
       ])
     }
     guard !samples.isEmpty else { return EngineResult(text: "") }
@@ -738,7 +755,7 @@ actor TranscriptionClientLive {
     }
     guard let whisperKit = self.whisperKit else {
       throw NSError(domain: "TranscriptionClient", code: -1, userInfo: [
-        NSLocalizedDescriptionKey: "Failed to initialize WhisperKit for model: \(model)",
+        NSLocalizedDescriptionKey: String(localized: "Failed to initialize WhisperKit for model: \(model)"),
       ])
     }
     var decode = DecodingOptions(
@@ -749,6 +766,10 @@ actor TranscriptionClientLive {
       concurrentWorkerCount: performance.resolvedASRWorkers(onACPower: onACPower),
       chunkingStrategy: samples.count > 29 * 16_000 ? .vad : ChunkingStrategy.none
     )
+    if WhisperDecodingPolicy.withoutTimestamps {
+      decode.wordTimestamps = false
+      decode.withoutTimestamps = true
+    }
     if options.punctuation == .suppressed, let tokenizer = whisperKit.tokenizer {
       // Literal fine-tuning: no punctuation token at all, also no hyphen or bracket.
       let cacheKey = options.literalTuning ? model + "|literal-tuning" : model
@@ -820,7 +841,7 @@ actor TranscriptionClientLive {
   ) async throws {
     guard await isModelDownloaded(variant) else {
       throw NSError(domain: "TranscriptionClient", code: -4, userInfo: [
-        NSLocalizedDescriptionKey: "This model is not installed. Choose Download in Model Settings before dictating.",
+        NSLocalizedDescriptionKey: String(localized: "This model is not installed. Choose Download in Model Settings before dictating."),
       ])
     }
 
@@ -989,7 +1010,7 @@ actor TranscriptionClientLive {
     }
     try FileManager.default.createDirectory(at: tokenizerRoot, withIntermediateDirectories: true)
 
-    let hub = HubApi(downloadBase: tokenizerRoot, useOfflineMode: false)
+    let hub = HubApi(downloadBase: tokenizerRoot, cache: nil, useOfflineMode: false)
     let repository = whisperTokenizerRepository(for: variant)
     _ = try await hub.snapshot(
       from: HubApi.Repo(id: repository),
@@ -1001,7 +1022,7 @@ actor TranscriptionClientLive {
     guard let tokenizerFolder = whisperTokenizerFolderCandidates(for: variant)
       .first(where: containsRequiredWhisperTokenizerFiles(in:)) else {
       throw NSError(domain: "TranscriptionClient", code: -7, userInfo: [
-        NSLocalizedDescriptionKey: "The Whisper tokenizer download did not include tokenizer.json and tokenizer_config.json.",
+        NSLocalizedDescriptionKey: String(localized: "The Whisper tokenizer download did not include tokenizer.json and tokenizer_config.json."),
       ])
     }
     try await validateWhisperTokenizer(in: tokenizerFolder)
@@ -1011,7 +1032,7 @@ actor TranscriptionClientLive {
   /// This guard runs before WhisperKit, whose own loader otherwise falls back to the Hub
   /// when local parsing fails.
   private func validateWhisperTokenizer(in folder: URL) async throws {
-    let offlineHub = HubApi(downloadBase: folder.deletingLastPathComponent(), useOfflineMode: true)
+    let offlineHub = HubApi(downloadBase: folder.deletingLastPathComponent(), cache: nil, useOfflineMode: true)
     let tokenizer = try await AutoTokenizer.from(modelFolder: folder, hubApi: offlineHub, strict: true)
     let requiredTokens = [
       "<|endoftext|>", "<|startoftranscript|>", "<|transcribe|>", "<|notimestamps|>", "<|de|>", "<|en|>",
@@ -1019,7 +1040,7 @@ actor TranscriptionClientLive {
     let missingTokens = requiredTokens.filter { tokenizer.convertTokenToId($0) == nil }
     guard missingTokens.isEmpty else {
       throw NSError(domain: "TranscriptionClient", code: -8, userInfo: [
-        NSLocalizedDescriptionKey: "The local Whisper tokenizer is missing required special tokens: \(missingTokens.joined(separator: ", ")).",
+        NSLocalizedDescriptionKey: String(localized: "The local Whisper tokenizer is missing required special tokens: \(missingTokens.joined(separator: ", "))."),
       ])
     }
   }
@@ -1032,25 +1053,25 @@ actor TranscriptionClientLive {
 
   static func unknownWhisperMLX(_ descriptor: LocalASRModelDescriptor) -> NSError {
     NSError(domain: "TranscriptionClient", code: -11, userInfo: [
-      NSLocalizedDescriptionKey: "\(descriptor.displayName) is not a known Whisper MLX variant.",
+      NSLocalizedDescriptionKey: String(localized: "\(descriptor.displayName) is not a known Whisper MLX variant."),
     ])
   }
 
   static func unknownCohere(_ descriptor: LocalASRModelDescriptor) -> NSError {
     NSError(domain: "TranscriptionClient", code: -8, userInfo: [
-      NSLocalizedDescriptionKey: "\(descriptor.displayName) is not a known Cohere Transcribe 2 variant.",
+      NSLocalizedDescriptionKey: String(localized: "\(descriptor.displayName) is not a known Cohere Transcribe 2 variant."),
     ])
   }
 
   static func streamingOnlyError(_ descriptor: LocalASRModelDescriptor) -> NSError {
     NSError(domain: "TranscriptionClient", code: -7, userInfo: [
-      NSLocalizedDescriptionKey: "\(descriptor.displayName) works in Streaming mode only. Choose another model for Normal or Literal.",
+      NSLocalizedDescriptionKey: String(localized: "\(descriptor.displayName) works in Streaming mode only. Choose another model for Normal or Literal."),
     ])
   }
 
   private func operationBusyError() -> NSError {
     NSError(domain: "TranscriptionClient", code: -6, userInfo: [
-      NSLocalizedDescriptionKey: "A model is currently being installed or used. Please try again when that operation finishes.",
+      NSLocalizedDescriptionKey: String(localized: "A model is currently being installed or used. Please try again when that operation finishes."),
     ])
   }
 
@@ -1148,7 +1169,7 @@ actor TranscriptionClientLive {
         // (e.g. a fine-tune): the whole repository is the model folder.
         let downloadBase = FileManager.default.temporaryDirectory
           .appendingPathComponent("NativeTongue-WhisperDownload-\(UUID().uuidString)", isDirectory: true)
-        tempFolder = try await HubApi(downloadBase: downloadBase, useOfflineMode: false).snapshot(
+        tempFolder = try await HubApi(downloadBase: downloadBase, cache: nil, useOfflineMode: false).snapshot(
           from: HubApi.Repo(id: repository),
           matching: ["*.mlmodelc/*", "*.mlmodelc/**/*", "config.json", "generation_config.json"]
         ) { progress in
@@ -1200,14 +1221,14 @@ actor TranscriptionClientLive {
     guard let selectedTokenizerFolder = whisperTokenizerFolderCandidates(for: modelName)
       .first(where: containsRequiredWhisperTokenizerFiles(in:)) else {
       throw NSError(domain: "TranscriptionClient", code: -9, userInfo: [
-        NSLocalizedDescriptionKey: "The local Whisper tokenizer is incomplete. Reinstall the model while online, then dictate again.",
+        NSLocalizedDescriptionKey: String(localized: "The local Whisper tokenizer is incomplete. Reinstall the model while online, then dictate again."),
       ])
     }
     do {
       try await validateWhisperTokenizer(in: selectedTokenizerFolder)
     } catch {
       throw NSError(domain: "TranscriptionClient", code: -10, userInfo: [
-        NSLocalizedDescriptionKey: "The local Whisper tokenizer could not be validated, so transcription was stopped before WhisperKit could try a Hub fallback. Reinstall this model while online. Details: \(error.localizedDescription)",
+        NSLocalizedDescriptionKey: String(localized: "The local Whisper tokenizer could not be validated, so transcription was stopped before WhisperKit could try a Hub fallback. Reinstall this model while online. Details: \(error.localizedDescription)"),
       ])
     }
 
@@ -1251,13 +1272,14 @@ actor TranscriptionClientLive {
 
 /// Whisper decoding policy. WhisperKit's default (5 fallbacks) re-samples failed
 /// segments at rising temperatures with random top-k sampling, so the same audio
-/// gave a different transcript on every run. Measured on a terminology recording (Turbo, 3 runs each): fallback 5 → 3 different texts,
-/// fallback 0 → identical texts, same term score (32/47 natural, 31/47 literal)
-/// and WER. Greedy decoding is therefore the default.
+/// can give a different transcript on every run. Without fallbacks the same audio always gives
+/// the same text, so greedy decoding is the default.
 enum WhisperDecodingPolicy {
   nonisolated(unsafe) static var temperatureFallbackCount = 0
   /// Benchmarks only: replaces the placement chosen from the speed settings.
   nonisolated(unsafe) static var computeOverride: WhisperComputePlan?
+  /// Benchmarks only: decode without segment and word timestamps.
+  nonisolated(unsafe) static var withoutTimestamps = false
 }
 
 /// Where WhisperKit runs the mel spectrogram, the audio encoder and the text decoder.

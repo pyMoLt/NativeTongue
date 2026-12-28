@@ -1,6 +1,24 @@
 import Foundation
 import HexCore
 
+/// A small drafter model that proposes several tokens which the model then checks in one step
+/// (model card → Acceleration). Greedy outputs stay the model's own.
+struct LLMAccelerator: Codable, Equatable, Sendable {
+  enum Kind: String, Codable, Sendable { case mtp, assistant, dspark }
+
+  let kind: Kind
+  let repository: String
+  let revision: String
+  let downloadSize: String
+  /// Extra memory while the model is loaded, in GB.
+  let ramGB: Double
+  /// Tokens per verification step.
+  let blockSize: Int
+  /// Expected speed-up as 1–3 steps.
+  let gain: Int
+  let license: String
+}
+
 /// A language model for AI post-processing (bundled `llm-models.json` or a
 /// Hugging Face link the user added).
 struct LLMModelDescriptor: Codable, Equatable, Identifiable, Sendable {
@@ -43,6 +61,14 @@ struct LLMModelDescriptor: Codable, Equatable, Identifiable, Sendable {
   var categoryOverride: Category?
   /// One of the curated start recommendations ("compact", "allround", "specialized").
   var featuredSlot: String?
+  /// Optional drafter for faster generation.
+  var accelerator: LLMAccelerator?
+  /// Replaced by a newer variant: still usable and listed while installed, no longer offered.
+  var legacy: Bool?
+
+  var isLegacy: Bool { legacy == true }
+  /// The external endpoint (server on this Mac) as a model choice.
+  var isEndpoint: Bool { id == LLMModelCatalog.endpointModelID }
 
   var isCustom: Bool { sizeClass == .custom }
 
@@ -56,7 +82,7 @@ struct LLMModelDescriptor: Codable, Equatable, Identifiable, Sendable {
 
   private enum CodingKeys: String, CodingKey {
     case id, displayName, family, repository, revision, variant, downloadSize, license, sizeClass, speed
-    case recommendedFor, experimental, languages, blurb, parameterBillions, ramEstimateGB, featuredSlot
+    case recommendedFor, experimental, languages, blurb, parameterBillions, ramEstimateGB, featuredSlot, accelerator, legacy
     case categoryOverride = "category"
   }
 
@@ -74,12 +100,63 @@ struct LLMModelDescriptor: Codable, Equatable, Identifiable, Sendable {
     recommendedFor = []
     experimental = true
     languages = []
-    blurb = "Added from a Hugging Face link. Not tested by NativeTongue — check the result before relying on it."
+    blurb = "Added from a Hugging Face link and not tested by NativeTongue."
     parameterBillions = nil
     ramEstimateGB = model.downloadBytes > 0 ? Double(model.downloadBytes) / 1e9 * 1.1 : nil
     categoryOverride = nil
     featuredSlot = nil
+    accelerator = nil
+    legacy = nil
   }
+
+  init(endpoint: LocalEndpointSettings) {
+    id = LLMModelCatalog.endpointModelID
+    displayName = "Local server · \(endpoint.model)"
+    family = endpoint.preset.displayName
+    repository = ""
+    revision = ""
+    variant = endpoint.preset.displayName
+    downloadSize = "–"
+    license = "see server"
+    sizeClass = .custom
+    speed = .unknown
+    recommendedFor = []
+    experimental = true
+    languages = []
+    blurb = "Runs on a local server on this Mac."
+    parameterBillions = nil
+    ramEstimateGB = nil
+    categoryOverride = nil
+    featuredSlot = nil
+    accelerator = nil
+    legacy = nil
+  }
+
+  /// Apple's on-device model (source Apple Intelligence).
+  init(appleIntelligence: Void) {
+    id = AppleIntelligenceModel.id
+    displayName = "Apple Intelligence"
+    family = "Apple"
+    repository = ""
+    revision = ""
+    variant = "On-device"
+    downloadSize = "–"
+    license = "Apple"
+    sizeClass = .custom
+    speed = .unknown
+    recommendedFor = []
+    experimental = true
+    languages = []
+    blurb = "Apple's on-device model from Apple Intelligence."
+    parameterBillions = nil
+    ramEstimateGB = nil
+    categoryOverride = nil
+    featuredSlot = nil
+    accelerator = nil
+    legacy = nil
+  }
+
+  var isAppleIntelligence: Bool { id == AppleIntelligenceModel.id }
 }
 
 enum LLMModelCatalog {
@@ -92,12 +169,28 @@ enum LLMModelCatalog {
     return (try? JSONDecoder().decode([LLMModelDescriptor].self, from: data)) ?? []
   }()
 
+  /// Model choice for the external endpoint (only while it is usable).
+  static let endpointModelID = LLMEndpointModel.id
+
   static func all(settings: PostProcessingSettings) -> [LLMModelDescriptor] {
     bundled + settings.customModels.map(LLMModelDescriptor.init(custom:))
+      + (settings.source == .server && settings.endpoint.isUsable ? [LLMModelDescriptor(endpoint: settings.endpoint)] : [])
+      + (settings.source == .appleIntelligence ? [LLMModelDescriptor(appleIntelligence: ())] : [])
+  }
+
+  /// An installed built-in model to fall back on when the external endpoint fails.
+  static func endpointFallback(settings: PostProcessingSettings, isInstalled: (LLMModelDescriptor) -> Bool) -> LLMModelDescriptor? {
+    let installed = (bundled + settings.customModels.map(LLMModelDescriptor.init(custom:))).filter(isInstalled)
+    return installed.first { $0.recommendedFor.contains(.auto) } ?? installed.first
   }
 
   static func descriptor(id: String, settings: PostProcessingSettings) -> LLMModelDescriptor? {
     all(settings: settings).first { $0.id == id }
+  }
+
+  /// True when the drafter of `model` is switched on in the settings.
+  static func isAccelerated(_ model: LLMModelDescriptor, settings: PostProcessingSettings) -> Bool {
+    model.accelerator != nil && settings.acceleratedModels.contains(model.id)
   }
 
   /// The curated start recommendations, in slot order.

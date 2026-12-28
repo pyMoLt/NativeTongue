@@ -11,6 +11,8 @@ import UniformTypeIdentifiers
 @MainActor
 final class StatusItemController: NSObject, NSPopoverDelegate {
   private let store: StoreOf<AppFeature>
+  /// The settings window; the Dictation Box and other panels do not count.
+  private let mainWindow: () -> NSWindow?
   private let openSettings: () -> Void
   private let statusItem: NSStatusItem
   private let popover: NSPopover
@@ -19,8 +21,9 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
   private var currentImageName = ""
   private var isStopped = false
 
-  init(store: StoreOf<AppFeature>, openSettings: @escaping () -> Void) {
+  init(store: StoreOf<AppFeature>, mainWindow: @escaping () -> NSWindow? = { nil }, openSettings: @escaping () -> Void) {
     self.store = store
+    self.mainWindow = mainWindow
     self.openSettings = openSettings
     statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     popover = NSPopover()
@@ -36,7 +39,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
 
       let overlay = StatusBarInteractionView(frame: button.bounds)
       overlay.autoresizingMask = [.width, .height]
-      overlay.onLeftClick = { [weak self] in self?.togglePopover() }
+      overlay.onLeftClick = { [weak self] in self?.handleLeftClick() }
       overlay.onRightClick = { [weak self] in self?.showContextMenu() }
       overlay.onFilesDropped = { [weak self] urls in self?.handleDroppedFiles(urls) }
       button.addSubview(overlay)
@@ -65,6 +68,24 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
   }
 
   // MARK: Panel popover
+
+  /// Left click on the icon: an open settings window comes to the front on its own; without
+  /// one the menu panel opens (or closes).
+  func handleLeftClick() {
+    let window = mainWindow()
+    if Self.bringsWindowForward(panelShown: popover.isShown, windowVisible: window?.isVisible == true,
+                                windowMinimized: window?.isMiniaturized == true), let window {
+      window.makeKeyAndOrderFront(nil)
+      NSApp.activate(ignoringOtherApps: true)
+      return
+    }
+    togglePopover()
+  }
+
+  /// True when a click should only bring the settings window forward instead of the menu panel.
+  nonisolated static func bringsWindowForward(panelShown: Bool, windowVisible: Bool, windowMinimized: Bool) -> Bool {
+    !panelShown && windowVisible && !windowMinimized
+  }
 
   func togglePopover() {
     if popover.isShown {
@@ -123,7 +144,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     let mode = store.hexSettings.dictationMode
 
     for candidate in [DictationMode.normal, .literal, .streaming] {
-      let item = NSMenuItem(title: candidate.shortName, action: #selector(selectMode(_:)), keyEquivalent: "")
+      let item = NSMenuItem(title: candidate.shortName.uiLocalized, action: #selector(selectMode(_:)), keyEquivalent: "")
       item.target = self
       item.representedObject = candidate.rawValue
       item.state = (mode == candidate) ? .on : .off
@@ -132,38 +153,38 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
 
     menu.addItem(.separator())
 
-    let copyItem = NSMenuItem(title: "Copy Last Transcript", action: #selector(copyLastTranscript), keyEquivalent: "")
+    let copyItem = NSMenuItem(title: String(localized: "Copy Last Transcript"), action: #selector(copyLastTranscript), keyEquivalent: "")
     copyItem.target = self
     copyItem.isEnabled = hasLatestTranscript()
     menu.addItem(copyItem)
 
-    let boxItem = NSMenuItem(title: "Dictation Box", action: #selector(openDictationBox), keyEquivalent: "")
+    let boxItem = NSMenuItem(title: String(localized: "Dictation Box"), action: #selector(openDictationBox), keyEquivalent: "")
     boxItem.target = self
     menu.addItem(boxItem)
 
-    let fileItem = NSMenuItem(title: "Transcribe File…", action: #selector(openFilesTab), keyEquivalent: "")
+    let fileItem = NSMenuItem(title: String(localized: "Transcribe File…"), action: #selector(openFilesTab), keyEquivalent: "")
     fileItem.target = self
     menu.addItem(fileItem)
 
     if store.modelStatus.loadedModel != nil {
-      let unloadItem = NSMenuItem(title: "Unload Speech Model", action: #selector(unloadSpeechModel), keyEquivalent: "")
+      let unloadItem = NSMenuItem(title: String(localized: "Unload Speech Model"), action: #selector(unloadSpeechModel), keyEquivalent: "")
       unloadItem.target = self
       menu.addItem(unloadItem)
     }
 
     menu.addItem(.separator())
 
-    let historyItem = NSMenuItem(title: "History", action: #selector(openHistoryTab), keyEquivalent: "")
+    let historyItem = NSMenuItem(title: String(localized: "History"), action: #selector(openHistoryTab), keyEquivalent: "")
     historyItem.target = self
     menu.addItem(historyItem)
 
-    let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettingsFromMenu), keyEquivalent: ",")
+    let settingsItem = NSMenuItem(title: String(localized: "Settings…"), action: #selector(openSettingsFromMenu), keyEquivalent: ",")
     settingsItem.target = self
     menu.addItem(settingsItem)
 
     menu.addItem(.separator())
 
-    let quitItem = NSMenuItem(title: "Quit \(AppBrand.name)", action: #selector(quitApp), keyEquivalent: "q")
+    let quitItem = NSMenuItem(title: String(localized: "Quit \(AppBrand.name)"), action: #selector(quitApp), keyEquivalent: "q")
     quitItem.target = self
     menu.addItem(quitItem)
 

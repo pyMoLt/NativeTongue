@@ -7,7 +7,7 @@ struct LexiconView: View {
   @Bindable var store: StoreOf<LexiconFeature>
 
   var body: some View {
-    FlowPage("Vocabulary", subtitle: "Your terms and word packs correct spelling and misrecognitions", symbol: "character.book.closed") {
+    FlowPage("Vocabulary", subtitle: "Your terms and word packs fix spelling and misrecognitions", symbol: "character.book.closed") {
       userLexiconSection
       packsSection
       snippetsSection
@@ -30,14 +30,14 @@ struct LexiconView: View {
     )) {
       Button("OK", role: .cancel) {}
     } message: {
-      Text(store.errorMessage ?? "")
+      Text((store.errorMessage ?? "").uiLocalized)
     }
   }
 
   // MARK: User lexicon
 
   private var userLexiconSection: some View {
-    FlowGroup("Your terms · \(store.userEntries.count)", footer: "Variants are always replaced; similar-sounding words only when “Auto” is on. Select a row and press ⌫ to remove it.", grouped: false) {
+    FlowGroup(String(localized: "Your terms · \(store.userEntries.count)"), footer: "Variants are always replaced, similar words only with “Auto”.", grouped: false) {
       HStack(spacing: 8) {
         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
         TextField("Search your terms", text: $store.searchText)
@@ -56,7 +56,7 @@ struct LexiconView: View {
             .foregroundStyle(.secondary)
         }
         TableColumn("Profile") { entry in
-          Text(entry.profile.map(Self.profileName) ?? "All")
+          Text((entry.profile.map(Self.profileName) ?? "All").uiLocalized)
             .foregroundStyle(.secondary)
         }
         .width(90)
@@ -119,7 +119,7 @@ struct LexiconView: View {
 
   private var snippetsSection: some View {
     VStack(alignment: .leading, spacing: 8) {
-      FlowGroup("Snippets", footer: "Say the trigger with a brief pause before and after. {date} and {time} expand automatically.", grouped: store.snippets.isEmpty) {
+      FlowGroup("Snippets", footer: "Say the trigger with a short pause around it.", grouped: store.snippets.isEmpty) {
         if store.snippets.isEmpty {
           FlowEmptyState(symbol: "text.badge.plus", title: "No snippets yet", message: "Expand short spoken triggers into reusable text.")
         } else {
@@ -144,10 +144,10 @@ struct LexiconView: View {
 
   @ViewBuilder
   private var learnedSection: some View {
-    FlowGroup("Learned from your corrections", footer: "Corrections made by hand in the dictation box are counted; once the threshold is reached, NativeTongue offers to always replace them.") {
+    FlowGroup("Learned from your corrections", footer: "Counts box corrections and offers to always replace them.") {
       ForEach(store.learnedCorrections) { item in
         FlowRow("\(item.original) → \(item.replacement)",
-                caption: item.declined ? "\(item.count)× · not offered again" : "\(item.count)×") {
+                caption: item.declined ? String(localized: "\(item.count)× · not offered again") : "\(item.count)×") {
           Button(role: .destructive) {
             store.send(.deleteLearnedCorrection(item.id))
           } label: {
@@ -160,7 +160,7 @@ struct LexiconView: View {
       }
       FlowStepperRow(
         title: "Ask after",
-        caption: "How many identical corrections before offering “Always replace?”",
+        caption: "Same corrections before “Always replace?”",
         valueText: "\(store.hexSettings.textProcessing.learnCorrectionThreshold)×",
         value: Binding(
           get: { store.hexSettings.textProcessing.learnCorrectionThreshold },
@@ -175,13 +175,13 @@ struct LexiconView: View {
 
   private var packsSection: some View {
     VStack(alignment: .leading, spacing: 8) {
-      FlowGroup("Word packs", footer: "Domain word lists for suggestions and automatic correction. They stay on this Mac and are never sent to the speech model.") {
+      FlowGroup("Word packs", footer: "Word lists for suggestions and corrections, on this Mac.") {
         if store.packs.isEmpty {
           FlowEmptyState(symbol: "books.vertical", title: "No word packs yet", message: "Import word pack JSON files to add domain terms.")
         } else {
           ForEach(store.packs) { pack in
             FlowRow(Self.packName(pack.id),
-                    caption: "\(pack.entryCount.formatted()) terms · \(ByteCountFormatter.string(fromByteCount: Int64(pack.fileBytes), countStyle: .file))\(pack.license.map { " · \($0)" } ?? "")") {
+                    caption: String(localized: "\(pack.entryCount.formatted()) terms") + " · \(ByteCountFormatter.string(fromByteCount: Int64(pack.fileBytes), countStyle: .file))\(pack.license.map { " · \($0)" } ?? "")") {
               HStack(spacing: 10) {
                 Button(role: .destructive) {
                   store.send(.removePack(pack.id))
@@ -204,6 +204,12 @@ struct LexiconView: View {
         }
       }
       HStack {
+        // Opens the release page in the browser; the app itself downloads nothing.
+        Link(destination: URL(string: "https://github.com/pyMoLt/NativeTongue/releases/latest")!) {
+          Label("Get word packs", systemImage: "arrow.up.right.square")
+        }
+        .flowFont(.callout)
+        .help("Opens the release page with the word packs.")
         Spacer()
         if store.isImporting { ProgressView().controlSize(.small) }
         Button {
@@ -223,7 +229,7 @@ struct LexiconView: View {
         set: { value in store.$hexSettings.withLock { $0.autoReplaceTermsLiteral = value } }
       )) {
         FlowLabel("Automatically correct domain terms in Literal mode",
-                  caption: "Replaces clearly misheard domain terms; every change is underlined in the dictation box.")
+                  caption: "Replaces clearly misheard terms, underlined in the box.")
       }
     }
   }

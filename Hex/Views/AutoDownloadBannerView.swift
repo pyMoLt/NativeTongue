@@ -33,12 +33,12 @@ struct AutoDownloadBannerView: View {
 				.foregroundStyle(accentColor)
 
 			VStack(alignment: .leading, spacing: 6) {
-				Text(title)
+				Text(title.uiLocalized)
 					.flowFont(size: 12, weight: .semibold)
 					.foregroundColor(.primary)
 
 				if let subtitle {
-					Text(subtitle)
+					Text(subtitle.uiLocalized)
 						.flowFont(size: 11)
 						.foregroundStyle(.secondary)
 				}

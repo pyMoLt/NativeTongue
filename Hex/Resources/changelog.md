@@ -1,3 +1,23 @@
+# NativeTongue 3.6.0
+
+## New in 3.6
+
+- **Performance tab** — Low Energy, Balanced and Max (plus Auto) with a clear view of this Mac, recommended workers and per-mode fine-tuning. macOS Low Power Mode and heat switch to a lower mode automatically.
+- **Power limit (experimental)** — Low Energy keeps the GPU at 10 W while NativeTongue works, then lets go. Adjustable or off.
+- **Live system** — memory, CPU, GPU and power on the Performance tab, only while a window is open.
+- **Choose where the AI runs** — models in the app, a server on this Mac (oMLX, LM Studio, Ollama and more, as profiles) or Apple Intelligence on the device. Nothing leaves your Mac.
+- **Long texts in every style** — each style works on the whole text, section by section, collects points or sorts under headings. Long texts split at paragraphs and speech pauses, every section is checked on its own, and a server can write several sections at once.
+- **Stop when you want** — fixed AI time limits for normal dictation, Literal and the box, and files. The stop key (Esc or ⌘.) first stops the AI and inserts what you said, a second press stops the dictation. The AI button stops a running job in the box and in Files.
+- **Safer AI results** — the check fits each style: strict for clean-up, looser for summaries. It catches answers in another language, repetitions and refusals and tries once more where it helps. English texts stay English, and single AI changes in the Dictation Box go back to the original with a click.
+- **Sampling parameters per model** — steady defaults that stop repetition on long texts, developer values or your own, plus thinking and answer length.
+- **Faster AI models** — optional Acceleration per model (a small helper model or Prompt Lookup, off by default), plus the new Gemma 4 26B, MedGemma 2 26B, MiniCPM5 15B and quantization-aware Gemma builds.
+- **Overview** — a live countdown until the speech model unloads, and the loaded AI model with its own countdown.
+- **Quick start** — the setup assistant installs one model of your choice: Parakeet Ultra, Cohere Transcribe 2, Whisper Large v3 Turbo or Apple speech recognition.
+- **Resizable sidebar** — drag its edge, narrow it to icons or close it (⌃⌘S).
+- **Faster speech recognition** — quicker Whisper MLX word timestamps and Cohere Transcribe 2, and every mode now tunes all engines.
+- **Model cards at a glance** — speed, accuracy and special fit as small symbols.
+- **NativeTongue speaks German** — the whole interface is available in German.
+
 # NativeTongue 3.5.0
 
 ## New in 3.5

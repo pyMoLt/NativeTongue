@@ -107,7 +107,7 @@ public enum LLMModelInstaller {
 		baseDirectory: URL,
 		progress: @escaping @Sendable (Double) -> Void
 	) async throws -> URL {
-		let hub = HubApi(downloadBase: baseDirectory, useOfflineMode: false)
+		let hub = HubApi(downloadBase: baseDirectory, cache: nil, useOfflineMode: false)
 		return try await hub.snapshot(from: Hub.Repo(id: repository), revision: revision, matching: fileGlobs) { value in
 			progress(value.fractionCompleted)
 		}

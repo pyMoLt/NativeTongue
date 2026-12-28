@@ -1,4 +1,5 @@
 import Foundation
+import NaturalLanguage
 
 /// Built-in instructions for the local language model.
 /// Users can replace them under Settings → AI Post-Processing → Advanced.
@@ -73,13 +74,33 @@ public enum PolishPrompt {
 		return prompt + "\n\nAlso respect these preferences of the user:\n" + note
 	}
 
+	/// Names the answer language when the text is clearly English: every built-in style shows a
+	/// German example, whose language small models otherwise copy. German text gets no note, so
+	/// the cached style prompt stays the same for it; a translation names its own target.
+	public static func languageNote(for text: String, translating: Bool) -> String {
+		guard !translating, text.split(whereSeparator: \.isWhitespace).count >= 5 else { return "" }
+		let recognizer = NLLanguageRecognizer()
+		recognizer.processString(text)
+		guard recognizer.dominantLanguage == .english, (recognizer.languageHypotheses(withMaximum: 2)[.english] ?? 0) >= 0.6 else { return "" }
+		return "\n\nThe text is English. Write the whole answer in English."
+	}
+
 	/// User turn: the text between markers, so the model treats it as data.
 	public static func user(_ text: String) -> String {
 		"Text:\n<<<\n\(text)\n>>>"
 	}
 
 	/// Token budget for the answer, roughly 1 token per 3 characters.
+	/// Instruction of the extra call that writes the summary of split minutes from their merged points.
+	public static let minutesSummary = """
+	TASK: Write the summary section of meeting minutes from the points below.
+	OUTPUT: One or two plain sentences in the language of the points. No heading, no list, no preamble.
+	KEEP EXACTLY: every name, number and date you mention.
+	NEVER: add anything that is not in the points.
+	"""
+
 	public static func maxTokens(for text: String, factor: Double) -> Int {
-		max(64, Int(Double(text.count) / 3.0 * factor) + 48)
+		// At least 160: structured answers (headings, greeting and closing) are longer than a short input.
+		max(160, Int(Double(text.count) / 3.0 * factor) + 48)
 	}
 }

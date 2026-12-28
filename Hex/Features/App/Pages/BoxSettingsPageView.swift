@@ -19,10 +19,10 @@ struct BoxSettingsPageView: View {
 
   var body: some View {
     FlowPage("Dictation Box", subtitle: "Collect, review and route dictations before inserting", symbol: "text.below.photo") {
-      FlowGroup("Use the box", footer: "Further dictations are appended; selected text is replaced.") {
+      FlowGroup("Use the box", footer: "More dictations are appended; selected text is replaced.") {
         toggle("In Literal mode", \.dictationBoxEnabledLiteral, "On by default — review longer or exact texts.")
         toggle("In Normal mode", \.dictationBoxEnabledNormal, "Off by default — text is inserted directly.")
-        toggle("In Streaming mode", \.dictationBoxEnabledStreaming, "Stream live words into the box instead of typing directly.")
+        toggle("In Streaming mode", \.dictationBoxEnabledStreaming, "Live words go into the box instead of typing.")
       }
 
       FlowGroup("Opening & format") {
@@ -51,20 +51,20 @@ struct BoxSettingsPageView: View {
         .flowRow("Insert as")
       }
 
-      FlowGroup("Window & controls", footer: "You can also pin or unpin the open box at any time with the pin button or ⌘P.") {
+      FlowGroup("Window & controls", footer: "Pin or unpin the box with the pin button or ⌘P.") {
         FlowSegmented(
           selection: configBinding(\.windowBehavior),
           options: DictationBoxWindowBehavior.allCases.map { FlowOption($0, $0.displayName) }
         )
         .flowRow("Window layering", caption: config.windowBehavior == .alwaysOnTop
           ? "Stays floating above other windows."
-          : "Behaves like a normal macOS window so you can switch behind other apps while researching.")
+          : "Acts like a normal window.")
 
         FlowSegmented(
           selection: configBinding(\.buttonLabels),
           options: DictationBoxButtonLabels.allCases.map { FlowOption($0, $0.displayName) }
         )
-        .flowRow("Button labels", caption: "Show icon-only buttons or written action names (e.g. Clean up, Copy, Insert).")
+        .flowRow("Button labels", caption: "Icons only or with labels (e.g. Clean up, Copy, Insert).")
 
         FlowSegmented(
           selection: configBinding(\.copyClosesBox),
@@ -76,16 +76,16 @@ struct BoxSettingsPageView: View {
         .flowRow("Copy button", caption: "What happens after copying text from the box (⌘⇧C).")
       }
 
-      FlowAdvancedSection("Advanced", subtitle: "Keyboard shortcuts, toolbar controls, typography and window position") {
-        FlowGroup("Keyboard shortcuts", footer: "Also available in the box: ⌘⇧C copy, ⌘⇧A AI clean-up, ⌘T switch target (Original / Active), ⌘P pin window, ⌘Z / ⌘⇧Z undo and redo.") {
+      FlowAdvancedSection("Advanced", subtitle: "Shortcuts, toolbar, typography and window position") {
+        FlowGroup("Keyboard shortcuts", footer: "Also in the box: ⌘⇧C copy, ⌘⇧A AI, ⌘T target, ⌘P pin, ⌘Z / ⌘⇧Z undo and redo.") {
           FlowSegmented(
             selection: configBinding(\.confirmKey),
             options: DictationBoxConfirmKey.allCases.map { FlowOption($0, $0.displayName) }
           )
           .flowRow("Confirm & insert", caption: config.confirmKey == .returnKey
-            ? "Return inserts immediately; press Shift + Return for a line break."
+            ? "↩ inserts; ⇧↩ for a line break."
             : config.confirmKey == .commandReturn
-              ? "Command + Return inserts; Return stays a normal line break."
+              ? "⌘↩ inserts; ↩ is a line break."
               : "Use the Insert button only.")
 
           FlowSegmented(
@@ -93,13 +93,13 @@ struct BoxSettingsPageView: View {
             options: DictationBoxEscapeBehavior.allCases.map { FlowOption($0, $0.displayName) }
           )
           .flowRow("Escape key", caption: config.escapeBehavior == .closeEmptyOrPrompt
-            ? "Closes an empty box right away; asks before discarding when text is present."
+            ? "Closes an empty box; asks before discarding text."
             : "Closes suggestion popovers only; never closes the box.")
         }
 
         FlowGroup("Customize Standard toolbar", footer: "Hidden controls stay available inside the “…” menu.") {
           Toggle(isOn: configBinding(\.toolbar.showFormattingBar)) {
-            FlowLabel("Formatting bar", caption: "Bold, italic, heading, bullets, quotes and case controls.")
+            FlowLabel("Formatting bar", caption: "Bold, italic, heading, bullets, quotes and case.")
           }
           Toggle(isOn: configBinding(\.toolbar.showFontControls)) {
             FlowLabel("Font & size pickers", caption: "Quick font family and size menus in the toolbar.")
@@ -108,7 +108,7 @@ struct BoxSettingsPageView: View {
             FlowLabel("Spelling mode button", caption: "Spell out the next dictation letter by letter.")
           }
           Toggle(isOn: configBinding(\.toolbar.showSnippetsButton)) {
-            FlowLabel("Snippets button", caption: "Quickly insert your saved Vocabulary snippets from the toolbar (always available in “…”).")
+            FlowLabel("Snippets button", caption: "Insert snippets from the toolbar (always in “…”).")
           }
           Toggle(isOn: configBinding(\.toolbar.showWordCount)) {
             FlowLabel("Word count", caption: "Show the live word count in the footer.")
@@ -162,8 +162,8 @@ struct BoxSettingsPageView: View {
             .padding(FlowMetrics.rowInsets)
         }
 
-        FlowGroup("Window", footer: "Style, scale, opacity and colours live under Appearance → Dictation Box.") {
-          FlowRow("Position and size", caption: "Moves the box back to the default size and centre position.") {
+        FlowGroup("Window", footer: "Style, size, opacity and colours: Appearance → Dictation Box.") {
+          FlowRow("Position and size", caption: "Box back to default size and centre.") {
             Button("Reset") {
               NotificationCenter.default.post(name: .resetDictationBoxPosition, object: nil)
             }

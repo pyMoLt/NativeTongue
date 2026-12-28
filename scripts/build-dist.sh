@@ -20,12 +20,20 @@ if [[ "${NATIVETONGUE_PUBLIC_RELEASE:-0}" == 1 ]]; then
   package_options+=(-onlyUsePackageVersionsFromResolvedFile)
 fi
 DERIVED=${NATIVETONGUE_DERIVED_DATA:-/private/tmp/NativeTongue-Release}
+# Built from a copy outside the home folder: libraries record source file paths
+# (#filePath) in the program, and those must not contain the user name.
+SOURCE=${NATIVETONGUE_BUILD_SOURCE:-/private/tmp/NativeTongue-src}
+mkdir -p "$SOURCE"
+rsync -a --delete --exclude .git --exclude dist --exclude build ./ "$SOURCE/"
+REPO=$PWD
+cd "$SOURCE"
 xcodebuild -scheme Hex -configuration Release -destination 'platform=macOS,arch=arm64' \
   -derivedDataPath "$DERIVED" "${package_options[@]}" -skipMacroValidation -skipPackagePluginValidation \
   PRODUCT_BUNDLE_IDENTIFIER=com.pymolt.NativeTongue \
   CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= CODE_SIGN_STYLE=Manual \
   ENABLE_CODE_COVERAGE=NO CLANG_COVERAGE_MAPPING=NO \
   build | grep -E "error:|BUILD (SUCCEEDED|FAILED)"
+cd "$REPO"
 APP="$DERIVED/Build/Products/Release/NativeTongue.app"
 [[ -d "$APP" ]] || { echo "Build failed"; exit 1; }
 rm -rf dist/NativeTongue.app && mkdir -p dist && cp -R "$APP" dist/

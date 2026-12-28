@@ -31,13 +31,26 @@ public extension URL {
 	/// The models folder location without creating it. Use when a caller cannot
 	/// throw; file operations on the path then fail with a reportable error.
 	static var hexModelsDirectoryPath: URL {
-		URL.applicationSupportDirectory
+		if let testModels = testModelsDirectory { return testModels }
+		return URL.applicationSupportDirectory
 			.appendingPathComponent("com.localasr.LocalASR", isDirectory: true)
 			.appendingPathComponent("models", isDirectory: true)
 	}
 
+	/// Debug builds only: benchmarks can read models from a separate folder
+	/// (`LOCAL_ASR_MODELS_DIR`) instead of the app's own models.
+	private static var testModelsDirectory: URL? {
+		#if DEBUG
+		guard let path = ProcessInfo.processInfo.environment["LOCAL_ASR_MODELS_DIR"], !path.isEmpty else { return nil }
+		return URL(fileURLWithPath: path, isDirectory: true)
+		#else
+		return nil
+		#endif
+	}
+
 	static var hexModelsDirectory: URL {
 		get throws {
+			if let testModels = testModelsDirectory { return testModels }
 			let modelsDirectory = try hexApplicationSupport.appendingPathComponent("models", isDirectory: true)
 			try FileManager.default.createDirectory(at: modelsDirectory, withIntermediateDirectories: true)
 			return modelsDirectory

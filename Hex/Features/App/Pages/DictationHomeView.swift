@@ -5,24 +5,28 @@ import SwiftUI
 /// Start page "Overview": mode, model, profile, language, performance, shortcut and activity.
 struct DictationHomeView: View {
   @Bindable var store: StoreOf<AppFeature>
-  /// Snapshot tests render the Activity card expanded.
-  var activityInitiallyExpanded = false
   @Environment(\.flowTheme) private var theme
 
   private var settings: HexSettings { store.hexSettings }
 
   var body: some View {
-    FlowPage("Overview", subtitle: "Mode, model, performance and live status", symbol: "mic.fill") {
+    FlowPage("Overview", subtitle: "Mode, model, performance and activity", symbol: "mic.fill") {
       ModeSwitch(mode: settings.dictationMode) { mode in
         store.send(.settings(.setDictationMode(mode)))
       }
       modelGroup
       profileGroup
       shortcutGroup
-      OverviewActivityCard(store: store, initiallyExpanded: activityInitiallyExpanded)
-      OverviewAccelerationSection(store: store)
+      OverviewActivityCard(store: store)
     }
-    .task { store.send(.refreshModelStatus) }
+    .task {
+      store.send(.refreshModelStatus)
+      // Loaded models and pending unloads, while the page is shown.
+      while !Task.isCancelled {
+        store.send(.refreshActivity)
+        try? await Task.sleep(for: .seconds(30))
+      }
+    }
   }
 
   // MARK: Model
@@ -37,12 +41,12 @@ struct DictationHomeView: View {
         FlowBlock {
           HStack(alignment: .center, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
-              Text(activeDescriptor?.displayName ?? (settings.activeModel.isEmpty ? "No model selected" : settings.activeModel))
+              Text(activeDescriptor?.displayName ?? (settings.activeModel.isEmpty ? "No model selected".uiLocalized : settings.activeModel))
                 .flowFont(.title3, weight: .semibold)
               FlowLayout(spacing: 6) {
                 if let descriptor = activeDescriptor {
                   ForEach(descriptor.bestFor, id: \.self) { mode in
-                    Badge(text: "Best for \(mode)", systemImage: "star.fill", style: .accent)
+                    Badge(text: String(localized: "Best for \(mode.uiLocalized)"), systemImage: "star.fill", style: .accent)
                   }
                   if settings.isBiasingEnabled(for: descriptor.internalName), descriptor.capabilities.contextPrompt || !descriptor.capabilities.biasing.isEmpty {
                     Badge(text: "Vocabulary biasing", systemImage: "text.book.closed", style: .accent)
@@ -55,9 +59,17 @@ struct DictationHomeView: View {
                       systemImage: store.modelStatus.loadedModel != nil ? "checkmark.circle.fill" : "moon.zzz",
                       style: store.modelStatus.loadedModel != nil ? .positive : .neutral)
               }
-              Text(statusLine)
+              // Counts down while an unload is pending; refreshed every 30 s while the page is shown.
+              TimelineView(.periodic(from: .now, by: 30)) { context in
+                VStack(alignment: .leading, spacing: 2) {
+                  Text(statusLine(now: context.date))
+                  if let aiLine = aiModelLine(now: context.date) {
+                    Label(aiLine, systemImage: "sparkles").labelStyle(.titleAndIcon)
+                  }
+                }
                 .flowFont(.caption)
                 .foregroundStyle(.secondary)
+              }
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 6) {
@@ -74,7 +86,7 @@ struct DictationHomeView: View {
                   Label("Unload", systemImage: "eject")
                 }
                 .buttonStyle(.flowQuiet)
-                .help("Free the model's memory; it reloads on the next dictation")
+                .help("Free memory; it reloads on the next dictation")
               }
             }
           }
@@ -86,19 +98,37 @@ struct DictationHomeView: View {
     }
   }
 
-  private var statusLine: String {
+  /// "unloads in 7 min" for a pending unload, rounded up to whole minutes.
+  private static func unloadText(_ deadline: Date?, now: Date) -> String? {
+    guard let deadline, deadline > now else { return nil }
+    let minutes = max(1, Int((deadline.timeIntervalSince(now) / 60).rounded(.up)))
+    return String(localized: "unloads in \(minutes) min")
+  }
+
+  /// The loaded AI model with its pending unload, when one is loaded.
+  private func aiModelLine(now: Date) -> String? {
+    guard let id = store.activity.llm.modelID else { return nil }
+    let name = LLMModelCatalog.descriptor(id: id, settings: settings.postProcessing)?.displayName ?? id
+    var parts = [String(localized: "AI model: \(name)")]
+    if let unload = Self.unloadText(store.activity.llm.idleUnloadDeadline, now: now) { parts.append(unload) }
+    return parts.joined(separator: " · ")
+  }
+
+  private func statusLine(now: Date) -> String {
     var parts: [String] = []
     if let loaded = store.modelStatus.loadedModel {
       let name = (try? LocalASRModelCatalog.descriptor(named: loaded))?.displayName ?? loaded
-      parts.append("Loaded: \(name)")
+      parts.append(String(localized: "Loaded: \(name)"))
     } else {
-      parts.append("Loads when you press the dictation key")
+      parts.append("Loads when you press the dictation key".uiLocalized)
     }
     if let megabytes = store.modelStatus.footprintMB {
-      parts.append("App memory \(ByteCountFormatter.string(fromByteCount: Int64(megabytes) * 1_048_576, countStyle: .memory))")
+      parts.append(String(localized: "App memory \(ByteCountFormatter.string(fromByteCount: Int64(megabytes) * 1_048_576, countStyle: .memory))"))
     }
-    if settings.idleUnloadMinutes > 0 {
-      parts.append("unloads after \(settings.idleUnloadMinutes) min")
+    if let unload = Self.unloadText(store.activity.asr.idleUnloadDeadline, now: now) {
+      parts.append(unload)
+    } else if store.modelStatus.loadedModel != nil, settings.idleUnloadMinutes > 0 {
+      parts.append(String(localized: "unloads after \(settings.idleUnloadMinutes) min"))
     }
     return parts.joined(separator: " · ")
   }
@@ -116,7 +146,7 @@ struct DictationHomeView: View {
           options: settings.profiles.profiles.map { FlowOption($0.id, $0.name, systemImage: $0.symbol) }
         )
         .flowRow("Profile", caption: settings.profiles.switchByApp
-          ? "For apps without their own profile; other apps switch automatically."
+          ? "For apps without their own profile."
           : "Mode, vocabulary and AI style for every dictation.")
 
         FlowPicker(
@@ -137,23 +167,30 @@ struct DictationHomeView: View {
             get: { settings.performance.mode },
             set: { value in store.$hexSettings.withLock { $0.performance.mode = value } }
           ),
-          options: PerformanceMode.allCases.map { FlowOption($0, $0.displayName) }
+          options: PerformanceMode.flowOptions
         )
         .flowRow("Performance", caption: performanceCaption)
       }
       if settings.outputLanguage == nil, let descriptor = activeDescriptor, !descriptor.capabilities.supportsAutoLanguage {
-        FlowNote("\(descriptor.displayName) cannot detect the language; German is used.", systemImage: "exclamationmark.triangle.fill", tone: .warning)
+        FlowNote(String(localized: "\(descriptor.displayName) cannot detect the language; German is used."), systemImage: "exclamationmark.triangle.fill", tone: .warning)
       }
     }
   }
 
   private var performanceCaption: String {
-    switch settings.performance.mode {
-    case .balanced: "Low memory and power use; one worker."
-    case .maxSpeed: "Fastest dictation and AI post-processing; more memory and power."
-    case .autoPower: store.isOnACPower
-      ? "On power adapter — running at maximum speed."
-      : "On battery — balanced."
+    let resolution = settings.performance.resolution(onACPower: store.isOnACPower, environment: store.performanceEnvironment)
+    let mode = resolution.mode.displayName.uiLocalized
+    switch resolution.reason {
+    case .systemLowPower: return String(localized: "macOS Low Power Mode — \(mode).")
+    case .heat: return String(localized: "Mac is hot — \(mode) until it cools down.")
+    case .powerAdapter: return String(localized: "On power adapter — \(mode).")
+    case .battery: return String(localized: "On battery — \(mode).")
+    case .manual:
+      switch resolution.mode {
+      case .lowEnergy: return "Lowest energy use; power limit and efficient cores."
+      case .balanced: return "Fast at the best performance per watt."
+      case .maxSpeed: return "Fastest dictation and AI; more memory and power."
+      }
     }
   }
 
@@ -178,8 +215,8 @@ struct DictationHomeView: View {
             }
           }
         )) {
-          FlowLabel("Dictation box in \(settings.dictationMode == .literal ? "Literal" : "Normal") mode",
-                    caption: "Collect and correct the dictation in the box before inserting it.")
+          FlowLabel(settings.dictationMode == .literal ? "Dictation box in Literal mode" : "Dictation box in Normal mode",
+                    caption: "Collect and correct the dictation, then insert.")
         }
       }
     }

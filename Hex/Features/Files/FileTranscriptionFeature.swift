@@ -76,6 +76,12 @@ struct FileTranscriptionFeature {
     var createdAt = Date()
 
     var speakers: [Int] { Array(Set(segments.compactMap(\.speaker))).sorted() }
+    /// Names of all speakers, unnamed ones as "Speaker 2" in the app's language (display, export, AI).
+    var shownSpeakerNames: [Int: String] {
+      var names = speakerNames
+      for speaker in speakers where names[speaker] == nil { names[speaker] = String(localized: "Speaker \(speaker + 1)") }
+      return names
+    }
     /// Finished without speakers: separation can still run on the source file.
     var canSeparateSpeakers: Bool { status == .done && !segments.isEmpty && speakers.isEmpty && !isSeparatingSpeakers }
   }
@@ -88,6 +94,9 @@ struct FileTranscriptionFeature {
     var text: String = ""
     var isRunning = true
     var note: String?
+    /// Section being written and number of sections of a long transcript.
+    var section: Int?
+    var sections: Int?
   }
 
   @ObservableState
@@ -147,6 +156,7 @@ struct FileTranscriptionFeature {
     case exportAI(Job.ID, markdown: Bool)
     /// Runs an AI style on the transcript; `instruction` non-empty = one-off own instruction.
     case aiRun(Job.ID, styleID: String, instruction: String)
+    case aiProgress(Job.ID, Int, Int)
     case aiPartial(Job.ID, String)
     case aiFinished(Job.ID, PolishOutcome)
     case aiCancel(Job.ID)
@@ -282,6 +292,8 @@ struct FileTranscriptionFeature {
         let url = Self.resolvedURL(job)
         let diarize = job.diarize
         let diarizationOptions = Self.diarizationOptions(job.expectedSpeakers, settings: settings)
+        // Speaker separation (CPU and Neural Engine) next to the transcription (Max, or set in Advanced).
+        let overlap = settings.performance.resolvedOverlapFiles(onACPower: PowerSourceMonitor.shared.isOnACPower)
         return .run { [transcription, lexicon, diarization] send in
           let accessing = url.startAccessingSecurityScopedResource()
           defer { if accessing { url.stopAccessingSecurityScopedResource() } }
@@ -290,12 +302,26 @@ struct FileTranscriptionFeature {
             if biasingEnabled { request.biasTerms = await lexicon.biasTerms(request.profile) }
             await send(.jobStatus(job.id, .transcribing(0)))
             let runner = FileTranscriptionRunner(transcribeSamples: transcription.transcribeSamples, corrector: lexicon.corrector)
-            var segments = try await runner.run(samples: samples, request: request) { fraction in
-              await send(.jobStatus(job.id, .transcribing(fraction)))
+            let overlappedTurns: Task<[SpeakerTurn], Error>? = diarize && overlap
+              ? Task { try await diarization.diarize(samples, diarizationOptions) }
+              : nil
+            var segments: [TranscriptSegment]
+            do {
+              segments = try await runner.run(samples: samples, request: request) { fraction in
+                await send(.jobStatus(job.id, .transcribing(fraction)))
+              }
+            } catch {
+              overlappedTurns?.cancel()
+              throw error
             }
             if diarize {
               await send(.jobStatus(job.id, .diarizing))
-              let turns = try await diarization.diarize(samples, diarizationOptions)
+              let turns: [SpeakerTurn]
+              if let overlappedTurns {
+                turns = try await withTaskCancellationHandler { try await overlappedTurns.value } onCancel: { overlappedTurns.cancel() }
+              } else {
+                turns = try await diarization.diarize(samples, diarizationOptions)
+              }
               segments = SpeakerAssigner.normalizeOrder(SpeakerAssigner.assign(segments, turns: turns))
             }
             await send(.jobFinished(job.id, segments))
@@ -320,7 +346,7 @@ struct FileTranscriptionFeature {
         state.jobs[id: id]?.segments = segments
         state.jobs[id: id]?.status = .done
         var effects: [Effect<Action>] = [.send(.persist)]
-        if let style = job.autoAIStyleID, !segments.isEmpty, state.hexSettings.postProcessing.enabled {
+        if let style = job.autoAIStyleID, !segments.isEmpty, state.hexSettings.postProcessing.isAIAvailable {
           effects.append(.send(.aiRun(id, styleID: style, instruction: "")))
         }
         return .merge(effects)
@@ -390,20 +416,20 @@ struct FileTranscriptionFeature {
         case let .failure(error):
           if error is CancellationError { return .none }
           fileLogger.error("Speaker separation failed: \(error.localizedDescription, privacy: .private)")
-          state.errorMessage = "Speaker separation failed: \(error.localizedDescription)"
+          state.errorMessage = String(localized: "Speaker separation failed: \(error.localizedDescription)")
           return .none
         }
 
       case let .export(id, format):
         guard let job = state.jobs[id: id], !job.segments.isEmpty else { return .none }
         let title = job.url.deletingPathExtension().lastPathComponent
-        let content = TranscriptExporter.export(job.segments, format: format, speakerNames: job.speakerNames, title: title)
+        let content = TranscriptExporter.export(job.segments, format: format, speakerNames: job.shownSpeakerNames, title: title)
         return Self.save(content, suggestedName: "\(title).\(format.fileExtension)", fileExtension: format.fileExtension)
 
       case let .copy(id, format):
         guard let job = state.jobs[id: id], !job.segments.isEmpty else { return .none }
         let title = job.url.deletingPathExtension().lastPathComponent
-        let content = TranscriptExporter.export(job.segments, format: format, speakerNames: job.speakerNames, title: title)
+        let content = TranscriptExporter.export(job.segments, format: format, speakerNames: job.shownSpeakerNames, title: title)
         return .run { [pasteboard] _ in await pasteboard.copy(content) }
 
       case let .exportAI(id, markdown):
@@ -416,28 +442,41 @@ struct FileTranscriptionFeature {
       case let .aiRun(id, styleID, instruction):
         guard let job = state.jobs[id: id], !job.segments.isEmpty else { return .none }
         let post = state.hexSettings.postProcessing
-        guard post.enabled else {
+        guard post.isAIAvailable else {
           state.errorMessage = "Turn on AI post-processing first (AI Post-Processing page)."
           return .none
         }
-        let modelID = post.boxModel.isEmpty ? post.autoModel : post.boxModel
+        let modelID = post.effectiveModelID(post.boxModel.isEmpty ? post.autoModel : post.boxModel)
         guard let model = LLMModelCatalog.descriptor(id: modelID, settings: post), llm.isInstalled(model) else {
-          state.errorMessage = "Choose an installed AI model on the AI Post-Processing page (Dictation box → Model)."
+          state.errorMessage = "Choose an installed model under AI Post-Processing → Dictation Box."
           return .none
         }
         let ownInstruction = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
         let style = ownInstruction.isEmpty ? post.style(id: styleID) : AIStyle.oneOff(instruction: ownInstruction)
         state.jobs[id: id]?.ai = AIResult(styleName: style.name, styleSymbol: style.symbol)
-        let text = TranscriptExporter.plainText(job.segments, speakerNames: job.speakerNames)
-        var request = PolishRequest(text: text, style: style, modelID: model.id, settings: post)
-        request.timeoutSeconds = 600
-        return .run { [llm] send in
+        // Pauses between segments are preferred places to split long transcripts.
+        let input = SpeechPauses.fileText(job.segments, speakerNames: job.shownSpeakerNames)
+        var request = PolishRequest(text: input.text, style: style, modelID: model.id, settings: post)
+        request.pauses = input.pauses
+        request.purpose = .file
+        return .run { [llm, lexicon] send in
+          var request = request
+          request.onProgress = { section, sections in Task { await send(.aiProgress(id, section, sections)) } }
+          // Vocabulary terms in the transcript must survive, as in dictations.
+          let terms = await lexicon.userLexicon().entries.map(\.term)
+          request.protectedTerms = terms.filter { request.text.localizedCaseInsensitiveContains($0) }
           let outcome = await llm.polish(request, true) { partial in
             Task { await send(.aiPartial(id, partial)) }
           }
           await send(.aiFinished(id, outcome))
         }
         .cancellable(id: CancelID.ai(id), cancelInFlight: true)
+
+      case let .aiProgress(id, section, sections):
+        guard state.jobs[id: id]?.ai?.isRunning == true else { return .none }
+        state.jobs[id: id]?.ai?.section = section
+        state.jobs[id: id]?.ai?.sections = sections
+        return .none
 
       case let .aiPartial(id, text):
         guard state.jobs[id: id]?.ai?.isRunning == true else { return .none }
@@ -451,7 +490,7 @@ struct FileTranscriptionFeature {
           state.jobs[id: id]?.ai?.text = ai
           state.jobs[id: id]?.ai?.note = outcome.issues.first.map { "⚠︎ \($0.explanation)" }
         } else {
-          state.jobs[id: id]?.ai?.note = "⚠︎ AI post-processing failed – the transcript is unchanged."
+          state.jobs[id: id]?.ai?.note = outcome.notice.map { "⚠︎ " + $0 } ?? "⚠︎ AI post-processing failed – transcript unchanged."
         }
         return .send(.persist)
 

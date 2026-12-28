@@ -30,7 +30,7 @@ struct StreamingPageView: View {
         .filter { $0.streaming != .none && $0.isSupportedOnThisMac }
         .map { model in
           let name = model.displayName.components(separatedBy: " · ").first ?? model.displayName
-          let kind = model.streaming == .native ? "live" : "pauses"
+          let kind = model.streaming == .native ? "live".uiLocalized : "pauses".uiLocalized
           return FlowOption(model.internalName, "\(name) (\(kind))")
         }
   }
@@ -38,7 +38,7 @@ struct StreamingPageView: View {
   var body: some View {
     FlowPage(
       "Streaming",
-      subtitle: "Words appear while you speak. Pause, edit by hand, and continue talking.",
+      subtitle: "Words appear while you speak; pause, edit, continue.",
       symbol: "dot.radiowaves.left.and.right"
     ) {
       coreGroup
@@ -64,19 +64,19 @@ struct StreamingPageView: View {
         get: { store.hexSettings.dictationMode == .streaming },
         set: { store.send(.setDictationMode($0 ? .streaming : .normal)) }
       )) {
-        FlowLabel("Streaming mode", caption: "Live dictation mode (same as Streaming in the menu bar).")
+        FlowLabel("Streaming mode", caption: "Live dictation (Streaming in the menu bar).")
       }
 
       FlowSegmented(selection: styleBinding, options: [FlowOption(false, "Normal"), FlowOption(true, "Literal")])
         .flowRow("Punctuation style", caption: streaming.punctuationMode == .literal
           ? "Spoken punctuation commands only; model punctuation removed."
-          : "Automatic punctuation and capitalisation while speaking.")
+          : "Automatic punctuation and capitals.")
     }
   }
 
   private var modelGroup: some View {
     VStack(alignment: .leading, spacing: 8) {
-      FlowGroup("Model", footer: "Language follows Overview → Language (automatic when supported).") {
+      FlowGroup("Model", footer: "Language follows Overview → Language.") {
         FlowPicker(selection: binding(\.model), options: streamingModelOptions)
           .flowRow("Streaming model", caption: activeModel.map { model in
             model.streaming == .native
@@ -113,7 +113,7 @@ struct StreamingPageView: View {
       }
 
       if activeModel?.backend == .parakeetCoreAI {
-        FlowNote("Parakeet listens ~2 s ahead and types each word as soon as the next starts.", systemImage: "info.circle")
+        FlowNote("Parakeet listens ~2 s ahead and types word by word.", systemImage: "info.circle")
       }
       if let installError {
         FlowNote(installError, systemImage: "exclamationmark.triangle.fill", tone: .warning)
@@ -209,7 +209,7 @@ struct StreamingPageView: View {
           get: { store.hexSettings.streaming.punctuationMode == .combined },
           set: { value in store.$hexSettings.withLock { $0.streaming.punctuationMode = value ? .combined : .automatic } }
         )) {
-          FlowLabel("Also understand spoken punctuation", caption: "Recognises “Komma”, “Klammer auf” … alongside automatic marks.")
+          FlowLabel("Also understand spoken punctuation", caption: "Understands “Komma”, “Klammer auf” … too.")
         }
         if streaming.punctuationMode == .automatic {
           FlowPicker(
@@ -243,7 +243,7 @@ struct StreamingPageView: View {
   private var literalBoxGroup: some View {
     FlowGroup("Dictation Box (Literal mode)") {
       toggle("Stream into dictation box in Literal mode", \.literalStreamingInBox,
-             "Converts spoken punctuation live while dictating into the box.")
+             "Converts spoken punctuation live in the box.")
     }
   }
 

@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 struct FileTranscriptionView: View {
   @Bindable var store: StoreOf<FileTranscriptionFeature>
+  @Environment(\.flowTheme) private var theme
   @State private var isDropTargeted = false
   @State private var customPromptJobID: FileTranscriptionFeature.Job.ID?
   @State private var customPrompt = ""
@@ -35,8 +36,9 @@ struct FileTranscriptionView: View {
       VStack(alignment: .leading, spacing: FlowMetrics.groupSpacing) {
         PageHeader(title: "Files", subtitle: "Transcribe recordings and videos on this Mac", symbol: "waveform.badge.plus")
         HStack(alignment: .top, spacing: 12) {
+          // The queue column grows with the text size, so its controls never spill over.
           queue
-            .frame(width: 262)
+            .frame(width: 262 * max(1, theme.textScale))
           editor
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
@@ -68,7 +70,7 @@ struct FileTranscriptionView: View {
     )) {
       Button("OK", role: .cancel) {}
     } message: {
-      Text(store.errorMessage ?? "")
+      Text((store.errorMessage ?? "").uiLocalized)
     }
     .onDisappear { playback.pause() }
   }
@@ -87,7 +89,7 @@ struct FileTranscriptionView: View {
             .buttonStyle(.flowQuiet)
             .controlSize(.small)
             .disabled(!store.hasCompletedJobs)
-            .help("Remove finished, failed and cancelled files from the list and from this Mac's saved transcripts")
+            .help("Remove finished, failed and cancelled files")
         }
         .padding(.horizontal, 10)
         .padding(.top, 8)
@@ -170,12 +172,21 @@ struct FileTranscriptionView: View {
   private var optionsFooter: String {
     let active = Self.shortName(store.hexSettings.model(for: store.modeForFiles))
     return store.modelForFiles.isEmpty
-      ? "Applies to next files · Active: \(active)"
+      ? String(localized: "Applies to next files · Active: \(active)")
       : "Applies to next files"
   }
 
   private var options: some View {
     FlowGroup(footer: optionsFooter) {
+      optionRows
+    }
+    // The queue column is narrow: titles wrap instead of pushing the controls out.
+    .environment(\.flowTitleMinimumWidth, 70)
+  }
+
+  @ViewBuilder
+  private var optionRows: some View {
+    Group {
       FlowSegmented(
         selection: $store.modeForFiles,
         options: [FlowOption(DictationMode.normal, "Normal"), FlowOption(DictationMode.literal, "Literal")],
@@ -201,13 +212,13 @@ struct FileTranscriptionView: View {
         } else {
           Button("Install…") { store.send(.installDiarization) }
             .buttonStyle(.flowCompact)
-            .help("Downloads the speaker separation models once. Nothing else is downloaded.")
+            .help("Downloads the speaker separation models once.")
         }
       }
       if store.diarizeByDefault {
         FlowPicker(
           selection: $store.expectedSpeakers,
-          options: ExpectedSpeakers.allCases.map { FlowOption($0, $0 == .automatic ? "Automatic" : "\($0.title) speakers") },
+          options: ExpectedSpeakers.allCases.map { FlowOption($0, $0 == .automatic ? "Automatic" : String(localized: "\($0.title) speakers")) },
           width: Self.pickerWidth
         )
         .flowRow("Speakers")
@@ -239,13 +250,13 @@ struct FileTranscriptionView: View {
           options: [FlowOption<String?>(nil, "Off")] + store.hexSettings.postProcessing.allStyles.map { FlowOption(Optional($0.id), $0.name) },
           width: Self.pickerWidth
         )
-        .flowRow("Auto AI", caption: store.hexSettings.postProcessing.enabled ? nil : "Needs AI post-processing")
+        .flowRow("Auto AI", caption: store.hexSettings.postProcessing.isAIAvailable ? nil : "Needs AI post-processing")
       }
     }
   }
 
   static func shortName(_ model: String) -> String {
-    guard !model.isEmpty else { return "none" }
+    guard !model.isEmpty else { return "none".uiLocalized }
     return (try? LocalASRModelCatalog.descriptor(named: model))?.displayName.components(separatedBy: " · ").first ?? model
   }
 
@@ -329,7 +340,7 @@ struct FileTranscriptionView: View {
             compact: true,
             width: 144
           )
-          .help("Segments with times and speakers, or continuous text for reading and copying")
+          .help("Segments with times and speakers, or continuous text")
         }
         Spacer(minLength: 6)
         if job.canSeparateSpeakers || job.isSeparatingSpeakers {
@@ -344,33 +355,44 @@ struct FileTranscriptionView: View {
           }
           .disabled(job.isSeparatingSpeakers || !store.isDiarizationInstalled)
           .help(store.isDiarizationInstalled
-            ? "Find the speakers in this file without transcribing it again"
+            ? "Find speakers without transcribing again"
             : "Install speaker separation in the options on the left first")
         }
-        Menu {
-          ForEach(store.hexSettings.postProcessing.allStyles) { style in
-            Button {
-              store.send(.aiRun(job.id, styleID: style.id, instruction: ""))
-            } label: {
-              Label(style.name, systemImage: style.symbol)
-            }
-          }
-          Divider()
+        if job.ai?.isRunning == true {
+          // A second press on AI stops the running job.
           Button {
-            customPromptJobID = job.id
+            store.send(.aiCancel(job.id))
           } label: {
-            Label("Own instruction…", systemImage: "pencil.and.list.clipboard")
+            Label("Stop", systemImage: "stop.fill")
           }
-        } label: {
-          Label("AI", systemImage: "sparkles")
+          .fixedSize()
+          .help("Stop the AI")
+        } else {
+          Menu {
+            ForEach(store.hexSettings.postProcessing.allStyles) { style in
+              Button {
+                store.send(.aiRun(job.id, styleID: style.id, instruction: ""))
+              } label: {
+                Label(style.name.uiLocalized, systemImage: style.symbol)
+              }
+            }
+            Divider()
+            Button {
+              customPromptJobID = job.id
+            } label: {
+              Label("Own instruction…", systemImage: "pencil.and.list.clipboard")
+            }
+          } label: {
+            Label("AI", systemImage: "sparkles")
+          }
+          .fixedSize()
+          .disabled(job.segments.isEmpty)
+          .help("Post-process the transcript with the local AI model")
         }
-        .fixedSize()
-        .disabled(job.segments.isEmpty || job.ai?.isRunning == true)
-        .help("Post-process the transcript with the local AI model")
         Menu {
           Section("Copy as") {
             ForEach(TranscriptExporter.Format.allCases, id: \.self) { format in
-              Button(format.title) { store.send(.copy(job.id, format)) }
+              Button(format.title.uiLocalized) { store.send(.copy(job.id, format)) }
             }
           }
           if let ai = job.ai, !ai.isRunning, !ai.text.isEmpty {
@@ -383,7 +405,7 @@ struct FileTranscriptionView: View {
         .disabled(job.segments.isEmpty)
         Menu {
           ForEach(TranscriptExporter.Format.allCases, id: \.self) { format in
-            Button(format.title) { store.send(.export(job.id, format)) }
+            Button(format.title.uiLocalized) { store.send(.export(job.id, format)) }
           }
           if let ai = job.ai, !ai.isRunning, !ai.text.isEmpty {
             Divider()
@@ -409,9 +431,10 @@ struct FileTranscriptionView: View {
       job.duration.map { TranscriptExporter.clock($0) },
       job.mode == .literal ? "Literal" : "Normal",
       shortName(job.modelID),
-      job.language.map { $0 == "de" ? "German" : $0 == "en" ? "English" : $0.uppercased() } ?? "Auto language",
+      job.language.map { $0 == "de" ? String(localized: "German") : $0 == "en" ? String(localized: "English") : $0.uppercased() }
+        ?? String(localized: "Auto language"),
       job.profile == .general ? nil : job.profile.displayName,
-      job.speakers.isEmpty ? nil : "\(job.speakers.count) speakers",
+      job.speakers.isEmpty ? nil : String(localized: "\(job.speakers.count) speakers"),
     ].compactMap { $0 }.joined(separator: " · ")
   }
 
@@ -429,7 +452,7 @@ struct FileTranscriptionView: View {
   }
 
   private func searchBar(_ job: FileTranscriptionFeature.Job) -> some View {
-    let matches = TranscriptSearch.matches(job.segments, query: searchQuery, speakerNames: job.speakerNames)
+    let matches = TranscriptSearch.matches(job.segments, query: searchQuery, speakerNames: job.shownSpeakerNames)
     return HStack(spacing: 8) {
       Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
       TextField("Search transcript", text: $searchQuery)
@@ -473,7 +496,7 @@ struct FileTranscriptionView: View {
     switch viewMode {
     case .continuous:
       ScrollView {
-        Text(TranscriptExporter.plainText(job.segments, speakerNames: job.speakerNames))
+        Text(TranscriptExporter.plainText(job.segments, speakerNames: job.shownSpeakerNames))
           .flowFont(.body)
           .lineSpacing(4)
           .textSelection(.enabled)
@@ -481,7 +504,7 @@ struct FileTranscriptionView: View {
           .padding(20)
       }
     case .segments:
-      let matches = TranscriptSearch.matches(job.segments, query: searchQuery, speakerNames: job.speakerNames)
+      let matches = TranscriptSearch.matches(job.segments, query: searchQuery, speakerNames: job.shownSpeakerNames)
       let focused = currentMatch.flatMap { matches.indices.contains($0) ? matches[$0] : nil }
       let playing = playback.isPlaying || playback.currentTime > 0
         ? TranscriptTimeline.segment(at: playback.currentTime, in: job.segments) : nil
@@ -491,7 +514,7 @@ struct FileTranscriptionView: View {
             ForEach(job.segments) { segment in
               SegmentRow(
                 segment: segment,
-                speakerName: TranscriptExporter.speakerName(segment.speaker, names: job.speakerNames),
+                speakerName: TranscriptExporter.speakerName(segment.speaker, names: job.shownSpeakerNames),
                 speakerColor: segment.speaker.map(Self.speakerColor),
                 isPlaying: playing == segment.id,
                 isMatch: matches.contains(segment.id),
@@ -590,10 +613,16 @@ struct FileTranscriptionView: View {
   private func aiPanel(_ job: FileTranscriptionFeature.Job, _ ai: FileTranscriptionFeature.AIResult) -> some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 8) {
-        Label(ai.styleName, systemImage: ai.styleSymbol)
+        Label(ai.styleName.uiLocalized, systemImage: ai.styleSymbol)
           .flowFont(.subheadline, weight: .semibold, design: .rounded)
           .foregroundStyle(.tint)
         if ai.isRunning { ProgressView().controlSize(.small) }
+        if ai.isRunning, let section = ai.section, let sections = ai.sections {
+          Text(String(localized: "Section \(section) of \(sections)"))
+            .flowFont(.caption)
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
+        }
         Spacer()
         if ai.isRunning {
           Button("Stop") { store.send(.aiCancel(job.id)) }
@@ -654,7 +683,7 @@ struct FileTranscriptionView: View {
         .padding(10)
         .frame(minHeight: 120)
         .flowPanel()
-      Text("For example: “List all open questions”, “Write a short protocol with decisions and tasks” or “Translate into English”.")
+      Text("For example “List all open questions” or “Translate into English”.")
         .flowFont(.caption)
         .foregroundStyle(.secondary)
       HStack {
@@ -678,7 +707,7 @@ struct FileTranscriptionView: View {
   private func placeholder(_ text: String, symbol: String) -> some View {
     VStack(spacing: 10) {
       Image(systemName: symbol).flowFont(.largeTitle).foregroundStyle(.tertiary)
-      Text(text).foregroundStyle(.secondary).multilineTextAlignment(.center)
+      Text(text.uiLocalized).foregroundStyle(.secondary).multilineTextAlignment(.center)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .padding(30)
@@ -691,7 +720,7 @@ struct FileTranscriptionView: View {
         Text("\(title) \(Int(fraction * 100)) %").foregroundStyle(.secondary)
       } else {
         ProgressView()
-        Text(title).foregroundStyle(.secondary)
+        Text(title.uiLocalized).foregroundStyle(.secondary)
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -706,7 +735,7 @@ private struct JobRow: View {
       statusIcon.frame(width: 18)
       VStack(alignment: .leading, spacing: 2) {
         Text(job.name).lineLimit(1).truncationMode(.middle)
-        Text(detail).flowFont(.caption).foregroundStyle(.secondary)
+        Text(detail.uiLocalized).flowFont(.caption).foregroundStyle(.secondary)
       }
     }
     .padding(.vertical, 2)
@@ -726,13 +755,13 @@ private struct JobRow: View {
   private var detail: String {
     let duration = job.duration.map { TranscriptExporter.clock($0) } ?? "–"
     switch job.status {
-    case .queued: return "\(duration) · queued"
+    case .queued: return "\(duration) · " + String(localized: "queued")
     case let .transcribing(fraction): return "\(duration) · \(Int(fraction * 100)) %"
-    case .loading: return "\(duration) · reading"
-    case .diarizing: return "\(duration) · speakers"
-    case .done: return "\(duration) · \(job.segments.count) segments"
-    case .failed: return "\(duration) · failed"
-    case .cancelled: return "\(duration) · cancelled"
+    case .loading: return "\(duration) · " + String(localized: "reading")
+    case .diarizing: return "\(duration) · " + String(localized: "speakers")
+    case .done: return "\(duration) · " + String(localized: "\(job.segments.count) segments")
+    case .failed: return "\(duration) · " + String(localized: "failed")
+    case .cancelled: return "\(duration) · " + String(localized: "cancelled")
     }
   }
 }

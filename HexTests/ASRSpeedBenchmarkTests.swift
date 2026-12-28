@@ -52,6 +52,22 @@ final class ASRSpeedBenchmarkTests: XCTestCase {
 					variants: Self.mlxVariants, clips: clips.map(\.samples), utterances: utterances)
 			}
 		}
+		// Modes (Balanced, Max, Low Energy with and without power limit) through the app's client.
+		if sections.contains("coheremodes") {
+			for model in ["cohere-transcribe-2-nano-8bit-mlx", "cohere-transcribe-2-8bit-mlx"] {
+				try await clientSection(model: model, title: "\(model) (modes)", variants: Self.mlxVariants, clips: clips.map(\.samples), utterances: utterances)
+			}
+		}
+		if sections.contains("qwen") {
+			for model in ["qwen3-asr-0.6b-8bit-mlx", "qwen3-asr-1.7b-8bit-mlx"] {
+				try await clientSection(model: model, title: "\(model) (modes)", variants: Self.mlxVariants, clips: clips.map(\.samples), utterances: utterances)
+			}
+		}
+		if sections.contains("whisperkit") {
+			for model in ["openai_whisper-base", "openai_whisper-large-v3-v20240930_turbo"] {
+				try await clientSection(model: model, title: "\(model) (WhisperKit, modes)", variants: Self.whisperVariants + Self.mlxVariants, clips: clips.map(\.samples), utterances: utterances)
+			}
+		}
 		if sections.contains("parakeet") {
 			try await clientSection(
 				model: "parakeet-ultra-coreml", title: "Parakeet Ultra (Core ML)",
@@ -73,7 +89,7 @@ final class ASRSpeedBenchmarkTests: XCTestCase {
 		MLX.Memory.cacheLimit = Cohere2MLXClient.cacheLimitBytes
 		let model = try CohereTranscribe2Model.fromDirectory(directory)
 		defer { MLX.Memory.clearCache() }
-		report += "## \(variant.title)\n\n| Variant | Input | s | x real time | same text |\n|---|---|---|---|---|\n"
+		report += "## \(variant.title)\n\n| Variant | Input | s | x real time | same text | \(EnergyProbe.Reading.columnHeader) |\n|---|---|---|---|---|\(EnergyProbe.Reading.columnSeparator)|\n"
 		let base = CohereDecodingOptions(mode: .clean, punctuationPrompt: true)
 		let literal = CohereDecodingOptions(mode: .verbatim, punctuationPrompt: false, suppressedCharacters: WhisperLiteralTuning.suppressedPunctuation)
 		// Warm-up: kernels, mask cache.
@@ -87,19 +103,20 @@ final class ASRSpeedBenchmarkTests: XCTestCase {
 			] {
 				var options = mask ? literal : base
 				options.pipelinedDecode = pipelined
-				let started = Date()
 				// As in the app: word timestamps on, buffers returned after each call.
-				let texts = try inputs.map {
-					let text = try model.transcribeWithTimestamps(audio: $0, language: "de", options: options, wordTimestamps: model.supportsWordTimestamps).text
-					MLXMemoryControl.releaseUnusedMemory()
-					return text
+				let (texts, energy) = try EnergyProbe.measure {
+					try inputs.map {
+						let text = try model.transcribeWithTimestamps(audio: $0, language: "de", options: options, wordTimestamps: model.supportsWordTimestamps).text
+						MLXMemoryControl.releaseUnusedMemory()
+						return text
+					}
 				}
-				let elapsed = Date().timeIntervalSince(started)
+				let elapsed = energy.seconds
 				let same: String
 				if !pipelined { reference = texts; same = "–" } else {
 					same = "\(zip(reference, texts).filter { $0 == $1 }.count)/\(texts.count)"
 				}
-				report += "| \(name) | \(inputName) | \(String(format: "%.2f", elapsed)) | \(String(format: "%.0f", seconds / max(elapsed, 1e-6))) | \(same) |\n"
+				report += "| \(name) | \(inputName) | \(String(format: "%.2f", elapsed)) | \(String(format: "%.0f", seconds / max(elapsed, 1e-6))) | \(same) | \(energy.columns) |\n"
 			}
 		}
 		report += "\n"
@@ -111,13 +128,21 @@ final class ASRSpeedBenchmarkTests: XCTestCase {
 		let name: String
 		let workers: WorkerCountPreference
 		var whisperPlan: WhisperComputePlan?
+		/// WhisperKit without segment and word timestamps.
+		var withoutTimestamps = false
 		var parakeetEncoder: MLComputeUnits?
 		var mode: PerformanceMode = .balanced
+		/// Worker override in Max (Advanced).
+		var modeWorkers: Int?
+		/// Power limit (GPU power target) of Low Energy.
+		var powerLimit = true
 	}
 
 	private static let mlxVariants = [
 		ClientVariant(name: "balanced (synchronous)", workers: .automatic),
 		ClientVariant(name: "max speed (pipelined)", workers: .automatic, mode: .maxSpeed),
+		ClientVariant(name: "low energy", workers: .automatic, mode: .lowEnergy),
+		ClientVariant(name: "low energy, no power limit", workers: .automatic, mode: .lowEnergy, powerLimit: false),
 	]
 
 	private static let whisperVariants = [
@@ -126,48 +151,64 @@ final class ASRSpeedBenchmarkTests: XCTestCase {
 		ClientVariant(name: "decoder GPU", workers: .one, whisperPlan: WhisperComputePlan(decoderOnGPU: true)),
 		ClientVariant(name: "encoder + decoder GPU", workers: .one, whisperPlan: WhisperComputePlan(melOnGPU: true, encoderOnGPU: true, decoderOnGPU: true)),
 		ClientVariant(name: "ANE, 4 workers", workers: .four, whisperPlan: WhisperComputePlan()),
+		ClientVariant(name: "ANE, without timestamps", workers: .one, whisperPlan: WhisperComputePlan(), withoutTimestamps: true),
 	]
 
 	private static let parakeetVariants = [
 		ClientVariant(name: "ANE encoder (current)", workers: .one),
 		ClientVariant(name: "ANE encoder, 4 workers", workers: .four),
 		ClientVariant(name: "GPU encoder", workers: .one, parakeetEncoder: .cpuAndGPU),
+		ClientVariant(name: "max speed, 6 workers", workers: .automatic, mode: .maxSpeed, modeWorkers: 6),
+		ClientVariant(name: "max speed, 8 workers", workers: .automatic, mode: .maxSpeed, modeWorkers: 8),
 	]
 
 	private func clientSection(model: String, title: String, variants: [ClientVariant], clips: [[Float]], utterances: [[Float]]) async throws {
 		let client = TranscriptionClient.liveValue
+		// Only with a separate models folder (LOCAL_ASR_MODELS_DIR): the app installs the model there itself.
+		let env = ProcessInfo.processInfo.environment
+		if !(await client.isModelDownloaded(model)), env["LOCAL_ASR_ASR_INSTALL"] == "1", env["LOCAL_ASR_MODELS_DIR"] != nil {
+			try? await client.downloadModel(model) { _ in }
+		}
 		guard await client.isModelDownloaded(model) else {
 			report += "## \(title)\n\nnot installed\n\n"
 			return
 		}
-		report += "## \(title)\n\n| Variant | load + first s | short utterances s | whole clips s | x real time (clips) | same text (utt / clips) |\n|---|---|---|---|---|---|\n"
+		report += "## \(title)\n\n| Variant | load + first s | short utterances s | whole clips s | x real time (clips) | same text (utt / clips) | utterances: \(EnergyProbe.Reading.columnHeader) | clips: \(EnergyProbe.Reading.columnHeader) |\n|---|---|---|---|---|---|\(EnergyProbe.Reading.columnSeparator)|\(EnergyProbe.Reading.columnSeparator)|\n"
 		let clipSeconds = clips.map { Double($0.count) / 16_000 }.reduce(0, +)
 		var referenceUtterances: [String] = []
 		var referenceClips: [String] = []
 		defer {
 			WhisperDecodingPolicy.computeOverride = nil
+			WhisperDecodingPolicy.withoutTimestamps = false
 			ParakeetClient.encoderComputeOverride = nil
 		}
 		for variant in variants {
 			await client.unloadModel()
 			WhisperDecodingPolicy.computeOverride = variant.whisperPlan
+			WhisperDecodingPolicy.withoutTimestamps = variant.withoutTimestamps
 			ParakeetClient.encoderComputeOverride = variant.parakeetEncoder
 			var performance = PerformanceSettings()
 			performance.mode = variant.mode
 			performance.asrParallelWorkers = variant.workers
+			if let modeWorkers = variant.modeWorkers { performance.maxTuning.asrWorkers = modeWorkers }
+			performance.powerLimitEnabled = variant.powerLimit
 			var options = RequestOptions(language: "de", punctuation: .natural)
 			options.performance = performance
 			let loadStart = Date()
 			_ = try await client.transcribeSamples(utterances.first ?? clips[0], model, options)
 			let load = Date().timeIntervalSince(loadStart)
-			var started = Date()
-			var utteranceTexts: [String] = []
-			for samples in utterances { utteranceTexts.append(try await client.transcribeSamples(samples, model, options).text) }
-			let utteranceTime = Date().timeIntervalSince(started)
-			started = Date()
-			var clipTexts: [String] = []
-			for samples in clips { clipTexts.append(try await client.transcribeSamples(samples, model, options).text) }
-			let clipTime = Date().timeIntervalSince(started)
+			let (utteranceTexts, utteranceEnergy) = try await EnergyProbe.measure {
+				var texts: [String] = []
+				for samples in utterances { texts.append(try await client.transcribeSamples(samples, model, options).text) }
+				return texts
+			}
+			let utteranceTime = utteranceEnergy.seconds
+			let (clipTexts, clipEnergy) = try await EnergyProbe.measure {
+				var texts: [String] = []
+				for samples in clips { texts.append(try await client.transcribeSamples(samples, model, options).text) }
+				return texts
+			}
+			let clipTime = clipEnergy.seconds
 			let same: String
 			if referenceClips.isEmpty {
 				referenceUtterances = utteranceTexts
@@ -178,7 +219,7 @@ final class ASRSpeedBenchmarkTests: XCTestCase {
 				let c = zip(referenceClips, clipTexts).filter { $0 == $1 }.count
 				same = "\(u)/\(utteranceTexts.count) / \(c)/\(clipTexts.count)"
 			}
-			report += "| \(variant.name) | \(String(format: "%.2f", load)) | \(String(format: "%.2f", utteranceTime)) | \(String(format: "%.2f", clipTime)) | \(String(format: "%.0f", clipSeconds / max(clipTime, 1e-6))) | \(same) |\n"
+			report += "| \(variant.name) | \(String(format: "%.2f", load)) | \(String(format: "%.2f", utteranceTime)) | \(String(format: "%.2f", clipTime)) | \(String(format: "%.0f", clipSeconds / max(clipTime, 1e-6))) | \(same) | \(utteranceEnergy.columns) | \(clipEnergy.columns) |\n"
 		}
 		await client.unloadModel()
 		report += "\n"

@@ -1,4 +1,5 @@
 import AVFoundation
+import ComposableArchitecture
 import FluidAudio
 import Foundation
 import HexCore
@@ -79,7 +80,7 @@ actor NemotronStreamingEngine: StreamingEngine {
   func load(chunkMs: Int) async throws {
     let directory = Self.variantDirectory(chunkMs: chunkMs)
     guard Self.isInstalled(chunkMs: chunkMs) else {
-      throw NSError(domain: "Streaming", code: 1, userInfo: [NSLocalizedDescriptionKey: "Nemotron \(chunkMs) ms is not installed. Install it under Models or Streaming."])
+      throw NSError(domain: "Streaming", code: 1, userInfo: [NSLocalizedDescriptionKey: String(localized: "Nemotron \(chunkMs) ms is not installed. Install it under Models or Streaming.")])
     }
     if manager != nil, loadedDirectory == directory { return }
     await unload()
@@ -96,7 +97,7 @@ actor NemotronStreamingEngine: StreamingEngine {
   }
 
   func begin(language: String?) async throws {
-    guard let manager else { throw NSError(domain: "Streaming", code: 2, userInfo: [NSLocalizedDescriptionKey: "Streaming model not loaded."]) }
+    guard let manager else { throw NSError(domain: "Streaming", code: 2, userInfo: [NSLocalizedDescriptionKey: String(localized: "Streaming model not loaded.")]) }
     await manager.reset()
     await manager.setLanguage(Self.languageCode(language))
     emitted.reset()
@@ -146,6 +147,8 @@ actor VoxtralStreamingEngine: StreamingEngine {
 
   private var model: VoxtralRealtimeModel?
   private var session: VoxtralRealtimeStreamSession?
+  /// Power limit (GPU power target) of the mode while a session runs.
+  private var powerJob: GPUPowerTargetController.Job?
 
   static var baseDirectory: URL {
     ((try? URL.hexModelsDirectory) ?? URL.hexModelsDirectoryPath).appendingPathComponent("voxtral", isDirectory: true)
@@ -163,7 +166,7 @@ actor VoxtralStreamingEngine: StreamingEngine {
   }
 
   static func install(progress: @escaping @Sendable (Double) -> Void) async throws {
-    let hub = HubApi(downloadBase: baseDirectory, useOfflineMode: false)
+    let hub = HubApi(downloadBase: baseDirectory, cache: nil, useOfflineMode: false)
     _ = try await hub.snapshot(
       from: Hub.Repo(id: repository),
       revision: revision,
@@ -178,14 +181,19 @@ actor VoxtralStreamingEngine: StreamingEngine {
   func load() async throws {
     guard model == nil else { return }
     guard Self.isInstalled() else {
-      throw NSError(domain: "Streaming", code: 1, userInfo: [NSLocalizedDescriptionKey: "Voxtral is not installed. Install it under Models."])
+      throw NSError(domain: "Streaming", code: 1, userInfo: [NSLocalizedDescriptionKey: String(localized: "Voxtral is not installed. Install it under Models.")])
     }
     model = try VoxtralRealtimeModel.fromDirectory(Self.modelDirectory)
   }
 
   func begin(language: String?) async throws {
-    guard let model else { throw NSError(domain: "Streaming", code: 2, userInfo: [NSLocalizedDescriptionKey: "Streaming model not loaded."]) }
+    guard let model else { throw NSError(domain: "Streaming", code: 2, userInfo: [NSLocalizedDescriptionKey: String(localized: "Streaming model not loaded.")]) }
     session = model.makeStreamSession(temperature: 0, transcriptionDelayMs: delayMs)
+    @Shared(.hexSettings) var hexSettings: HexSettings
+    GPUPowerTargetController.shared.end(powerJob)
+    powerJob = GPUPowerTargetController.shared.begin(
+      milliwatts: hexSettings.performance.resolvedGPUTargetMilliwatts(onACPower: PowerSourceMonitor.shared.isOnACPower)
+    )
   }
 
   private var steps = 0
@@ -210,18 +218,22 @@ actor VoxtralStreamingEngine: StreamingEngine {
     guard let session else { return StreamingUpdate() }
     let delta = session.finish()
     self.session = nil
+    GPUPowerTargetController.shared.end(powerJob)
+    powerJob = nil
     return StreamingUpdate(committed: delta.text)
   }
 
   func unload() async {
     session = nil
+    GPUPowerTargetController.shared.end(powerJob)
+    powerJob = nil
     model = nil
     MLX.Memory.clearCache()
   }
 }
 
 /// MLX keeps freed GPU buffers in a cache that by default may grow to the
-/// whole memory limit (measured: 30+ GB while streaming Voxtral). The app caps
+/// whole memory limit (tens of GB during long streaming sessions). The app caps
 /// it and clears it after work.
 enum MLXMemoryPolicy {
   static let cacheLimitBytes = 512 * 1_024 * 1_024
@@ -266,7 +278,7 @@ actor AppleStreamingEngine: StreamingEngine {
       attributeOptions: []
     )
     guard await AssetInventory.status(forModules: [module]) == .installed else {
-      throw NSError(domain: "Streaming", code: 1, userInfo: [NSLocalizedDescriptionKey: "Apple speech assets are not installed. Install them under Models."])
+      throw NSError(domain: "Streaming", code: 1, userInfo: [NSLocalizedDescriptionKey: String(localized: "Apple speech assets are not installed. Install them under Models.")])
     }
     let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module])
       ?? AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!

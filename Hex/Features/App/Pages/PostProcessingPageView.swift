@@ -12,6 +12,10 @@ struct PostProcessingPageView: View {
   @State private var models = LLMModelManager()
   @State private var editingStyle: AIStyle?
   @State private var customLink = ""
+  /// Model whose drafter is offered for download (Acceleration switched on, drafter missing).
+  @State private var acceleratorOffer: LLMModelDescriptor?
+  /// Availability of Apple Intelligence, read again whenever that source is chosen.
+  @State private var appleIntelligence: AppleIntelligenceState?
 
   private var post: PostProcessingSettings { store.hexSettings.postProcessing }
 
@@ -32,32 +36,44 @@ struct PostProcessingPageView: View {
   var body: some View {
     FlowPage(
       "AI Post-Processing",
-      subtitle: "A local language model polishes your dictation. Off by default; nothing leaves this Mac.",
+      subtitle: "A local model polishes your dictation. Nothing leaves this Mac.",
       symbol: "sparkles"
     ) {
       FlowGroup("General") {
-        switchRow("Enable AI post-processing", \.enabled, "Runs after commands, number formatting and vocabulary corrections.")
+        switchRow("Enable AI post-processing", \.enabled, "After commands, numbers and vocabulary.")
         FlowSegmented(selection: contextBinding(\.use), options: [
           FlowOption(ContextUse.off, "Off"),
           FlowOption(.appOnly, "App only"),
           FlowOption(.analyzed, "Analyse"),
         ])
-        .flowRow("Context from text field", caption: "Analysed locally and discarded immediately — never stored.")
+        .flowRow("Context from text field", caption: "Analysed locally, never stored.")
       }
 
       if post.enabled {
+        sourceGroup
+        switch post.source {
+        case .app: modelsGroup
+        case .server: LocalEndpointSection(endpoint: binding(\.endpoint)) { models.refresh(settings: post) }
+        case .appleIntelligence: appleIntelligenceGroup
+        }
         automaticGroup
         boxGroup
-        modelsGroup
 
-        FlowAdvancedSection("Advanced", subtitle: "Limits, safety check, context details, memory, Command Mode and styles") {
-          limitsAndSafetyGroup
-          if post.context.use == .analyzed {
-            contextDetailsGroup
+        // Collapsible rows follow each other closely.
+        VStack(alignment: .leading, spacing: 8) {
+          if post.source != .appleIntelligence {
+            SamplingParametersSection(post: binding(\.self), targets: samplingTargets, preferredKey: preferredSamplingKey)
           }
-          memoryGroup
-          customModelGroup
-          stylesAndCommandModeGroup
+          FlowAdvancedSection("Advanced", subtitle: "Limits, check, context, memory, Command Mode, styles") {
+            limitsAndSafetyGroup
+            retryGroup
+            if post.context.use == .analyzed {
+              contextDetailsGroup
+            }
+            memoryGroup
+            if post.source == .app { customModelGroup }
+            stylesAndCommandModeGroup
+          }
         }
       } else if post.context.use == .analyzed {
         FlowAdvancedSection("Advanced", subtitle: "Context analysis details") {
@@ -65,7 +81,10 @@ struct PostProcessingPageView: View {
         }
       }
     }
-    .task { models.refresh(settings: post) }
+    .task {
+      models.refresh(settings: post)
+      if post.source == .appleIntelligence { appleIntelligence = AppleIntelligence.state() }
+    }
     .sheet(item: $editingStyle) { style in
       StyleEditor(
         style: style,
@@ -77,6 +96,12 @@ struct PostProcessingPageView: View {
       )
       .flowThemed(store.hexSettings.appearance)
     }
+    .sheet(item: $acceleratorOffer) { model in
+      AcceleratorDownloadSheet(model: model, models: models) {
+        setAccelerated(model, true)
+      }
+      .flowThemed(store.hexSettings.appearance)
+    }
   }
 
   // MARK: Core groups
@@ -84,7 +109,7 @@ struct PostProcessingPageView: View {
   private var automaticGroup: some View {
     VStack(alignment: .leading, spacing: 8) {
       FlowGroup("After each dictation") {
-        switchRow("Process automatically before inserting", \.autoEnabled, "Runs locally before insertion; falls back to the original on issues.")
+        switchRow("Process automatically before inserting", \.autoEnabled, "Runs locally before inserting; on issues the original stays.")
         if post.autoEnabled {
           FlowPicker(
             selection: binding(\.autoScope),
@@ -93,11 +118,8 @@ struct PostProcessingPageView: View {
           .flowRow("Applies to")
 
           stylePicker(binding(\.autoStyleID), title: "Style")
-          modelPickerRow("Model", binding(\.autoModel))
+          modelChoiceRow(binding(\.autoModel))
         }
-      }
-      if post.autoEnabled, let hint = modelHint(for: post.autoModel) {
-        FlowNote(hint, systemImage: "exclamationmark.triangle.fill", tone: .warning)
       }
     }
   }
@@ -108,17 +130,16 @@ struct PostProcessingPageView: View {
         switchRow("Show AI button in Dictation Box", \.boxButtonEnabled, "Polish text on demand and compare before and after.")
         if post.boxButtonEnabled {
           stylePicker(binding(\.boxStyleID), title: "Button default", caption: "Default style on click; its menu offers all styles.")
-          modelPickerRow("Model", binding(\.boxModel))
+          modelChoiceRow(binding(\.boxModel))
         }
-      }
-      if post.boxButtonEnabled, let hint = modelHint(for: post.boxModel) {
-        FlowNote(hint, systemImage: "exclamationmark.triangle.fill", tone: .warning)
       }
     }
   }
 
   private var modelsGroup: some View {
-    let all = LLMModelCatalog.all(settings: post)
+    let all = LLMModelCatalog.all(settings: post).filter {
+      !$0.isEndpoint && !$0.isAppleIntelligence && (!$0.isLegacy || models.installed.contains($0.id))
+    }
     let featured = LLMModelCatalog.featured(all)
     let featuredIDs = Set(featured.map(\.id))
     let installedOthers = all.filter { models.installed.contains($0.id) && !featuredIDs.contains($0.id) }
@@ -126,7 +147,7 @@ struct PostProcessingPageView: View {
       if let error = models.error {
         FlowNote(error, systemImage: "exclamationmark.triangle.fill", tone: .warning)
       }
-      FlowGroup("Recommended", footer: "One model per class: compact and fast, all-round, and specialised for medical terms.", grouped: false) {
+      FlowGroup("Recommended", footer: "One per class, e.g. fast, all-round or specialised.", grouped: false) {
         ForEach(featured) { model in modelRow(model, slot: model.featuredSlot) }
       }
       if !installedOthers.isEmpty {
@@ -151,15 +172,122 @@ struct PostProcessingPageView: View {
       usedFor: usage(of: model),
       onInstall: { models.install(model, settings: post) { selectIfUnset(model) } },
       onRemove: { models.remove(model, settings: post) },
-      onForget: model.isCustom ? { forgetCustom(model) } : nil
+      onForget: model.isCustom ? { forgetCustom(model) } : nil,
+      isAccelerated: LLMModelCatalog.isAccelerated(model, settings: post),
+      onAccelerate: { on in
+        guard on, let accelerator = model.accelerator, !models.isAcceleratorInstalled(accelerator) else {
+          setAccelerated(model, on)
+          return
+        }
+        acceleratorOffer = model
+      },
+      isPromptLookupOn: post.isPromptLookupOn(model.id),
+      onPromptLookup: { setPromptLookup(model, $0) }
     )
+  }
+
+  /// Switches the drafter of `model` and loads or drops it right away if the model is loaded.
+  private func setAccelerated(_ model: LLMModelDescriptor, _ on: Bool) {
+    store.$hexSettings.withLock { settings in
+      settings.postProcessing.acceleratedModels.removeAll { $0 == model.id }
+      if on { settings.postProcessing.acceleratedModels.append(model.id) }
+    }
+    models.refreshAccelerator(settings: post)
+  }
+
+  private func setPromptLookup(_ model: LLMModelDescriptor, _ on: Bool) {
+    store.$hexSettings.withLock { settings in
+      settings.postProcessing.promptLookupModels.removeAll { $0 == model.id }
+      if on { settings.postProcessing.promptLookupModels.append(model.id) }
+    }
+  }
+
+  // MARK: Source
+
+  private var sourceGroup: some View {
+    FlowGroup("Source") {
+      FlowSegmented(selection: Binding(get: { post.source }, set: chooseSource), options: [
+        FlowOption(AISource.app, "App", systemImage: "cpu"),
+        FlowOption(.server, "Server", systemImage: "server.rack"),
+        FlowOption(.appleIntelligence, "Apple Intelligence", systemImage: "apple.intelligence", short: "Apple", compactSymbol: "apple.intelligence"),
+      ])
+      .flowRow("Runs on", caption: sourceCaption)
+    }
+  }
+
+  private var sourceCaption: String {
+    switch post.source {
+    case .app: "Models installed in the app."
+    case .server: "A server on this Mac, such as oMLX, LM Studio or Ollama."
+    case .appleIntelligence: "Apple's on-device model (experimental)."
+    }
+  }
+
+  private func chooseSource(_ source: AISource) {
+    store.$hexSettings.withLock { $0.postProcessing.source = source }
+    // Read fresh on every switch: Apple Intelligence can be turned on or off at any time.
+    if source == .appleIntelligence { appleIntelligence = AppleIntelligence.state() }
+    models.refresh(settings: post)
+  }
+
+  private var appleIntelligenceGroup: some View {
+    let state = appleIntelligence ?? AppleIntelligence.state()
+    return FlowGroup("Apple Intelligence", footer: "On-device only; nothing goes to Apple.") {
+      FlowRow(
+        state.isAvailable ? "Available" : "Not available",
+        caption: state.message,
+        systemImage: state.isAvailable ? "checkmark.circle" : "exclamationmark.triangle"
+      ) {
+        Button("Check again") { appleIntelligence = AppleIntelligence.state() }
+          .buttonStyle(.flowCompact)
+      }
+      if !state.isAvailable {
+        FlowRow("Recommended", caption: "Until then dictations are inserted without AI.") {
+          Button("Use app models") { chooseSource(.app) }
+            .buttonStyle(.flowCompact)
+        }
+      }
+    }
+  }
+
+  // MARK: Sampling targets
+
+  private var samplingTargets: [SamplingTarget] {
+    switch post.source {
+    case .app:
+      return LLMModelCatalog.all(settings: post)
+        .filter { models.installed.contains($0.id) && !$0.isEndpoint && !$0.isAppleIntelligence }
+        .map {
+          SamplingTarget(
+            key: PostProcessingSettings.generationKey(modelID: $0.id), title: $0.displayName,
+            family: SamplingFamily.of($0.repository.isEmpty ? $0.id : $0.repository), isServer: false
+          )
+        }
+    case .server:
+      var names = post.endpoint.active.knownModels
+      if !post.endpoint.model.isEmpty, !names.contains(post.endpoint.model) { names.insert(post.endpoint.model, at: 0) }
+      return names.map {
+        SamplingTarget(key: PostProcessingSettings.generationKey(server: post.endpoint.profileID, model: $0), title: $0,
+                       family: SamplingFamily.of($0), isServer: true)
+      }
+    case .appleIntelligence:
+      return []
+    }
+  }
+
+  private var preferredSamplingKey: String? {
+    switch post.source {
+    case .app: PostProcessingSettings.generationKey(modelID: post.autoEnabled || !post.boxButtonEnabled ? post.autoModel : post.boxModel)
+    case .server: PostProcessingSettings.generationKey(server: post.endpoint.profileID, model: post.endpoint.model)
+    case .appleIntelligence: nil
+    }
   }
 
   static func slotTitle(_ slot: String) -> String {
     switch slot {
     case "compact": "Compact & fast"
     case "allround": "All-round"
-    case "specialized": "Medical / specialised"
+    case "specialized": "Specialised"
     default: slot
     }
   }
@@ -170,32 +298,56 @@ struct PostProcessingPageView: View {
     FlowGroup("Limits & safety") {
       FlowStepperRow(
         title: "Minimum length for auto-polish",
-        valueText: "\(post.minimumWords) words",
+        valueText: String(localized: "\(post.minimumWords) words"),
         value: binding(\.minimumWords),
         range: 1 ... 50
       )
       FlowStepperRow(
-        title: "Time limit",
-        caption: "If exceeded, the original text is inserted.",
+        title: "Time limit: Normal",
+        caption: "Per section; then the original is used.",
         valueText: "\(post.timeoutSeconds) s",
         value: binding(\.timeoutSeconds),
         range: 3 ... 120
       )
+      FlowStepperRow(
+        title: "Time limit: Literal & box",
+        valueText: "\(post.boxTimeoutSeconds) s",
+        value: binding(\.boxTimeoutSeconds),
+        range: 10 ... 600,
+        step: 10
+      )
+      FlowStepperRow(
+        title: "Time limit: Files",
+        valueText: post.fileTimeoutSeconds >= 60 ? String(localized: "\(post.fileTimeoutSeconds / 60) min") : "\(post.fileTimeoutSeconds) s",
+        value: binding(\.fileTimeoutSeconds),
+        range: 60 ... 3_600,
+        step: 60
+      )
       Toggle(isOn: binding(\.boxShowsDiffAutomatically)) {
         FlowLabel("Show comparison automatically in the box")
       }
-      switchRow("Safety check", \.guardEnabled, "Verifies numbers, units, vocabulary terms, negations and length against the original.")
+      switchRow("Safety check", \.guardEnabled, "Checks numbers, terms, negations and length.")
+    }
+  }
+
+  private var retryGroup: some View {
+    FlowGroup("Second attempt", footer: "If a result fails the check or loops, the AI tries once more and keeps the better one.") {
+      Toggle(isOn: binding(\.retry.normalDictation)) {
+        FlowLabel("Normal dictation", caption: "Off by default: the result is inserted unseen.")
+      }
+      Toggle(isOn: binding(\.retry.literalDictation)) { FlowLabel("Literal mode and Dictation Box") }
+      Toggle(isOn: binding(\.retry.files)) { FlowLabel("Files") }
     }
   }
 
   private var contextDetailsGroup: some View {
     let context = post.context
-    return FlowGroup("Context analysis", footer: "Names and capitalisation also help without AI; the AI only receives short hints unless enabled below.") {
+    return FlowGroup("Context analysis", footer: "Names and capitals help without AI too.") {
       contextToggle("Continue the text", \.continuation, "Matches capitalisation and spacing at the cursor.")
       contextToggle("Names and rare words", \.terms, "Keeps spellings already present in the text field.")
       contextToggle("Form of address", \.address, "Matches formal (Sie) or informal (du) tone.")
       contextToggle("Language", \.language, "Follows the language of the surrounding text.")
-      contextToggle("Kind of app", \.appType, "Mail, chat, code or AI assistant, from the app and its profile.")
+      contextToggle("Kind of app", \.appType, "Mail, chat, code or AI assistant, by app and profile.")
       contextToggle("Lists", \.listFormat, "Keeps dictations inside a list item cleanly formatted.")
       FlowStepperRow(
         title: "Characters read before cursor",
@@ -210,7 +362,7 @@ struct PostProcessingPageView: View {
   }
 
   private var memoryGroup: some View {
-    FlowGroup("Memory", footer: "Only one speech model is loaded at a time; the AI model follows this memory policy.") {
+    FlowGroup("Memory", footer: "One speech model at a time; the AI model follows this policy.") {
       FlowPicker(
         selection: binding(\.unloadPolicy),
         options: LLMUnloadPolicy.allCases.map { FlowOption($0, $0.displayName) }
@@ -246,7 +398,7 @@ struct PostProcessingPageView: View {
         if let info = models.checked {
           customInfo(info)
         }
-        Text("Only MLX models (safetensors) with a supported architecture can run. Nothing is downloaded until you click Install.")
+        Text("Only MLX models with a supported architecture. Nothing downloads before Install.")
           .flowFont(.caption).foregroundStyle(.secondary)
       }
     }
@@ -256,7 +408,7 @@ struct PostProcessingPageView: View {
     VStack(alignment: .leading, spacing: 14) {
       FlowGroup("Command Mode") {
         Toggle(isOn: binding(\.commandModeEnabled)) {
-          FlowLabel("Enable Command Mode", caption: "Select text in any app, press the Command Mode shortcut (Recording → Advanced) and say what to do.")
+          FlowLabel("Enable Command Mode", caption: "Select text, press the Command Mode shortcut, say what to do.")
         }
       }
 
@@ -282,7 +434,7 @@ struct PostProcessingPageView: View {
         }
       }
 
-      FlowGroup("Personal instruction", footer: "Appended to every style, e.g. “Use British spelling” or “Write numbers below ten as words”.", grouped: false) {
+      FlowGroup("Personal instruction", footer: "Added to every style, e.g. “Use British spelling”.", grouped: false) {
         TextEditor(text: binding(\.personalNote))
           .flowFont(.callout)
           .frame(minHeight: 58)
@@ -339,11 +491,11 @@ struct PostProcessingPageView: View {
   }
 
   private func styleCaption(_ style: AIStyle) -> String {
-    var parts = ["Safety check: \(style.strictness.displayName)"]
-    if style.id == post.autoStyleID, post.autoEnabled { parts.append("automatic") }
-    if style.id == post.boxStyleID, post.boxButtonEnabled { parts.append("Dictation Box") }
+    var parts = [String(localized: "Safety check: \(style.strictness.displayName.uiLocalized)")]
+    if style.id == post.autoStyleID, post.autoEnabled { parts.append(String(localized: "automatic")) }
+    if style.id == post.boxStyleID, post.boxButtonEnabled { parts.append(String(localized: "Dictation Box")) }
     let meta = parts.joined(separator: " · ")
-    return style.summary.isEmpty ? meta : "\(style.summary)\n\(meta)"
+    return style.summary.isEmpty ? meta : "\(style.summary.uiLocalized)\n\(meta)"
   }
 
   private func stylePicker(_ selection: Binding<String>, title: String, caption: String? = nil) -> some View {
@@ -358,31 +510,51 @@ struct PostProcessingPageView: View {
     Toggle(isOn: binding(keyPath)) { FlowLabel(title, caption: caption) }
   }
 
-  private func modelPickerRow(_ title: String, _ selection: Binding<String>) -> some View {
-    let installed = LLMModelCatalog.all(settings: post).filter { models.installed.contains($0.id) }
+  /// The model row of a group: a picker of installed models for App, the server's model for
+  /// Server, a fixed label for Apple Intelligence. Problems show in the row itself.
+  @ViewBuilder
+  private func modelChoiceRow(_ selection: Binding<String>) -> some View {
+    switch post.source {
+    case .app:
+      modelPickerRow("Model", selection, warning: modelHint(for: selection.wrappedValue))
+    case .server:
+      FlowRow("Model", caption: post.endpoint.isUsable ? "From the server profile." : "⚠︎ " + "Choose a model under Server.".uiLocalized) {
+        Text(verbatim: post.endpoint.isUsable ? "\(post.endpoint.active.name) · \(post.endpoint.model)" : "–")
+          .flowFont(.callout).foregroundStyle(.secondary).lineLimit(1)
+      }
+    case .appleIntelligence:
+      FlowRow("Model") {
+        Text("Apple Intelligence").flowFont(.callout).foregroundStyle(.secondary)
+      }
+    }
+  }
+
+  private func modelPickerRow(_ title: String, _ selection: Binding<String>, warning: String? = nil) -> some View {
+    let installed = LLMModelCatalog.all(settings: post).filter { models.installed.contains($0.id) && !$0.isEndpoint && !$0.isAppleIntelligence }
     let selected = selection.wrappedValue
     let selectedMissing = !selected.isEmpty && !models.installed.contains(selected)
     var options: [FlowOption<String>] = []
     if selected.isEmpty { options.append(FlowOption("", "Choose a model")) }
     if selectedMissing {
       let name = LLMModelCatalog.descriptor(id: selected, settings: post)?.displayName ?? selected
-      options.append(FlowOption(selected, "\(name) (not installed)"))
+      options.append(FlowOption(selected, String(localized: "\(name) (not installed)")))
     }
     options += installed.map { FlowOption($0.id, $0.displayName) }
     return FlowPicker(selection: selection, options: options, fallbackTitle: "Choose a model")
-      .flowRow(title)
+      .flowRow(title, caption: warning.map { "⚠︎ " + $0.uiLocalized })
   }
 
   private func modelHint(for selected: String) -> String? {
-    let installed = LLMModelCatalog.all(settings: post).filter { models.installed.contains($0.id) }
-    if installed.isEmpty { return "No language model installed yet — install one below." }
+    let installed = LLMModelCatalog.all(settings: post).filter { models.installed.contains($0.id) && !$0.isEndpoint && !$0.isAppleIntelligence }
+    if installed.isEmpty { return "No model installed yet; install one above." }
     if selected.isEmpty { return "Choose which installed model to use." }
-    if !models.installed.contains(selected) { return "Selected model is not installed — install it below or pick another." }
+    if !models.installed.contains(selected) { return "Not installed; install it above or choose another." }
     return nil
   }
 
   private func usage(of model: LLMModelDescriptor) -> [String] {
     var uses: [String] = []
+    guard post.source == .app else { return uses }
     if post.autoEnabled, post.autoModel == model.id { uses.append("Automatic") }
     if post.boxButtonEnabled, post.boxModel == model.id { uses.append("Box") }
     return uses
@@ -402,7 +574,7 @@ struct PostProcessingPageView: View {
 }
 
 /// One language model in the list: description, chips, install state.
-private struct LLMModelRow: View {
+struct LLMModelRow: View {
   let model: LLMModelDescriptor
   var slotTitle: String? = nil
   let isInstalled: Bool
@@ -411,13 +583,21 @@ private struct LLMModelRow: View {
   let onInstall: () -> Void
   let onRemove: () -> Void
   let onForget: (() -> Void)?
+  var isAccelerated = false
+  var onAccelerate: (Bool) -> Void = { _ in }
+  var isPromptLookupOn = false
+  var onPromptLookup: (Bool) -> Void = { _ in }
   @State private var confirmRemove = false
+  @State private var showsDetails = false
+  /// Heights of the description in two lines and in full; "Details" appears when they differ.
+  @State private var shownBlurbHeight: CGFloat = 0
+  @State private var fullBlurbHeight: CGFloat = 0
   @Environment(\.flowTheme) private var theme
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       if let slotTitle {
-        Text(slotTitle.uppercased())
+        Text(slotTitle.uiLocalized.uppercased())
           .flowFont(size: 10, weight: .semibold)
           .foregroundStyle(theme.accent)
           .tracking(0.6)
@@ -431,7 +611,30 @@ private struct LLMModelRow: View {
         Spacer(minLength: 8)
         trailing
       }
-      Text(model.blurb).flowFont(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      HStack(alignment: .top, spacing: 12) {
+        VStack(alignment: .leading, spacing: 2) {
+          Text(model.blurb.uiLocalized)
+            .flowFont(.callout).foregroundStyle(.secondary)
+            .lineLimit(showsDetails ? nil : 2)
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shownBlurbHeight = $0 }
+            .background(alignment: .topLeading) {
+              Text(model.blurb.uiLocalized)
+                .flowFont(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+                .hidden()
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fullBlurbHeight = $0 }
+            }
+          if showsDetails || fullBlurbHeight > shownBlurbHeight + 1 {
+            Button(showsDetails ? "Less" : "Details") { showsDetails.toggle() }
+              .buttonStyle(.plain)
+              .flowFont(.caption, weight: .medium)
+              .foregroundStyle(theme.accent)
+          }
+        }
+        Spacer(minLength: 0)
+        if !traits.isEmpty { ModelTraits(items: traits).padding(.top, 2) }
+      }
       FlowLayout {
         if model.recommendedFor.contains(.auto) { Badge(text: "Best for automatic", systemImage: "star.fill", style: .accent) }
         if model.recommendedFor.contains(.box) { Badge(text: "Best for the box", systemImage: "star.fill", style: .accent) }
@@ -442,6 +645,9 @@ private struct LLMModelRow: View {
         if let ram = model.ramEstimateGB { Badge(text: String(format: "~%.1f GB RAM", ram), systemImage: "memorychip") }
         Badge(text: model.license, systemImage: "doc.text")
         if model.experimental { Badge(text: "Experimental", systemImage: "flask") }
+      }
+      if isInstalled, !model.isEndpoint, !model.isAppleIntelligence {
+        accelerationBlock
       }
     }
     .padding(16)
@@ -460,6 +666,13 @@ private struct LLMModelRow: View {
       ProgressView(value: progress).frame(width: 110)
     } else if isInstalled || onForget != nil {
       Menu {
+        if isInstalled {
+          if model.accelerator != nil {
+            Toggle(isOn: Binding(get: { isAccelerated }, set: onAccelerate)) { Label("Drafter", systemImage: "bolt") }
+          }
+          Toggle(isOn: Binding(get: { isPromptLookupOn }, set: onPromptLookup)) { Label("Prompt Lookup", systemImage: "text.magnifyingglass") }
+          Divider()
+        }
         if isInstalled {
           Button(role: .destructive) { confirmRemove = true } label: { Label("Remove model files…", systemImage: "trash") }
         }
@@ -483,8 +696,60 @@ private struct LLMModelRow: View {
     }
   }
 
+  /// Acceleration of an installed model: the drafter (if the model has one) and Prompt Lookup,
+  /// gain and memory cost as symbols, the downsides in the help texts.
+  private var accelerationBlock: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text("Acceleration").flowFont(.caption, weight: .semibold).foregroundStyle(.secondary)
+      if let accelerator = model.accelerator {
+        accelerationRow(
+          "Drafter", symbol: "bolt", items: [.acceleration(accelerator.gain), .extraMemory(accelerator.ramGB)],
+          isOn: isAccelerated, set: onAccelerate,
+          help: "A small helper model drafts words: same quality, faster. Extra download and memory."
+        )
+      }
+      accelerationRow(
+        "Prompt Lookup", symbol: "text.magnifyingglass", items: [.acceleration(1)],
+        isOn: isPromptLookupOn, set: onPromptLookup,
+        help: "Uses runs of the dictation as drafts. No download or memory; best when the text stays close. A drafter wins when on."
+      )
+    }
+    .padding(.top, 4)
+  }
+
+  private func accelerationRow(
+    _ title: String, symbol: String, items: [ModelTraits.Item], isOn: Bool, set: @escaping (Bool) -> Void, help: String
+  ) -> some View {
+    HStack(alignment: .center, spacing: 10) {
+      Label(title.uiLocalized, systemImage: symbol).flowFont(.callout, weight: .medium)
+      ModelTraits(items: items)
+      Spacer(minLength: 8)
+      Toggle(title.uiLocalized, isOn: Binding(get: { isOn }, set: set))
+        .toggleStyle(.switch).labelsHidden().controlSize(.small)
+        .accessibilityLabel(String(localized: "\(title.uiLocalized) for \(model.displayName)"))
+    }
+    .help(help.uiLocalized)
+  }
+
+  /// Speed, wording quality and medical focus as symbols.
+  private var traits: [ModelTraits.Item] {
+    var items: [ModelTraits.Item] = []
+    switch model.speed {
+    case .fastest: items.append(.speed(3))
+    case .fast: items.append(.speed(3))
+    case .medium: items.append(.speed(2))
+    case .slow: items.append(.speed(1))
+    case .unknown: break
+    }
+    if let params = model.parameterBillions { items.append(.quality(params < 1.5 ? 1 : params <= 4.5 ? 2 : 3)) }
+    if model.family.localizedCaseInsensitiveContains("MedGemma") { items.append(.medical) }
+    return items
+  }
+
   static func paramsText(_ value: Double) -> String {
-    value < 1 ? "\(Int((value * 1000).rounded()))M params" : String(format: value.truncatingRemainder(dividingBy: 1) == 0 ? "%.0fB params" : "%.1fB params", value)
+    let size = value < 1 ? "\(Int((value * 1000).rounded()))M"
+      : String(format: value.truncatingRemainder(dividingBy: 1) == 0 ? "%.0fB" : "%.1fB", value)
+    return String(localized: "\(size) params")
   }
 
   private var speedText: String {
@@ -507,11 +772,55 @@ final class LLMModelManager {
   var error: String?
   var isChecking = false
   var checked: LLMRemoteInfo?
+  /// Installed drafters by repository, and download progress by model ID.
+  var installedAccelerators: Set<String> = []
+  var acceleratorProgress: [String: Double] = [:]
+  @ObservationIgnored private var acceleratorDownloads: [String: Task<Void, Never>] = [:]
 
   @ObservationIgnored @Dependency(\.llm) private var llm
 
   func refresh(settings: PostProcessingSettings) {
-    installed = Set(LLMModelCatalog.all(settings: settings).filter { llm.isInstalled($0) }.map(\.id))
+    let all = LLMModelCatalog.all(settings: settings)
+    installed = Set(all.filter { llm.isInstalled($0) }.map(\.id))
+    installedAccelerators = Set(all.compactMap(\.accelerator).filter { llm.isAcceleratorInstalled($0) }.map(\.repository))
+  }
+
+  func isAcceleratorInstalled(_ accelerator: LLMAccelerator) -> Bool {
+    installedAccelerators.contains(accelerator.repository)
+  }
+
+  /// Downloads the drafter of `model` (only after the user confirmed in the download window).
+  func installAccelerator(for model: LLMModelDescriptor, onInstalled: @escaping @MainActor () -> Void) {
+    guard let accelerator = model.accelerator, acceleratorDownloads[model.id] == nil else { return }
+    error = nil
+    acceleratorProgress[model.id] = 0
+    acceleratorDownloads[model.id] = Task {
+      do {
+        try await llm.installAccelerator(accelerator) { value in
+          Task { @MainActor in if self.acceleratorProgress[model.id] != nil { self.acceleratorProgress[model.id] = value } }
+        }
+        try Task.checkCancellation()
+        if llm.isAcceleratorInstalled(accelerator) {
+          installedAccelerators.insert(accelerator.repository)
+          onInstalled()
+        }
+      } catch is CancellationError {
+      } catch {
+        self.error = "Could not download the acceleration for \(model.displayName): \(error.localizedDescription)"
+      }
+      acceleratorProgress[model.id] = nil
+      acceleratorDownloads[model.id] = nil
+    }
+  }
+
+  func cancelAcceleratorDownload(for model: LLMModelDescriptor) {
+    acceleratorDownloads[model.id]?.cancel()
+    acceleratorDownloads[model.id] = nil
+    acceleratorProgress[model.id] = nil
+  }
+
+  func refreshAccelerator(settings: PostProcessingSettings) {
+    Task { await llm.refreshAccelerator(settings) }
   }
 
   func install(_ model: LLMModelDescriptor, settings: PostProcessingSettings, onInstalled: @escaping @MainActor () -> Void = {}) {
@@ -549,14 +858,86 @@ final class LLMModelManager {
   }
 }
 
+/// Small download window for a model's drafter: size, license, progress, cancel.
+struct AcceleratorDownloadSheet: View {
+  let model: LLMModelDescriptor
+  let models: LLMModelManager
+  let onInstalled: () -> Void
+  @Environment(\.dismiss) private var dismiss
+  @Environment(\.flowTheme) private var theme
+
+  var body: some View {
+    let accelerator = model.accelerator
+    let progress = models.acceleratorProgress[model.id]
+    VStack(alignment: .leading, spacing: 14) {
+      Label("Acceleration for \(model.displayName)", systemImage: "bolt.fill")
+        .flowFont(.headline)
+      Text("A small drafter model proposes the next words and \(model.displayName) checks them in one step, so the quality stays the same and the text arrives sooner.")
+        .flowFont(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      if let accelerator {
+        FlowLayout {
+          Badge(text: accelerator.downloadSize, systemImage: "arrow.down.circle")
+          Badge(text: String(format: "+%.1f GB RAM", accelerator.ramGB), systemImage: "memorychip")
+          ModelTraits(items: [.acceleration(accelerator.gain)])
+          Badge(text: accelerator.license, systemImage: "doc.text")
+        }
+      }
+      if let progress {
+        ProgressView(value: progress)
+      }
+      if let error = models.error {
+        FlowNote(error, systemImage: "exclamationmark.triangle.fill", tone: .warning)
+      }
+      HStack {
+        Spacer()
+        Button("Cancel") {
+          models.cancelAcceleratorDownload(for: model)
+          dismiss()
+        }
+        .keyboardShortcut(.cancelAction)
+        Button {
+          models.installAccelerator(for: model) {
+            onInstalled()
+            dismiss()
+          }
+        } label: {
+          Label("Download · \(accelerator?.downloadSize ?? "")", systemImage: "arrow.down.circle")
+        }
+        .buttonStyle(.flowPrimary)
+        .disabled(progress != nil)
+        .keyboardShortcut(.defaultAction)
+      }
+    }
+    .padding(20)
+    .frame(width: 420)
+  }
+}
+
 /// Edits one style: name, instruction, example, safety check.
-private struct StyleEditor: View {
+struct StyleEditor: View {
   @State var style: AIStyle
   let isEdited: Bool
   let isNew: Bool
   let onSave: (AIStyle) -> Void
   let onRestore: () -> Void
   let onDelete: () -> Void
+  /// Sheet height; snapshots render it taller to show every group.
+  var height: CGFloat = 700
+
+  /// Built-in names and descriptions are stored in English and shown in the app's language;
+  /// unchanged text stays the English original, so the style does not count as edited.
+  private func localized(_ keyPath: WritableKeyPath<AIStyle, String>) -> Binding<String> {
+    Binding(
+      get: { style[keyPath: keyPath].uiLocalized },
+      set: { newValue in
+        if let builtIn = AIStyleCatalog.builtIn(id: style.id), newValue == builtIn[keyPath: keyPath].uiLocalized {
+          style[keyPath: keyPath] = builtIn[keyPath: keyPath]
+        } else {
+          style[keyPath: keyPath] = newValue
+        }
+      }
+    )
+  }
   @Environment(\.dismiss) private var dismiss
   @State private var confirmDelete = false
 
@@ -564,21 +945,21 @@ private struct StyleEditor: View {
     VStack(alignment: .leading, spacing: 14) {
       PageHeader(
         title: isNew ? "New style" : style.name,
-        subtitle: style.isBuiltIn ? "Built-in style – edit its prompt and restore it any time" : "Custom style for automatic post-processing, box, files and profiles",
+        subtitle: style.isBuiltIn ? "Built-in style – edit and restore any time" : "Custom style for automatic, box, files and profiles",
         symbol: style.symbol
       )
       ScrollView {
         VStack(alignment: .leading, spacing: 14) {
           FlowGroup {
             FlowRow("Name") {
-              TextField("Name", text: $style.name)
+              TextField("Name", text: localized(\.name))
                 .textFieldStyle(.plain)
                 .multilineTextAlignment(.trailing)
                 .frame(width: 240)
                 .disabled(style.isBuiltIn)
             }
             FlowRow("Description", caption: "One line shown in the style list.") {
-              TextField("What this style is for", text: $style.summary)
+              TextField("What this style is for", text: localized(\.summary))
                 .textFieldStyle(.plain)
                 .multilineTextAlignment(.trailing)
                 .frame(width: 280)
@@ -612,9 +993,13 @@ private struct StyleEditor: View {
                 if style.exampleOutput.isEmpty { placeholder("Example output") }
               }
           }
+          FlowGroup("Long texts") {
+            FlowPicker(selection: $style.longTextForm, options: LongTextForm.allCases.map { FlowOption($0, $0.title) })
+              .flowRow("Form", caption: style.longTextForm.explanation)
+          }
           FlowGroup("Safety check") {
             FlowSegmented(selection: $style.strictness, options: GuardStrictness.allCases.map { FlowOption($0, $0.displayName) }, compact: true, width: 340)
-              .flowRow("Strictness", caption: "Strict verifies length, numbers, terms and negations. Numbers suits translations.")
+              .flowRow("Strictness", caption: "Strict checks length, numbers, terms, negations; Numbers suits translations.")
             FlowStepperRow(
               title: "Length tolerance",
               valueText: "±\(style.lengthTolerancePercent) %",
@@ -644,7 +1029,7 @@ private struct StyleEditor: View {
       }
     }
     .padding(24)
-    .frame(width: 620, height: 700)
+    .frame(width: 620, height: height)
     .background(FlowBackdrop())
     .confirmationDialog("Delete \(style.name)?", isPresented: $confirmDelete) {
       Button("Delete", role: .destructive) { onDelete(); dismiss() }
@@ -654,6 +1039,6 @@ private struct StyleEditor: View {
   }
 
   private func placeholder(_ text: String) -> some View {
-    Text(text).flowFont(.callout).foregroundStyle(.tertiary).padding(.horizontal, 15).padding(.vertical, 10).allowsHitTesting(false)
+    Text(text.uiLocalized).flowFont(.callout).foregroundStyle(.tertiary).padding(.horizontal, 15).padding(.vertical, 10).allowsHitTesting(false)
   }
 }

@@ -21,8 +21,8 @@ public struct AIStyle: Codable, Equatable, Identifiable, Sendable {
 	public var lengthTolerancePercent: Int
 	/// Output budget relative to the input length.
 	public var outputFactor: Double
-	/// Long texts are processed paragraph by paragraph (content-preserving styles).
-	public var chunked: Bool
+	/// How long texts are split and joined again ("Long texts" in the style editor).
+	public var longTextForm: LongTextForm
 
 	public init(
 		id: String,
@@ -35,7 +35,7 @@ public struct AIStyle: Codable, Equatable, Identifiable, Sendable {
 		strictness: GuardStrictness = .keyFacts,
 		lengthTolerancePercent: Int = 25,
 		outputFactor: Double = 1.3,
-		chunked: Bool = false
+		longTextForm: LongTextForm = .whole
 	) {
 		self.id = id
 		self.name = name
@@ -47,7 +47,7 @@ public struct AIStyle: Codable, Equatable, Identifiable, Sendable {
 		self.strictness = strictness
 		self.lengthTolerancePercent = lengthTolerancePercent
 		self.outputFactor = outputFactor
-		self.chunked = chunked
+		self.longTextForm = longTextForm
 	}
 
 	public var isBuiltIn: Bool { AIStyleCatalog.builtIn(id: id) != nil }
@@ -83,7 +83,9 @@ public struct AIStyle: Codable, Equatable, Identifiable, Sendable {
 	}
 
 	private enum CodingKeys: String, CodingKey {
-		case id, name, symbol, summary, instruction, exampleInput, exampleOutput, strictness, lengthTolerancePercent, outputFactor, chunked
+		case id, name, symbol, summary, instruction, exampleInput, exampleOutput, strictness, lengthTolerancePercent, outputFactor, longTextForm
+		/// Before the forms: true meant section by section, false one pass.
+		case chunked
 	}
 
 	public init(from decoder: Decoder) throws {
@@ -99,7 +101,30 @@ public struct AIStyle: Codable, Equatable, Identifiable, Sendable {
 		strictness = (try? c.decodeIfPresent(GuardStrictness.self, forKey: .strictness)) ?? base?.strictness ?? .keyFacts
 		lengthTolerancePercent = (try? c.decodeIfPresent(Int.self, forKey: .lengthTolerancePercent)) ?? base?.lengthTolerancePercent ?? 25
 		outputFactor = (try? c.decodeIfPresent(Double.self, forKey: .outputFactor)) ?? base?.outputFactor ?? 1.3
-		chunked = (try? c.decodeIfPresent(Bool.self, forKey: .chunked)) ?? base?.chunked ?? false
+		if let form = try? c.decodeIfPresent(LongTextForm.self, forKey: .longTextForm) {
+			longTextForm = form
+		} else if let chunked = try? c.decodeIfPresent(Bool.self, forKey: .chunked) {
+			// Older settings: a built-in style keeps its form; a custom style becomes the
+			// form its switch stood for.
+			longTextForm = base?.longTextForm ?? (chunked ? .sections : .whole)
+		} else {
+			longTextForm = base?.longTextForm ?? .whole
+		}
+	}
+
+	public func encode(to encoder: Encoder) throws {
+		var c = encoder.container(keyedBy: CodingKeys.self)
+		try c.encode(id, forKey: .id)
+		try c.encode(name, forKey: .name)
+		try c.encode(symbol, forKey: .symbol)
+		try c.encode(summary, forKey: .summary)
+		try c.encode(instruction, forKey: .instruction)
+		try c.encode(exampleInput, forKey: .exampleInput)
+		try c.encode(exampleOutput, forKey: .exampleOutput)
+		try c.encode(strictness, forKey: .strictness)
+		try c.encode(lengthTolerancePercent, forKey: .lengthTolerancePercent)
+		try c.encode(outputFactor, forKey: .outputFactor)
+		try c.encode(longTextForm, forKey: .longTextForm)
 	}
 }
 
@@ -121,49 +146,49 @@ public enum AIStyleCatalog {
 
 	public static let builtIns: [AIStyle] = [
 		AIStyle(id: cleanID, name: "Clean up", symbol: "textformat.abc",
-		        summary: "Fixes recognition errors, punctuation and spoken formatting; keeps every word you said.",
-		        instruction: PolishPrompt.defaultClean, strictness: .strict, lengthTolerancePercent: 40, outputFactor: 1.5, chunked: true),
+		        summary: "Fixes recognition errors and punctuation; keeps every word.",
+		        instruction: PolishPrompt.defaultClean, strictness: .strict, lengthTolerancePercent: 40, outputFactor: 1.5, longTextForm: .sections),
 		AIStyle(id: cleanSentencesID, name: "Clean sentences", symbol: "text.alignleft",
-		        summary: "Turns spoken language into clean written sentences without fillers and false starts.",
+		        summary: "Clean written sentences without fillers and false starts.",
 		        instruction: cleanSentencesPrompt,
 		        exampleInput: "ja also ähm wir waren gestern beim kunden und der kunde der hat gesagt dass er nein dass sie das angebot bis montag braucht",
 		        exampleOutput: "Wir waren gestern beim Kunden. Die Kundin hat gesagt, dass sie das Angebot bis Montag braucht.",
-		        strictness: .keyFacts, lengthTolerancePercent: 40, outputFactor: 1.3, chunked: true),
+		        strictness: .keyFacts, lengthTolerancePercent: 40, outputFactor: 1.3, longTextForm: .sections),
 		AIStyle(id: taskID, name: "Rewrite as task", symbol: "checklist",
-		        summary: "Turns a spoken train of thought into a short task or a list of steps.",
+		        summary: "A short task or list of steps from a train of thought.",
 		        instruction: PolishPrompt.defaultRewrite, strictness: .keyFacts, outputFactor: 1.2),
 		AIStyle(id: keyFactsID, name: "Key facts", symbol: "list.bullet.rectangle",
-		        summary: "A short bullet list of decisions, numbers, dates and tasks.",
+		        summary: "A short list of decisions, numbers, dates and tasks.",
 		        instruction: keyFactsPrompt, exampleInput: keyFactsExampleInput, exampleOutput: keyFactsExampleOutput,
-		        strictness: .keyFacts, outputFactor: 0.7),
+		        strictness: .keyFacts, outputFactor: 0.7, longTextForm: .points),
 		AIStyle(id: emailID, name: "E-mail", symbol: "envelope",
-		        summary: "A friendly e-mail body with greeting and closing, written from your side.",
+		        summary: "A friendly e-mail with greeting and closing.",
 		        instruction: emailPrompt, exampleInput: emailExampleInput, exampleOutput: emailExampleOutput,
 		        strictness: .keyFacts, outputFactor: 1.6),
 		AIStyle(id: messageID, name: "Short message", symbol: "bubble.left",
-		        summary: "One to three natural sentences for a chat or messenger.",
+		        summary: "One to three natural sentences for a chat.",
 		        instruction: messagePrompt, exampleInput: messageExampleInput, exampleOutput: messageExampleOutput,
 		        strictness: .keyFacts, outputFactor: 1.0),
 		AIStyle(id: noteID, name: "Note", symbol: "note.text",
-		        summary: "A tidy Markdown note with an optional title and bullet points.",
+		        summary: "A tidy Markdown note with title and bullet points.",
 		        instruction: notePrompt, exampleInput: noteExampleInput, exampleOutput: noteExampleOutput,
 		        strictness: .keyFacts, outputFactor: 1.3),
 		AIStyle(id: promptID, name: "Prompt", symbol: "bubble.left.and.text.bubble.right",
-		        summary: "A clear, structured prompt for an AI assistant from your spoken idea.",
+		        summary: "A clear, structured prompt for an AI assistant.",
 		        instruction: promptPrompt, exampleInput: promptExampleInput, exampleOutput: promptExampleOutput,
-		        strictness: .keyFacts, outputFactor: 1.4),
+		        strictness: .keyFacts, outputFactor: 1.4, longTextForm: .sections),
 		AIStyle(id: meetingMinutesID, name: "Meeting minutes", symbol: "list.clipboard",
-		        summary: "Summary, decisions, action items and open points from a meeting or call.",
+		        summary: "Summary, decisions, tasks and open points of a meeting.",
 		        instruction: meetingMinutesPrompt, exampleInput: meetingMinutesExampleInput, exampleOutput: meetingMinutesExampleOutput,
-		        strictness: .off, outputFactor: 0.7),
+		        strictness: .off, outputFactor: 0.7, longTextForm: .headings),
 		AIStyle(id: formalReportID, name: "Formal text", symbol: "doc.text",
-		        summary: "A factual, formal text in full sentences and clear paragraphs, without letter phrases.",
+		        summary: "Factual, formal text in full sentences and paragraphs.",
 		        instruction: formalReportPrompt, exampleInput: formalReportExampleInput, exampleOutput: formalReportExampleOutput,
-		        strictness: .keyFacts, outputFactor: 1.3, chunked: true),
+		        strictness: .keyFacts, outputFactor: 1.3, longTextForm: .sections),
 		AIStyle(id: translateID, name: "Translate DE ↔ EN", symbol: "globe",
-		        summary: "German becomes natural English, English becomes natural German.",
+		        summary: "German becomes English, English becomes German.",
 		        instruction: translatePrompt, exampleInput: translateExampleInput, exampleOutput: translateExampleOutput,
-		        strictness: .numbersOnly, outputFactor: 1.4, chunked: true),
+		        strictness: .numbersOnly, outputFactor: 1.4, longTextForm: .sections),
 	]
 
 	/// "Clean up" as shipped.

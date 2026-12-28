@@ -166,9 +166,9 @@ private struct CurrentModelSummary: View {
 				.frame(width: 28)
 
 			VStack(alignment: .leading, spacing: 5) {
-				Text(title)
+				Text(title.uiLocalized)
 					.flowFont(.body, weight: .medium)
-				Text(subtitle)
+				Text(subtitle.uiLocalized)
 					.flowFont(.caption)
 					.foregroundStyle(needsDownload ? Color.orange : Color.secondary)
 				if let activeDownloadStatus {
@@ -224,15 +224,15 @@ private struct CurrentModelSummary: View {
 				.replacingOccurrences(of: "_", with: " ")
 				.capitalized
 		}
-		if let downloadingModel { return "Downloading \(downloadingModel.displayName)…" }
+		if let downloadingModel { return String(localized: "Downloading \(downloadingModel.displayName)…") }
 		return "Choose a transcription model"
 	}
 
 	private var subtitle: String {
-		if needsDownload { return "Not downloaded — transcription won't work until you download it." }
+		if needsDownload { return "Not downloaded – download it to transcribe." }
 		if let model { return "\(model.size) · \(model.storageSize)" }
 		if selectedModelName != nil { return "Installed local model" }
-		if let downloadingModel { return "\(downloadingModel.storageSize) will be stored locally on this Mac." }
+		if let downloadingModel { return String(localized: "\(downloadingModel.storageSize) will be stored locally on this Mac.") }
 		return "Download a local model to start transcribing."
 	}
 
@@ -260,7 +260,7 @@ private struct ModelLibrarySheet: View {
 				VStack(alignment: .leading, spacing: 4) {
 					Text("Model Library")
 						.flowFont(.title2, weight: .semibold)
-					Text("Select an installed model to use it, or download another model for local transcription.")
+					Text("Pick an installed model or download another.")
 						.flowFont(.caption)
 						.foregroundStyle(.secondary)
 				}
@@ -275,7 +275,7 @@ private struct ModelLibrarySheet: View {
 				}
 			}
 
-			Label("Models run locally on your Mac. Downloads are stored on this device.", systemImage: "lock.shield")
+			Label("Models run locally; downloads stay on this Mac.", systemImage: "lock.shield")
 				.flowFont(.caption)
 				.foregroundStyle(.secondary)
 		}
@@ -311,7 +311,7 @@ private struct ModelLibrarySheet: View {
 	@ViewBuilder
 	private func modelSection(title: String, models: [CuratedModelInfo]) -> some View {
 		VStack(alignment: .leading, spacing: 6) {
-			Text(title)
+			Text(title.uiLocalized)
 				.flowFont(.caption, weight: .semibold)
 				.foregroundStyle(.secondary)
 				.padding(.horizontal, 2)

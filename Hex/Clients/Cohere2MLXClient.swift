@@ -71,7 +71,7 @@ actor Cohere2MLXClient {
 	/// Explicit install action only; pinned revision, weight size recorded for later checks.
 	func install(_ variant: Variant, progress: @escaping (Progress) -> Void) async throws {
 		if isInstalled(variant) { return }
-		let hub = HubApi(downloadBase: try Self.downloadBase(variant), useOfflineMode: false)
+		let hub = HubApi(downloadBase: try Self.downloadBase(variant), cache: nil, useOfflineMode: false)
 		let directory = try await hub.snapshot(
 			from: HubApi.Repo(id: variant.repository), revision: variant.revision, matching: Self.requiredFiles
 		) { value in
@@ -80,7 +80,7 @@ actor Cohere2MLXClient {
 			progress(mapped)
 		}
 		guard Self.requiredFiles.allSatisfy({ FileManager.default.fileExists(atPath: directory.appendingPathComponent($0).path) }) else {
-			throw NSError(domain: "Cohere2MLX", code: 1, userInfo: [NSLocalizedDescriptionKey: "The \(variant.title) download is incomplete."])
+			throw NSError(domain: "Cohere2MLX", code: 1, userInfo: [NSLocalizedDescriptionKey: String(localized: "The \(variant.title) download is incomplete.")])
 		}
 		let size = try directory.appendingPathComponent("model.safetensors").resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
 		let manifest = Manifest(repository: variant.repository, revision: variant.revision, weightBytes: UInt64(size))
@@ -95,7 +95,7 @@ actor Cohere2MLXClient {
 		if loadedName == variant.modelName, model != nil { return }
 		unload()
 		guard isInstalled(variant) else {
-			throw NSError(domain: "Cohere2MLX", code: 2, userInfo: [NSLocalizedDescriptionKey: "\(variant.title) is not installed. Install it under Models."])
+			throw NSError(domain: "Cohere2MLX", code: 2, userInfo: [NSLocalizedDescriptionKey: String(localized: "\(variant.title) is not installed. Install it under Models.")])
 		}
 		MLXMemoryControl.capCacheLimit(Self.cacheLimitBytes)
 		model = try CohereTranscribe2Model.fromDirectory(try Self.modelDirectory(variant))
@@ -123,7 +123,7 @@ actor Cohere2MLXClient {
 	/// so the model emits no punctuation marks of its own.
 	func transcribe(_ variant: Variant, samples: [Float], options: RequestOptions) throws -> EngineResult {
 		try load(variant)
-		guard let model else { throw NSError(domain: "Cohere2MLX", code: 3, userInfo: [NSLocalizedDescriptionKey: "\(variant.title) is not loaded."]) }
+		guard let model else { throw NSError(domain: "Cohere2MLX", code: 3, userInfo: [NSLocalizedDescriptionKey: String(localized: "\(variant.title) is not loaded.")]) }
 		let language = Self.language(options.language)
 		let suppress = options.punctuation == .suppressed
 		let mode: CohereTranscriptMode = (suppress || options.literalTuning) ? .verbatim : .clean

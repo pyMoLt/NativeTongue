@@ -48,6 +48,11 @@ public struct HexSettings: Codable, Equatable, Sendable {
 	/// „Hold to talk, tap to toggle“: a short tap starts a hands-free
 	/// recording, the next press stops it; holding works as push-to-talk.
 	public var hotkeyTapToggle: Bool
+	/// The key that stops a running dictation.
+	public var stopKey: StopKey
+	/// While the AI works on a dictation, the first press stops only the AI (the recognised text
+	/// is inserted) and a second press right after stops everything.
+	public var stopAIFirst: Bool
 	/// Whisper: decode speech again that the full-recording pass skipped
 	/// (`WhisperGapFiller`), in Normal and Literal mode. On by default.
 	public var whisperGapFill: Bool
@@ -55,6 +60,8 @@ public struct HexSettings: Codable, Equatable, Sendable {
 	public var selectedMicrophoneID: String?
 	public var saveTranscriptionHistory: Bool
 	public var maxHistoryEntries: Int?
+	/// Which text history entries and "Copy last transcript" keep after AI post-processing.
+	public var historyText: HistoryTextSettings
 	public var pasteLastTranscriptHotkey: HotKey?
 	/// Command Mode shortcut; nil = not set.
 	public var commandModeHotkey: HotKey?
@@ -159,11 +166,14 @@ public struct HexSettings: Codable, Equatable, Sendable {
 		useDoubleTapOnly: Bool = false,
 		doubleTapLockEnabled: Bool = true,
 		hotkeyTapToggle: Bool = false,
+		stopKey: StopKey = .escape,
+		stopAIFirst: Bool = true,
 		whisperGapFill: Bool = true,
 		outputLanguage: String? = nil,
 		selectedMicrophoneID: String? = nil,
 		saveTranscriptionHistory: Bool = false,
 		maxHistoryEntries: Int? = nil,
+		historyText: HistoryTextSettings = HistoryTextSettings(),
 		pasteLastTranscriptHotkey: HotKey? = HexSettings.defaultPasteLastTranscriptHotkey,
 		hasCompletedModelBootstrap: Bool = false,
 		hasCompletedStorageMigration: Bool = false,
@@ -225,11 +235,14 @@ public struct HexSettings: Codable, Equatable, Sendable {
 		self.useDoubleTapOnly = useDoubleTapOnly
 		self.doubleTapLockEnabled = doubleTapLockEnabled
 		self.hotkeyTapToggle = hotkeyTapToggle
+		self.stopKey = stopKey
+		self.stopAIFirst = stopAIFirst
 		self.whisperGapFill = whisperGapFill
 		self.outputLanguage = outputLanguage
 		self.selectedMicrophoneID = selectedMicrophoneID
 		self.saveTranscriptionHistory = saveTranscriptionHistory
 		self.maxHistoryEntries = maxHistoryEntries
+		self.historyText = historyText
 		self.pasteLastTranscriptHotkey = pasteLastTranscriptHotkey
 		self.hasCompletedModelBootstrap = hasCompletedModelBootstrap
 		self.hasCompletedStorageMigration = hasCompletedStorageMigration
@@ -363,10 +376,13 @@ private enum HexSettingKey: String, CodingKey, CaseIterable {
 	case superFastModeEnabled
 	case useDoubleTapOnly
 	case doubleTapLockEnabled
+	case stopKey
+	case stopAIFirst
 	case outputLanguage
 	case selectedMicrophoneID
 	case saveTranscriptionHistory
 	case maxHistoryEntries
+	case historyText
 	case pasteLastTranscriptHotkey
 	case hasCompletedModelBootstrap
 	case hasCompletedStorageMigration
@@ -501,6 +517,8 @@ private enum HexSettingsSchema {
 		SettingsField(.superFastModeEnabled, keyPath: \.superFastModeEnabled, default: defaults.superFastModeEnabled).eraseToAny(),
 		SettingsField(.useDoubleTapOnly, keyPath: \.useDoubleTapOnly, default: defaults.useDoubleTapOnly).eraseToAny(),
 		SettingsField(.doubleTapLockEnabled, keyPath: \.doubleTapLockEnabled, default: defaults.doubleTapLockEnabled).eraseToAny(),
+		SettingsField(.stopKey, keyPath: \.stopKey, default: defaults.stopKey).eraseToAny(),
+		SettingsField(.stopAIFirst, keyPath: \.stopAIFirst, default: defaults.stopAIFirst).eraseToAny(),
 		SettingsField(
 			.outputLanguage,
 			keyPath: \.outputLanguage,
@@ -526,6 +544,7 @@ private enum HexSettingsSchema {
 				try container.encodeIfPresent(value, forKey: key)
 			}
 		).eraseToAny(),
+		SettingsField(.historyText, keyPath: \.historyText, default: defaults.historyText).eraseToAny(),
 		SettingsField(
 			.pasteLastTranscriptHotkey,
 			keyPath: \.pasteLastTranscriptHotkey,
@@ -605,4 +624,26 @@ public enum DictationBoxOpenTiming: String, Codable, CaseIterable, Equatable, Se
 	case afterFirstDictation
 	/// The box appears when recording starts and closes again if it stays empty.
 	case immediately
+}
+
+/// The key that stops a running dictation.
+public enum StopKey: String, Codable, CaseIterable, Equatable, Sendable {
+	/// Escape without modifiers.
+	case escape
+	/// ⌘ + period, the classic Mac shortcut for stopping.
+	case commandPeriod
+
+	public func matches(_ event: KeyEvent) -> Bool {
+		switch self {
+		case .escape: event.key == .escape && event.modifiers.isEmpty
+		case .commandPeriod: event.key == .period && event.modifiers.matchesExactly([.command])
+		}
+	}
+
+	public var symbol: String {
+		switch self {
+		case .escape: "esc"
+		case .commandPeriod: "⌘."
+		}
+	}
 }

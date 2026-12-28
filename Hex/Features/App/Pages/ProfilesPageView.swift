@@ -13,9 +13,9 @@ struct ProfilesPageView: View {
   private var profiles: ProfileSettings { store.hexSettings.profiles }
 
   var body: some View {
-    FlowPage("Profiles", subtitle: "Mode, vocabulary and AI style for each kind of work – picked by the app you dictate into", symbol: "person.2.crop.square.stack") {
+    FlowPage("Profiles", subtitle: "Mode, vocabulary and AI style per app", symbol: "person.2.crop.square.stack") {
       FlowGroup("Choosing a profile", footer: profiles.switchByApp
-        ? "Dictating into an app listed in a profile uses that profile; every other app uses the profile chosen above."
+        ? "Apps listed in a profile use it; all others use the profile above."
         : "Every dictation uses the profile chosen above.") {
         Toggle(isOn: Binding(
           get: { profiles.switchByApp },
@@ -71,12 +71,12 @@ struct ProfilesPageView: View {
   }
 
   private func summary(_ profile: DictationProfile) -> String {
-    var parts: [String] = [profile.domain.displayName]
+    var parts: [String] = [profile.domain.displayName.uiLocalized]
     if let mode = profile.mode { parts.append(mode.title) }
-    if let style = profile.aiStyleID { parts.append("AI: " + store.hexSettings.postProcessing.style(id: style).name) }
-    if profile.aiAutomatic == false { parts.append("AI off") }
+    if let style = profile.aiStyleID { parts.append("AI: ".uiLocalized + store.hexSettings.postProcessing.style(id: style).name.uiLocalized) }
+    if profile.aiAutomatic == false { parts.append("AI off".uiLocalized) }
     let apps = profile.apps.map(\.name)
-    parts.append(apps.isEmpty ? "no apps" : apps.prefix(3).joined(separator: ", ") + (apps.count > 3 ? " +\(apps.count - 3)" : ""))
+    parts.append(apps.isEmpty ? "no apps".uiLocalized : apps.prefix(3).joined(separator: ", ") + (apps.count > 3 ? " +\(apps.count - 3)" : ""))
     return parts.joined(separator: " · ")
   }
 }
@@ -138,7 +138,7 @@ private struct ProfileEditor: View {
 
           FlowGroup("Dictation") {
             FlowSegmented(selection: $profile.domain, options: ASRProfile.allCases.map { FlowOption($0, $0.displayName) }, width: 220)
-              .flowRow("Vocabulary domain", caption: "Your terms for this domain and the model you chose for it.")
+              .flowRow("Vocabulary domain", caption: "Your terms for this domain and its model.")
             FlowPicker(
               selection: $profile.mode,
               options: [FlowOption(DictationMode?.none, "Global")] + DictationMode.allCases.map { FlowOption(Optional($0), $0.title) },
@@ -175,7 +175,7 @@ private struct ProfileEditor: View {
 
           VStack(alignment: .leading, spacing: 8) {
             if !profile.apps.isEmpty {
-              FlowGroup("Apps", footer: "An app belongs to one profile; adding it here removes it from another.") {
+              FlowGroup("Apps", footer: "An app belongs to one profile only.") {
                 ForEach(profile.apps) { app in
                   FlowRow(app.name, caption: app.bundleID) {
                     Button {

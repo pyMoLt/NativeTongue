@@ -2,7 +2,7 @@ import ComposableArchitecture
 import HexCore
 import SwiftUI
 
-/// Menu bar icon: idle / literal / recording / processing (plan appendix B).
+/// Menu bar icon: idle / literal / recording / processing.
 struct MenuBarIcon: View {
   let store: StoreOf<AppFeature>
 
@@ -116,7 +116,7 @@ private struct MenuPanelContent: View {
       : store.modelStatus.loadedModel != nil ? ("Ready", .green) : ("Idle", .secondary)
     return HStack(spacing: 5) {
       Circle().fill(color).frame(width: 7, height: 7)
-      Text(text).flowFont(.caption, weight: .medium).foregroundStyle(.secondary)
+      Text(text.uiLocalized).flowFont(.caption, weight: .medium).foregroundStyle(.secondary)
     }
     .padding(.horizontal, 9)
     .padding(.vertical, 4)
@@ -143,7 +143,7 @@ private struct MenuPanelContent: View {
     } label: {
       VStack(spacing: 3) {
         Image(systemName: symbol).flowFont(size: 13, weight: .semibold)
-        Text(title).flowFont(.caption, weight: selected ? .semibold : .regular)
+        Text(title.uiLocalized).flowFont(.caption, weight: selected ? .semibold : .regular)
       }
       .foregroundStyle(selected ? Color.white : Color.primary)
       .frame(maxWidth: .infinity)
@@ -199,6 +199,11 @@ private struct MenuPanelContent: View {
             )
             .flowThemed(settings.appearance)
           }
+          // The shortcut of the Copy button, shown small so it is discoverable.
+          Text("⌘C")
+            .flowFont(size: 10, weight: .medium, design: .rounded)
+            .foregroundStyle(.tertiary)
+            .accessibilityHidden(true)
           Button {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(latest.text, forType: .string)
@@ -206,6 +211,8 @@ private struct MenuPanelContent: View {
             Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
           } label: {
             Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+              .padding(.horizontal, 2)
+              .padding(.vertical, 1)
           }
           .buttonStyle(.flowCompact)
           .fixedSize()
@@ -239,7 +246,7 @@ private struct MenuPanelContent: View {
           Button {
             store.send(.selectManualProfile(profile.id))
           } label: {
-            Label(profile.name, systemImage: profile.symbol)
+            Label(profile.name.uiLocalized, systemImage: profile.symbol)
           }
         }
         Divider()
@@ -248,7 +255,7 @@ private struct MenuPanelContent: View {
           set: { value in store.$hexSettings.withLock { $0.profiles.switchByApp = value } }
         ))
       } label: {
-        Label(settings.profiles.profile(id: settings.profiles.manualProfileID).name, systemImage: settings.profiles.profile(id: settings.profiles.manualProfileID).symbol)
+        Label(settings.profiles.profile(id: settings.profiles.manualProfileID).name.uiLocalized, systemImage: settings.profiles.profile(id: settings.profiles.manualProfileID).symbol)
       }
       .help(settings.profiles.switchByApp ? "Profile for apps without their own profile" : "Profile")
       Menu {
@@ -260,7 +267,7 @@ private struct MenuPanelContent: View {
       }
       .help("Language")
       Spacer(minLength: 4)
-      Text(descriptor?.displayName.components(separatedBy: " · ").first ?? "No model")
+      Text(descriptor?.displayName.components(separatedBy: " · ").first ?? "No model".uiLocalized)
         .flowFont(.caption)
         .foregroundStyle(.secondary)
         .lineLimit(1)
@@ -315,24 +322,36 @@ private struct MenuPanelContent: View {
   /// post-processing); it only reaches other apps while nothing is running.
   private var footer: some View {
     HStack(spacing: 6) {
-      Text("esc")
+      Text(store.hexSettings.stopKey.symbol)
         .flowFont(.caption2, weight: .semibold, monospaced: true)
         .padding(.horizontal, 5)
         .padding(.vertical, 1)
         .background(Color.secondary.opacity(0.15), in: Capsule())
-      Text("cancels")
-        .flowFont(.caption)
-        .foregroundStyle(.secondary)
-      Spacer()
+      // The word next to the key drops out first when the row gets tight (large text, German).
+      ViewThatFits(in: .horizontal) {
+        Text("cancels")
+          .flowFont(.caption)
+          .foregroundStyle(.secondary)
+          .fixedSize()
+        Color.clear.frame(width: 0)
+      }
+      .help("Esc cancels the current dictation.")
+      Spacer(minLength: 4)
       Button("History") {
         store.send(.setActiveTab(.history))
         openSettingsAndClose()
       }
       .keyboardShortcut("y", modifiers: .command)
       .help("History (⌘Y)")
-      Button("Settings…") { openSettingsAndClose() }
-        .keyboardShortcut(",")
-        .help("Settings (⌘,)")
+      Button { openSettingsAndClose() } label: {
+        ViewThatFits(in: .horizontal) {
+          Text("Settings").fixedSize()
+          Image(systemName: "gearshape")
+        }
+      }
+      .keyboardShortcut(",")
+      .help("Settings (⌘,)")
+      .accessibilityLabel("Settings")
       Button("Quit") { NSApplication.shared.terminate(nil) }
         .keyboardShortcut("q")
         .help("Quit (⌘Q)")
