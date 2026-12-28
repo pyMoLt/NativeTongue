@@ -337,7 +337,7 @@ private struct MenuPanelContent: View {
       }
       .keyboardShortcut("y", modifiers: .command)
       .help("History (⌘Y)")
-      Button("Settings…") { openSettingsAndClose() }
+      Button("Settings") { openSettingsAndClose() }
         .keyboardShortcut(",")
         .help("Settings (⌘,)")
       Button("Quit") { NSApplication.shared.terminate(nil) }

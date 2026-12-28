@@ -30,7 +30,7 @@ struct LexiconView: View {
     )) {
       Button("OK", role: .cancel) {}
     } message: {
-      Text(store.errorMessage ?? "")
+      Text((store.errorMessage ?? "").uiLocalized)
     }
   }
 

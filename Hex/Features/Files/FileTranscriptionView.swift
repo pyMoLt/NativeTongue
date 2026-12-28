@@ -68,7 +68,7 @@ struct FileTranscriptionView: View {
     )) {
       Button("OK", role: .cancel) {}
     } message: {
-      Text(store.errorMessage ?? "")
+      Text((store.errorMessage ?? "").uiLocalized)
     }
     .onDisappear { playback.pause() }
   }
@@ -418,9 +418,10 @@ struct FileTranscriptionView: View {
       job.duration.map { TranscriptExporter.clock($0) },
       job.mode == .literal ? "Literal" : "Normal",
       shortName(job.modelID),
-      job.language.map { $0 == "de" ? "German" : $0 == "en" ? "English" : $0.uppercased() } ?? "Auto language",
+      job.language.map { $0 == "de" ? String(localized: "German") : $0 == "en" ? String(localized: "English") : $0.uppercased() }
+        ?? String(localized: "Auto language"),
       job.profile == .general ? nil : job.profile.displayName,
-      job.speakers.isEmpty ? nil : "\(job.speakers.count) speakers",
+      job.speakers.isEmpty ? nil : String(localized: "\(job.speakers.count) speakers"),
     ].compactMap { $0 }.joined(separator: " · ")
   }
 
@@ -438,7 +439,7 @@ struct FileTranscriptionView: View {
   }
 
   private func searchBar(_ job: FileTranscriptionFeature.Job) -> some View {
-    let matches = TranscriptSearch.matches(job.segments, query: searchQuery, speakerNames: job.speakerNames)
+    let matches = TranscriptSearch.matches(job.segments, query: searchQuery, speakerNames: job.shownSpeakerNames)
     return HStack(spacing: 8) {
       Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
       TextField("Search transcript", text: $searchQuery)
@@ -482,7 +483,7 @@ struct FileTranscriptionView: View {
     switch viewMode {
     case .continuous:
       ScrollView {
-        Text(TranscriptExporter.plainText(job.segments, speakerNames: job.speakerNames))
+        Text(TranscriptExporter.plainText(job.segments, speakerNames: job.shownSpeakerNames))
           .flowFont(.body)
           .lineSpacing(4)
           .textSelection(.enabled)
@@ -490,7 +491,7 @@ struct FileTranscriptionView: View {
           .padding(20)
       }
     case .segments:
-      let matches = TranscriptSearch.matches(job.segments, query: searchQuery, speakerNames: job.speakerNames)
+      let matches = TranscriptSearch.matches(job.segments, query: searchQuery, speakerNames: job.shownSpeakerNames)
       let focused = currentMatch.flatMap { matches.indices.contains($0) ? matches[$0] : nil }
       let playing = playback.isPlaying || playback.currentTime > 0
         ? TranscriptTimeline.segment(at: playback.currentTime, in: job.segments) : nil
@@ -500,7 +501,7 @@ struct FileTranscriptionView: View {
             ForEach(job.segments) { segment in
               SegmentRow(
                 segment: segment,
-                speakerName: TranscriptExporter.speakerName(segment.speaker, names: job.speakerNames),
+                speakerName: TranscriptExporter.speakerName(segment.speaker, names: job.shownSpeakerNames),
                 speakerColor: segment.speaker.map(Self.speakerColor),
                 isPlaying: playing == segment.id,
                 isMatch: matches.contains(segment.id),
@@ -741,13 +742,13 @@ private struct JobRow: View {
   private var detail: String {
     let duration = job.duration.map { TranscriptExporter.clock($0) } ?? "–"
     switch job.status {
-    case .queued: return "\(duration) · queued"
+    case .queued: return "\(duration) · " + String(localized: "queued")
     case let .transcribing(fraction): return "\(duration) · \(Int(fraction * 100)) %"
-    case .loading: return "\(duration) · reading"
-    case .diarizing: return "\(duration) · speakers"
-    case .done: return "\(duration) · \(job.segments.count) segments"
-    case .failed: return "\(duration) · failed"
-    case .cancelled: return "\(duration) · cancelled"
+    case .loading: return "\(duration) · " + String(localized: "reading")
+    case .diarizing: return "\(duration) · " + String(localized: "speakers")
+    case .done: return "\(duration) · " + String(localized: "\(job.segments.count) segments")
+    case .failed: return "\(duration) · " + String(localized: "failed")
+    case .cancelled: return "\(duration) · " + String(localized: "cancelled")
     }
   }
 }

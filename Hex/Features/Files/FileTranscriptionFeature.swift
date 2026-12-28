@@ -76,6 +76,12 @@ struct FileTranscriptionFeature {
     var createdAt = Date()
 
     var speakers: [Int] { Array(Set(segments.compactMap(\.speaker))).sorted() }
+    /// Names of all speakers, unnamed ones as "Speaker 2" in the app's language (display, export, AI).
+    var shownSpeakerNames: [Int: String] {
+      var names = speakerNames
+      for speaker in speakers where names[speaker] == nil { names[speaker] = String(localized: "Speaker \(speaker + 1)") }
+      return names
+    }
     /// Finished without speakers: separation can still run on the source file.
     var canSeparateSpeakers: Bool { status == .done && !segments.isEmpty && speakers.isEmpty && !isSeparatingSpeakers }
   }
@@ -410,20 +416,20 @@ struct FileTranscriptionFeature {
         case let .failure(error):
           if error is CancellationError { return .none }
           fileLogger.error("Speaker separation failed: \(error.localizedDescription, privacy: .private)")
-          state.errorMessage = "Speaker separation failed: \(error.localizedDescription)"
+          state.errorMessage = String(localized: "Speaker separation failed: \(error.localizedDescription)")
           return .none
         }
 
       case let .export(id, format):
         guard let job = state.jobs[id: id], !job.segments.isEmpty else { return .none }
         let title = job.url.deletingPathExtension().lastPathComponent
-        let content = TranscriptExporter.export(job.segments, format: format, speakerNames: job.speakerNames, title: title)
+        let content = TranscriptExporter.export(job.segments, format: format, speakerNames: job.shownSpeakerNames, title: title)
         return Self.save(content, suggestedName: "\(title).\(format.fileExtension)", fileExtension: format.fileExtension)
 
       case let .copy(id, format):
         guard let job = state.jobs[id: id], !job.segments.isEmpty else { return .none }
         let title = job.url.deletingPathExtension().lastPathComponent
-        let content = TranscriptExporter.export(job.segments, format: format, speakerNames: job.speakerNames, title: title)
+        let content = TranscriptExporter.export(job.segments, format: format, speakerNames: job.shownSpeakerNames, title: title)
         return .run { [pasteboard] _ in await pasteboard.copy(content) }
 
       case let .exportAI(id, markdown):
@@ -448,7 +454,7 @@ struct FileTranscriptionFeature {
         let ownInstruction = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
         let style = ownInstruction.isEmpty ? post.style(id: styleID) : AIStyle.oneOff(instruction: ownInstruction)
         state.jobs[id: id]?.ai = AIResult(styleName: style.name, styleSymbol: style.symbol)
-        let text = TranscriptExporter.plainText(job.segments, speakerNames: job.speakerNames)
+        let text = TranscriptExporter.plainText(job.segments, speakerNames: job.shownSpeakerNames)
         var request = PolishRequest(text: text, style: style, modelID: model.id, settings: post)
         request.purpose = .file
         request.timeoutSeconds = 600
