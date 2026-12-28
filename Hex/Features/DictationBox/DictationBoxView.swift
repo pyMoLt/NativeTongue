@@ -176,7 +176,7 @@ private struct DictationBoxContent: View {
           }
         }
         HStack(spacing: 8) {
-          Text(store.lastAction.isEmpty ? " " : store.lastAction)
+          Text(store.lastAction.isEmpty ? " " : store.lastAction.uiLocalized)
             .flowFont(.caption)
             .foregroundStyle(.secondary)
             .lineLimit(1)
@@ -662,7 +662,7 @@ private struct DictationBoxContent: View {
   private var tapeFooter: some View {
     HStack(spacing: 8) {
       let summary: String = {
-        if !store.lastAction.isEmpty { return store.lastAction }
+        if !store.lastAction.isEmpty { return store.lastAction.uiLocalized }
         if store.tape.hasAudio {
           return "Full tape · \(DictationBoxFeature.formatTapeTime(store.tape.durationSec))"
         }
@@ -1273,13 +1273,12 @@ private struct DictationBoxContent: View {
           .foregroundStyle(.secondary)
           .lineLimit(1)
           .fixedSize()
-        if let issue = store.aiIssues.first {
-          Label(issue.explanation.uiLocalized, systemImage: "exclamationmark.triangle.fill")
+        if !store.aiIssues.isEmpty {
+          Label("AI check failed", systemImage: "exclamationmark.triangle.fill")
             .flowFont(.caption)
             .foregroundStyle(.orange)
             .lineLimit(1)
             .truncationMode(.tail)
-            .help(issue.explanation)
         }
         Spacer(minLength: 4)
         if !selectedChanges.isEmpty {
@@ -1340,7 +1339,7 @@ private struct DictationBoxContent: View {
 
   private var footer: some View {
     HStack(spacing: 8) {
-      Text(store.lastAction.isEmpty ? " " : store.lastAction)
+      Text(store.lastAction.isEmpty ? " " : store.lastAction.uiLocalized)
         .flowFont(.callout)
         .foregroundStyle(.secondary)
         .lineLimit(1)

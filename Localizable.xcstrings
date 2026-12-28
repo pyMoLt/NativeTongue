@@ -646,6 +646,16 @@
         }
       }
     },
+    "AI check failed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KI-Prüfung fehlgeschlagen"
+          }
+        }
+      }
+    },
     "AI done — ⇄ shows the changes" : {
       "localizations" : {
         "de" : {
@@ -5308,6 +5318,16 @@
         }
       }
     },
+    "Get word packs" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wortpakete holen"
+          }
+        }
+      }
+    },
     "Give the box its own light/dark mode, accent, glass and background." : {
       "localizations" : {
         "de" : {
@@ -8935,6 +8955,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Öffnet oder schließt das Menüleisten-Fenster zum schnellen Wechseln."
+          }
+        }
+      }
+    },
+    "Opens the NativeTongue release page with the word packs in your browser." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnet die Release-Seite von NativeTongue mit den Wortpaketen im Browser."
           }
         }
       }
@@ -14983,6 +15013,16 @@
     },
     "⌘C" : {
       "shouldTranslate" : false
+    },
+    "⚠︎ AI check failed — ⇄ shows the changes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⚠︎ KI-Prüfung fehlgeschlagen – ⇄ zeigt die Änderungen"
+          }
+        }
+      }
     },
     "⚠︎ AI post-processing failed – the transcript is unchanged." : {
       "localizations" : {

@@ -133,6 +133,22 @@ final class PostProcessingTests: XCTestCase {
     XCTAssertEqual(store.state.aiPhase, .idle)
   }
 
+  /// With the safety check off, numbers are no longer compared, but repetitions and refusals
+  /// are still caught.
+  func testRepetitionIsCaughtWithTheSafetyCheckOff() {
+    var settings = PostProcessingSettings()
+    settings.guardEnabled = false
+    let style = AIStyleCatalog.builtIns.first { $0.id == AIStyleCatalog.cleanID }!
+    let line = "Der Patient bekommt heute 25 mg Ramipril am Morgen."
+    let request = PolishRequest(text: line, style: style, modelID: "qwen35-4b-4bit", settings: settings)
+    let repeated = Array(repeating: line, count: 4).joined(separator: "\n")
+    XCTAssertTrue(LLMHost.issues(of: repeated, looped: false, request: request).contains { $0.kind == .repetition })
+    XCTAssertTrue(LLMHost.issues(of: "Der Patient bekommt heute 50 mg Ramipril am Morgen.", looped: false, request: request).isEmpty)
+    settings.guardEnabled = true
+    let checked = PolishRequest(text: line, style: style, modelID: "qwen35-4b-4bit", settings: settings)
+    XCTAssertFalse(LLMHost.issues(of: "Der Patient bekommt heute 50 mg Ramipril am Morgen.", looped: false, request: checked).isEmpty)
+  }
+
   /// Single AI changes go back to the original by a click or a selection; the rest of the AI
   /// version and the line breaks stay.
   func testBoxAIChangesCanKeepTheOriginalOneByOne() async {

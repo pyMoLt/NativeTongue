@@ -49,6 +49,12 @@ enum AppleIntelligence {
     }
   }
 
+  /// Loads the on-device model ahead of the first request (dictation start), when it is available.
+  static func prewarm() {
+    guard state().isAvailable else { return }
+    LanguageModelSession(model: SystemLanguageModel(useCase: .general, guardrails: .permissiveContentTransformations)).prewarm()
+  }
+
   /// Words per request: the on-device context holds about 4,000 tokens for instructions,
   /// text and answer together.
   static let maxWordsPerPart = 500

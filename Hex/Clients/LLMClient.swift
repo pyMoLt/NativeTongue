@@ -200,6 +200,10 @@ actor LLMHost {
   }
 
   func preload(modelID: String, settings: PostProcessingSettings) async {
+    if modelID == AppleIntelligenceModel.id {
+      AppleIntelligence.prewarm()
+      return
+    }
     guard let descriptor = LLMModelCatalog.descriptor(id: modelID, settings: settings), !descriptor.isEndpoint,
           LLMModelInstaller.isInstalled(repository: descriptor.repository, baseDirectory: Self.baseDirectory)
     else { return }
@@ -353,13 +357,13 @@ actor LLMHost {
   /// Check findings of a result. A detected loop always counts; the rest only while the check is on.
   /// Results the user still sees (Literal mode, Dictation Box, files) are checked leniently.
   static func issues(of result: String, looped: Bool, request: PolishRequest) -> [PolishGuardIssue] {
-    var issues = request.settings.guardEnabled
-      ? PolishGuard.check(
-        original: request.text, result: result, strictness: request.style.strictness,
-        lengthTolerancePercent: request.style.lengthTolerancePercent, protectedTerms: request.protectedTerms,
-        lenient: request.purpose != .normalDictation, outputFactor: request.style.outputFactor
-      )
-      : []
+    // With the safety check off, empty answers, refusals and repetitions are still caught.
+    let guardOn = request.settings.guardEnabled
+    var issues = PolishGuard.check(
+      original: request.text, result: result, strictness: guardOn ? request.style.strictness : .off,
+      lengthTolerancePercent: request.style.lengthTolerancePercent, protectedTerms: guardOn ? request.protectedTerms : [],
+      lenient: request.purpose != .normalDictation, outputFactor: guardOn ? request.style.outputFactor : nil
+    )
     if looped, !issues.contains(where: { $0.kind == .repetition }) { issues.append(PolishGuardIssue(kind: .repetition)) }
     return issues
   }

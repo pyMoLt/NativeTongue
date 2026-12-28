@@ -1771,7 +1771,9 @@ struct DictationBoxFeature {
     state.aiIssues = outcome.issues
     state.aiPhase = .done
     state.isShowingDiff = state.hexSettings.postProcessing.boxShowsDiffAutomatically
-    state.lastAction = outcome.issues.first.map { "⚠︎ \($0.explanation)" } ?? "AI done — ⇄ shows the changes"
+    // Which check failed is not shown; uncertain numbers and terms stay marked in the text.
+    state.lastAction = outcome.issues.isEmpty
+      ? String(localized: "AI done — ⇄ shows the changes") : String(localized: "⚠︎ AI check failed — ⇄ shows the changes")
     return saveDraft(state)
   }
 
