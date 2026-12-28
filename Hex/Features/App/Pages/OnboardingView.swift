@@ -113,9 +113,41 @@ struct OnboardingView: View {
           }
         }
       }
+      appleSpeechChoice
       Text("More models under Models. Nothing downloads unless you choose it.")
         .flowFont(.callout)
         .foregroundStyle(.secondary)
+    }
+  }
+
+  /// Apple's speech recognition as a lighter start: a small system download instead of a model.
+  private var appleSpeechChoice: some View {
+    let name = "apple-speechanalyzer-dictation"
+    let entry = store.settings.modelDownload.availableModels.first { $0.name == name }
+    let installed = entry?.isDownloaded ?? false
+    let downloading = store.settings.modelDownload.downloadingModelName == name
+    return FlowBlock {
+      HStack {
+        VStack(alignment: .leading, spacing: 4) {
+          Text("Or: Apple speech recognition").flowFont(.headline)
+          Text("Built into macOS, small system download. Fewer features (experimental).")
+            .flowFont(.caption).foregroundStyle(.secondary)
+        }
+        Spacer()
+        if installed, store.hexSettings.selectedModel == name {
+          Label("In use", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+        } else if downloading {
+          ProgressView(value: store.settings.modelDownload.downloadProgress).frame(width: 120)
+        } else {
+          Button {
+            store.send(.settings(.modelDownload(.selectModel(name))))
+            if !installed { store.send(.settings(.modelDownload(.downloadModel(name)))) }
+          } label: {
+            Label(installed ? "Use" : "Install", systemImage: installed ? "checkmark" : "arrow.down.circle")
+          }
+          .buttonStyle(.flow)
+        }
+      }
     }
   }
 

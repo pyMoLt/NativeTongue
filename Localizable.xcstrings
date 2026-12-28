@@ -2911,6 +2911,16 @@
         }
       }
     },
+    "Built into macOS, small system download. Fewer features (experimental)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In macOS eingebaut, kleiner Systemdownload. Weniger Funktionen (experimentell)."
+          }
+        }
+      }
+    },
     "Built-in style – edit and restore any time" : {
       "localizations" : {
         "de" : {
@@ -6801,6 +6811,16 @@
         }
       }
     },
+    "In use" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiv"
+          }
+        }
+      }
+    },
     "Indigo" : {
       "localizations" : {
         "de" : {
@@ -10415,6 +10435,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Optional; nur wenn der Server einen verlangt."
+          }
+        }
+      }
+    },
+    "Or: Apple speech recognition" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oder: Apple-Spracherkennung"
           }
         }
       }
@@ -16028,6 +16058,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bis dahin werden Diktate ohne KI eingefügt."
+          }
+        }
+      }
+    },
+    "Use" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nutzen"
           }
         }
       }
