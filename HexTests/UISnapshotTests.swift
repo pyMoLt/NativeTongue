@@ -154,6 +154,19 @@ final class UISnapshotTests: XCTestCase {
     }
   }
 
+  /// The style editor with its "Long texts" form, built-in and custom.
+  func testRenderStyleEditor() throws {
+    var appearance = HexSettings().appearance
+    appearance.glass = .solid
+    appearance.accent = .ocean
+    let keyFacts = try XCTUnwrap(AIStyleCatalog.builtIn(id: AIStyleCatalog.keyFactsID))
+    for (style, name) in [(keyFacts, "10g-style-editor-key-facts"), (AIStyle.newCustom(), "10h-style-editor-custom")] {
+      let editor = StyleEditor(style: style, isEdited: false, isNew: style.isCustom, onSave: { _ in }, onRestore: {}, onDelete: {}, height: 1_150)
+        .flowThemed(appearance)
+      try render(editor, name: name, size: NSSize(width: 620, height: 1_150))
+    }
+  }
+
   func testRenderPages() throws {
     let pages: [(AppFeature.ActiveTab, String)] = [
       (.dictation, "01-overview"),

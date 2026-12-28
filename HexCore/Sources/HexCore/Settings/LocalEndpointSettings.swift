@@ -39,10 +39,12 @@ public struct EndpointProfile: Codable, Equatable, Identifiable, Sendable {
 	public var timeoutSeconds: Int
 	/// Model names the server listed at the last fetch.
 	public var knownModels: [String]
+	/// Sections of a long text are sent at the same time; the server processes them together.
+	public var batching: Bool
 
 	public init(
 		id: String = UUID().uuidString, name: String? = nil, preset: LocalEndpointPreset = .omlx, address: String? = nil,
-		model: String = "", obfuscatedKey: String = "", timeoutSeconds: Int = 30, knownModels: [String] = []
+		model: String = "", obfuscatedKey: String = "", timeoutSeconds: Int = 30, knownModels: [String] = [], batching: Bool = false
 	) {
 		self.id = id
 		self.name = name ?? preset.displayName
@@ -52,6 +54,7 @@ public struct EndpointProfile: Codable, Equatable, Identifiable, Sendable {
 		self.obfuscatedKey = obfuscatedKey
 		self.timeoutSeconds = timeoutSeconds
 		self.knownModels = knownModels
+		self.batching = batching
 	}
 
 	public var apiKey: String {
@@ -65,7 +68,7 @@ public struct EndpointProfile: Codable, Equatable, Identifiable, Sendable {
 	}
 
 	private enum CodingKeys: String, CodingKey {
-		case id, name, preset, address, model, obfuscatedKey, timeoutSeconds, knownModels
+		case id, name, preset, address, model, obfuscatedKey, timeoutSeconds, knownModels, batching
 	}
 
 	public init(from decoder: Decoder) throws {
@@ -79,6 +82,7 @@ public struct EndpointProfile: Codable, Equatable, Identifiable, Sendable {
 		obfuscatedKey = (try? c.decodeIfPresent(String.self, forKey: .obfuscatedKey)) ?? ""
 		timeoutSeconds = min(600, max(5, (try? c.decodeIfPresent(Int.self, forKey: .timeoutSeconds)) ?? 30))
 		knownModels = (try? c.decodeIfPresent([String].self, forKey: .knownModels)) ?? []
+		batching = (try? c.decodeIfPresent(Bool.self, forKey: .batching)) ?? false
 	}
 }
 

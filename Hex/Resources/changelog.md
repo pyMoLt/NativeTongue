@@ -8,6 +8,7 @@
 - **Choose where the AI runs** — models in the app, a server on this Mac (oMLX, LM Studio, Ollama and more, as profiles) or Apple Intelligence on the device. Nothing leaves your Mac.
 - **Sampling parameters per model** — steady defaults that stop repetition on long texts, developer values or your own, plus thinking and answer length.
 - **Faster AI models** — optional Acceleration per model (a small helper model or Prompt Lookup, off by default), plus the new Gemma 4 26B, MedGemma 2 26B, MiniCPM5 15B and quantization-aware Gemma builds.
+- **Long texts in every style** — key facts and meeting minutes now cover the whole of a long recording: the text is split at natural breaks, points are collected in order and equal headings merged. Each style chooses its form in the style editor.
 - **Safer AI results** — repetitions and off-topic answers are caught, with one more attempt where it helps; single AI changes in the Dictation Box can go back to the original with a click.
 - **Faster speech recognition** — quicker Whisper MLX word timestamps and Cohere Transcribe 2, and every mode now tunes all engines.
 - **Model cards at a glance** — speed, accuracy and special fit as small symbols.

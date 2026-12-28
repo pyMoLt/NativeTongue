@@ -20,6 +20,7 @@ All notable NativeTongue changes. The app version is set in the Xcode project.
 - **Model cards show key facts as symbols**: speed, accuracy or wording quality, medical focus and live streaming, with help texts.
 - **German interface**.
 - **Thinking** per model under Sampling parameters (off by default); reasoning is never inserted.
+- **Long texts per style**: each style has a form for long texts (*As a whole*, *Section by section*, *Collect points*, *Sort under headings*, set in the style editor). Key facts collect their points from every part of a long text in text order; meeting minutes merge equal headings and get one summary on top. Each section is checked on its own and only a failed section is written again; nothing is dropped silently. Per model, *Split long texts*, *Split from* and *Section size* sit under Sampling parameters.
 
 ### Changed
 

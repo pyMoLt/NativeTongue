@@ -1,0 +1,261 @@
+import Foundation
+
+/// How a style handles a text that is long enough to be split ("Long texts" in the style editor).
+public enum LongTextForm: String, Codable, CaseIterable, Equatable, Sendable {
+	/// One pass over the whole text.
+	case whole
+	/// Each section is processed on its own; the sections keep their order.
+	case sections
+	/// Each section yields points; they are collected in text order.
+	case points
+	/// Each section yields the same headings; equal headings are merged.
+	case headings
+
+	public var title: String {
+		switch self {
+		case .whole: "As a whole"
+		case .sections: "Section by section"
+		case .points: "Collect points"
+		case .headings: "Sort under headings"
+		}
+	}
+
+	public var explanation: String {
+		switch self {
+		case .whole: "Long texts go through in one pass."
+		case .sections: "Each section is processed on its own; the sections keep their order."
+		case .points: "Each section yields points; they are collected in text order."
+		case .headings: "Each section yields the same headings; equal headings are merged."
+		}
+	}
+}
+
+/// Section size of a model ("Section size" in the sampling parameters).
+public enum SectionSize: String, Codable, CaseIterable, Equatable, Sendable {
+	/// Medium, or small for text without sentence punctuation (cut at sentences is not possible).
+	case automatic
+	case small
+	case medium
+	case large
+
+	public var title: String {
+		switch self {
+		case .automatic: "Automatic"
+		case .small: "Small"
+		case .medium: "Medium"
+		case .large: "Large"
+		}
+	}
+}
+
+/// The sections of one AI job: where a long text is cut and how the results are joined again.
+public struct SplitPlan: Equatable, Sendable {
+	public var form: LongTextForm
+	public var chunks: [String]
+	/// Gap after each chunk in the input (the last is ""), used to join section results.
+	public var separators: [String]
+
+	public var isSplit: Bool { chunks.count > 1 }
+
+	/// Texts shorter than this always go through in one pass (about four minutes of speech).
+	public static let defaultSplitFromWords = 600
+
+	public init(form: LongTextForm, chunks: [String], separators: [String]) {
+		self.form = form
+		self.chunks = chunks
+		self.separators = separators
+	}
+
+	/// One pass over the whole text.
+	public static func single(_ text: String, form: LongTextForm) -> SplitPlan {
+		SplitPlan(form: form, chunks: [text], separators: [""])
+	}
+
+	/// The plan for `text` in `form`, with a model's split settings. `contextWords` is the
+	/// most a section may hold (Apple Intelligence); a longer text in the form "As a whole"
+	/// stays in one piece, and the caller decides what to do with it.
+	public static func make(
+		text: String, form: LongTextForm, settings: ModelGenerationSettings = ModelGenerationSettings(), contextWords: Int? = nil
+	) -> SplitPlan {
+		let words = wordCount(text)
+		if let contextWords {
+			guard words > contextWords, form != .whole else { return .single(text, form: form) }
+			let split = PolishChunker.split(text, maxWords: contextWords * 7 / 10, hardMaxWords: contextWords)
+			return SplitPlan(form: form, chunks: split.chunks, separators: split.separators)
+		}
+		guard form != .whole, settings.splitLongTexts, words >= (settings.splitFromWords ?? defaultSplitFromWords) else {
+			return .single(text, form: form)
+		}
+		let size = sectionWords(form: form, size: settings.sectionSize, text: text)
+		let split = PolishChunker.split(text, maxWords: size, hardMaxWords: size * 2)
+		return SplitPlan(form: form, chunks: split.chunks, separators: split.separators)
+	}
+
+	/// Guide size of a section in words. Rewrites work best in shorter sections; points and
+	/// headings need more text per section to see what belongs together.
+	public static func sectionWords(form: LongTextForm, size: SectionSize, text: String) -> Int {
+		let resolved = size == .automatic ? (lacksSentencePunctuation(text) ? .small : .medium) : size
+		let rewrite = form == .sections || form == .whole
+		switch resolved {
+		case .small: return rewrite ? 160 : 300
+		case .large: return rewrite ? 600 : 900
+		case .medium, .automatic: return rewrite ? 300 : 600
+		}
+	}
+
+	/// True for text with on average more than 40 words per sentence mark (raw speech
+	/// recognition without punctuation), where smaller sections keep numbers apart better.
+	static func lacksSentencePunctuation(_ text: String) -> Bool {
+		let marks = text.filter { $0 == "." || $0 == "!" || $0 == "?" }.count
+		return wordCount(text) > 40 * max(marks, 1)
+	}
+
+	static func wordCount(_ text: String) -> Int {
+		text.split(whereSeparator: \.isWhitespace).count
+	}
+}
+
+/// Joins the section results of a plan, per form.
+public enum PolishMerge {
+	/// The joined result. For headings `summary` replaces the summaries of the sections;
+	/// without it they are kept one after another so nothing is lost.
+	public static func merge(_ outputs: [String], plan: SplitPlan, summary: String? = nil) -> String {
+		guard plan.isSplit else { return outputs.first ?? "" }
+		switch plan.form {
+		case .whole, .sections: return PolishChunker.join(outputs, separators: plan.separators)
+		case .points: return points(outputs)
+		case .headings: return headings(outputs, summary: summary)
+		}
+	}
+
+	/// Lines in text order; only lines that are the same word for word (spaces and case
+	/// aside) are dropped. Headings the model repeats per section appear once.
+	public static func points(_ outputs: [String]) -> String {
+		var seen = Set<String>()
+		var lines: [String] = []
+		for output in outputs {
+			for raw in output.components(separatedBy: .newlines) {
+				let line = raw.trimmingCharacters(in: .whitespaces)
+				guard !line.isEmpty else { continue }
+				if seen.insert(normalizedLine(line)).inserted { lines.append(line) }
+			}
+		}
+		return lines.joined(separator: "\n")
+	}
+
+	/// The headings in order of first appearance, each with the lines of all sections under
+	/// it. Lines before any heading go to "Further points" at the end. A heading with nothing
+	/// but "none" keeps one such line only when no section has content for it.
+	public static func headings(_ outputs: [String], summary: String?, includeSummary: Bool = true) -> String {
+		let parsed = parseHeadings(outputs)
+		var blocks: [String] = []
+		for key in parsed.order {
+			var lines = parsed.lines[key] ?? []
+			if key == HeadingKey.summary {
+				guard includeSummary else { continue }
+				if let summary = summary?.trimmingCharacters(in: .whitespacesAndNewlines), !summary.isEmpty { lines = [summary] }
+			} else {
+				let content = lines.filter { !isNoneLine($0) }
+				lines = content.isEmpty ? Array(lines.prefix(1)) : content
+			}
+			guard !lines.isEmpty else { continue }
+			blocks.append("## \(parsed.titles[key] ?? key)\n" + lines.joined(separator: "\n"))
+		}
+		return blocks.joined(separator: "\n\n")
+	}
+
+	/// The merged headings without the summary: the input of the summary call.
+	public static func headingsWithoutSummary(_ outputs: [String]) -> String {
+		headings(outputs, summary: nil, includeSummary: false)
+	}
+
+	/// True when the outputs contain a summary heading (minutes): the caller asks for one summary.
+	public static func hasSummaryHeading(_ outputs: [String]) -> Bool {
+		parseHeadings(outputs).order.contains(HeadingKey.summary)
+	}
+
+	enum HeadingKey {
+		static let summary = "summary"
+		static let decisions = "decisions"
+		static let tasks = "tasks"
+		static let open = "open"
+		static let other = "other"
+	}
+
+	private static let knownHeadings: [(key: String, names: [String], german: Bool)] = [
+		(HeadingKey.summary, ["zusammenfassung", "kurzfassung", "überblick"], true),
+		(HeadingKey.summary, ["summary", "overview"], false),
+		(HeadingKey.decisions, ["entscheidungen", "beschlüsse", "ergebnisse"], true),
+		(HeadingKey.decisions, ["decisions", "outcomes"], false),
+		(HeadingKey.tasks, ["aufgaben", "to-dos", "todos", "nächste schritte"], true),
+		(HeadingKey.tasks, ["action items", "tasks", "next steps", "to-dos", "todos"], false),
+		(HeadingKey.open, ["offene punkte", "offene fragen", "offen"], true),
+		(HeadingKey.open, ["open points", "open questions", "open issues"], false),
+	]
+
+	/// Canonical key and title of a Markdown heading line; unknown headings keep their own title.
+	static func headingKey(_ line: String) -> (key: String, title: String, german: Bool?)? {
+		let trimmed = line.trimmingCharacters(in: .whitespaces)
+		guard trimmed.hasPrefix("#") else { return nil }
+		let title = trimmed.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces)
+		guard !title.isEmpty else { return nil }
+		let lower = title.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ":"))
+		for known in knownHeadings where known.names.contains(where: { lower == $0 || lower.hasPrefix($0 + " ") || lower.hasPrefix($0 + ":") }) {
+			return (known.key, title, known.german)
+		}
+		return (lower, title, nil)
+	}
+
+	private static func parseHeadings(_ outputs: [String]) -> (order: [String], titles: [String: String], lines: [String: [String]]) {
+		var order: [String] = []
+		var titles: [String: String] = [:]
+		var lines: [String: [String]] = [:]
+		var seen: [String: Set<String>] = [:]
+		var germanVotes = 0
+		var hasOther = false
+		for output in outputs {
+			var current = HeadingKey.other
+			for raw in output.components(separatedBy: .newlines) {
+				let line = raw.trimmingCharacters(in: .whitespaces)
+				guard !line.isEmpty else { continue }
+				if let heading = headingKey(line) {
+					current = heading.key
+					if let german = heading.german { germanVotes += german ? 1 : -1 }
+					if titles[heading.key] == nil {
+						titles[heading.key] = heading.title
+						order.append(heading.key)
+					}
+					continue
+				}
+				if current == HeadingKey.other { hasOther = true }
+				if seen[current, default: []].insert(normalizedLine(line)).inserted {
+					lines[current, default: []].append(line)
+				}
+			}
+		}
+		if hasOther {
+			order.removeAll { $0 == HeadingKey.other }
+			order.append(HeadingKey.other)
+			let german = germanVotes > 0 || (germanVotes == 0 && looksGerman(outputs))
+			titles[HeadingKey.other] = german ? "Weitere Punkte" : "Further points"
+		}
+		return (order, titles, lines)
+	}
+
+	private static func looksGerman(_ outputs: [String]) -> Bool {
+		let words = Set(outputs.joined(separator: " ").lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init))
+		return ["und", "der", "die", "das", "ist", "nicht", "wir"].filter(words.contains).count >= 2
+	}
+
+	static func normalizedLine(_ line: String) -> String {
+		line.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+	}
+
+	/// "- keine", "- none", "–" and similar placeholders for an empty heading.
+	static func isNoneLine(_ line: String) -> Bool {
+		let text = line.lowercased()
+			.trimmingCharacters(in: CharacterSet(charactersIn: "-*•[] ").union(.whitespaces))
+			.trimmingCharacters(in: CharacterSet(charactersIn: ".!"))
+		return ["", "keine", "keiner", "nichts", "none", "nothing", "n/a", "–", "-", "keine offenen punkte", "no open points"].contains(text)
+	}
+}

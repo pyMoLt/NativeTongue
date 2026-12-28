@@ -31,10 +31,11 @@ struct SamplingParametersSection: View {
   private var settings: ModelGenerationSettings { post.generationSettings(forKey: key) }
 
   var body: some View {
-    FlowAdvancedSection("Sampling parameters", subtitle: "Per model: values, thinking and answer length", initiallyExpanded: initiallyExpanded) {
+    FlowAdvancedSection("Sampling parameters", subtitle: "Per model: values, thinking, answer length and long texts", initiallyExpanded: initiallyExpanded) {
       if let target {
         modelGroup(target)
         if settings.valueSet == .custom { customGroup }
+        longTextGroup
         parametersGroup(target)
       } else {
         FlowNote("Install a model or load the model list of a server to set its values.")
@@ -87,6 +88,22 @@ struct SamplingParametersSection: View {
                     value: optional(\.repetitionPenalty, off: 1), range: 1 ... 1.5, step: 0.01)
       FlowPicker(selection: value(\.penaltyWindow), options: [256, 512, 1_024, 2_048, 4_096].map { FlowOption($0, String(localized: "\($0) tokens")) })
         .flowRow("Penalty window", caption: "How many of the last generated tokens the penalties look at.")
+    }
+  }
+
+  /// How this model handles long texts; kept when the value set changes.
+  private var longTextGroup: some View {
+    FlowGroup("Long texts") {
+      Toggle(isOn: value(\.splitLongTexts)) {
+        FlowLabel("Split long texts", caption: "Off: every text goes through in one pass, for example with very small models.")
+      }
+      if settings.splitLongTexts {
+        FlowPicker(selection: value(\.splitFromWords), options: [FlowOption<Int?>(nil, String(localized: "Automatic (\(SplitPlan.defaultSplitFromWords) words)"))]
+          + [300, 450, 600, 900, 1_200, 2_000].map { FlowOption<Int?>($0, String(localized: "\($0) words")) })
+          .flowRow("Split from", caption: "Shorter texts always go through in one pass. About 130 words are one minute of speech.")
+        FlowSegmented(selection: value(\.sectionSize), options: SectionSize.allCases.map { FlowOption($0, $0.title) }, compact: true, width: 320)
+          .flowRow("Section size", caption: "Automatic uses smaller sections for text without punctuation.")
+      }
     }
   }
 

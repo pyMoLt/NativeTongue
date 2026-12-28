@@ -312,7 +312,7 @@ final class AIStyleCatalogTests: XCTestCase {
 		XCTAssertEqual(AIStyleCatalog.builtIn(id: "clean")?.instruction, PolishPrompt.defaultClean)
 		// Numbers and negations of a fact list are checked; the length is not (key-facts mode).
 		XCTAssertEqual(AIStyleCatalog.builtIn(id: "key-facts")?.strictness, .keyFacts)
-		XCTAssertTrue(AIStyleCatalog.builtIn(id: "clean")!.chunked)
+		XCTAssertEqual(AIStyleCatalog.builtIn(id: "clean")!.longTextForm, .sections)
 	}
 
 	func testOneOffInstruction() {

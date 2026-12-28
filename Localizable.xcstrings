@@ -2219,6 +2219,16 @@
         }
       }
     },
+    "As a whole" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als Ganzes"
+          }
+        }
+      }
+    },
     "As inserted" : {
       "localizations" : {
         "de" : {
@@ -2372,6 +2382,16 @@
         }
       }
     },
+    "Automatic (%lld words)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatisch (%lld Wörter)"
+          }
+        }
+      }
+    },
     "Automatic AI step" : {
       "localizations" : {
         "de" : {
@@ -2398,6 +2418,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Automatische Satzzeichen und Großschreibung beim Sprechen."
+          }
+        }
+      }
+    },
+    "Automatic uses smaller sections for text without punctuation." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatisch nimmt bei Text ohne Satzzeichen kleinere Abschnitte."
           }
         }
       }
@@ -2518,6 +2548,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Einfach: Punkt, Komma, ?, !"
+          }
+        }
+      }
+    },
+    "Batching" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Batching"
           }
         }
       }
@@ -3534,6 +3574,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diktat in der Box sammeln und korrigieren, bevor es eingefügt wird."
+          }
+        }
+      }
+    },
+    "Collect points" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Punkte sammeln"
           }
         }
       }
@@ -4916,6 +4966,36 @@
         }
       }
     },
+    "Each section is processed on its own; the sections keep their order." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeder Abschnitt wird für sich bearbeitet; die Abschnitte bleiben in ihrer Reihenfolge."
+          }
+        }
+      }
+    },
+    "Each section yields points; they are collected in text order." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeder Abschnitt liefert Punkte; sie werden in Textreihenfolge gesammelt."
+          }
+        }
+      }
+    },
+    "Each section yields the same headings; equal headings are merged." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeder Abschnitt liefert dieselben Rubriken; gleiche Rubriken werden zusammengeführt."
+          }
+        }
+      }
+    },
     "Earlier (%@)" : {
       "localizations" : {
         "de" : {
@@ -5743,6 +5823,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diese Korrektur vergessen"
+          }
+        }
+      }
+    },
+    "Form" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Form"
           }
         }
       }
@@ -7351,6 +7441,16 @@
         }
       }
     },
+    "Large" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Groß"
+          }
+        }
+      }
+    },
     "Large (> 4B)" : {
       "localizations" : {
         "de" : {
@@ -7970,6 +8070,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lokal · bereit"
+          }
+        }
+      }
+    },
+    "Long texts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lange Texte"
+          }
+        }
+      }
+    },
+    "Long texts go through in one pass." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lange Texte gehen in einem Durchgang durch."
           }
         }
       }
@@ -9628,6 +9748,16 @@
         }
       }
     },
+    "Off: every text goes through in one pass, for example with very small models." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus: Jeder Text geht in einem Durchgang durch, zum Beispiel bei sehr kleinen Modellen."
+          }
+        }
+      }
+    },
     "Off: the dictation box matches the rest of NativeTongue." : {
       "localizations" : {
         "de" : {
@@ -10560,12 +10690,12 @@
         }
       }
     },
-    "Per model: values, thinking and answer length" : {
+    "Per model: values, thinking, answer length and long texts" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Je Modell: Werte, Thinking und Antwortlänge"
+            "value" : "Je Modell: Werte, Thinking, Antwortlänge und lange Texte"
           }
         }
       }
@@ -12673,6 +12803,26 @@
         }
       }
     },
+    "Section by section" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abschnittweise"
+          }
+        }
+      }
+    },
+    "Section size" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abschnittsgröße"
+          }
+        }
+      }
+    },
     "Segments" : {
       "localizations" : {
         "de" : {
@@ -12964,6 +13114,16 @@
         }
       }
     },
+    "Shorter texts always go through in one pass. About 130 words are one minute of speech." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kürzere Texte gehen immer in einem Durchgang durch. Etwa 130 Wörter sind eine Minute Sprechen."
+          }
+        }
+      }
+    },
     "Show %@" : {
       "localizations" : {
         "de" : {
@@ -13155,6 +13315,16 @@
         }
       }
     },
+    "Small" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klein"
+          }
+        }
+      }
+    },
     "Small (S)" : {
       "localizations" : {
         "de" : {
@@ -13281,6 +13451,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Einige Dateien wurden übersprungen, weil sie kein unterstütztes Audio enthalten."
+          }
+        }
+      }
+    },
+    "Sort under headings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach Rubriken ordnen"
           }
         }
       }
@@ -13583,6 +13763,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Übergang verfeinert"
+          }
+        }
+      }
+    },
+    "Split from" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufteilen ab"
+          }
+        }
+      }
+    },
+    "Split long texts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lange Texte aufteilen"
           }
         }
       }
@@ -16970,6 +17170,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "⚠︎ Kein KI-Modell gewählt – wähle eines unter KI-Nachbearbeitung"
+          }
+        }
+      }
+    },
+    "⚠︎ Section %lld could not be processed:" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⚠︎ Abschnitt %lld konnte nicht verarbeitet werden:"
           }
         }
       }

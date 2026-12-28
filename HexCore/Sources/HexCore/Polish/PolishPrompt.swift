@@ -79,6 +79,14 @@ public enum PolishPrompt {
 	}
 
 	/// Token budget for the answer, roughly 1 token per 3 characters.
+	/// Instruction of the extra call that writes the summary of split minutes from their merged points.
+	public static let minutesSummary = """
+	TASK: Write the summary section of meeting minutes from the points below.
+	OUTPUT: One or two plain sentences in the language of the points. No heading, no list, no preamble.
+	KEEP EXACTLY: every name, number and date you mention.
+	NEVER: add anything that is not in the points.
+	"""
+
 	public static func maxTokens(for text: String, factor: Double) -> Int {
 		max(64, Int(Double(text.count) / 3.0 * factor) + 48)
 	}

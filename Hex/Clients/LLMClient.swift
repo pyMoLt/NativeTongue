@@ -19,8 +19,6 @@ struct PolishRequest: Sendable {
   /// Reference context for the model (app name, selection, text before the
   /// cursor). Never edited, never checked, never stored or logged.
   var context: String?
-  /// Overrides the style's paragraph splitting (e.g. long files).
-  var chunked: Bool?
   /// Overrides `settings.timeoutSeconds` (long files).
   var timeoutSeconds: Int?
   /// Acceleration settings; nil = the app's current Performance settings.
@@ -254,22 +252,15 @@ actor LLMHost {
       let started = Date()
       let priority = Self.performance(for: request).resolvedPriority(onACPower: PowerSourceMonitor.shared.isOnACPower)
       let timeout = request.timeoutSeconds ?? request.settings.timeoutSeconds
+      let plan = Self.plan(for: request)
+      let powerJob = GPUPowerTargetController.shared.begin(milliwatts: Self.powerMilliwatts(for: request))
+      defer { GPUPowerTargetController.shared.end(powerJob) }
       // The time limit applies to each section, so long texts are not cut off as a whole.
-      var (ai, looped) = try await EnginePriority.run(priority) { [engine] in
-        try await Self.generate(request, engine: engine, sectionTimeout: timeout, onText: onText)
+      let write: SectionWriter = { [engine] job, partial in
+        try await Self.generate(request, job: job, engine: engine, sectionTimeout: timeout, onText: partial)
       }
-      guard !Task.isCancelled else { return fallback }
-      var issues = Self.issues(of: ai, looped: looped, request: request)
-      if Self.shouldRetry(request, issues: issues) {
-        var retry = request
-        retry.samplingOverride = Self.retrySampling(for: request)
-        if let second = try? await EnginePriority.run(priority, { [engine] in
-          try await Self.generate(retry, engine: engine, sectionTimeout: timeout, onText: onText)
-        }), !Task.isCancelled {
-          let secondIssues = Self.issues(of: second.text, looped: second.looped, request: request)
-          llmLogger.notice("AI result retried once; issues \(issues.count) -> \(secondIssues.count)")
-          if secondIssues.count < issues.count { (ai, looped, issues) = (second.text, second.looped, secondIssues) }
-        }
+      let (ai, issues) = try await EnginePriority.run(priority) {
+        try await Self.run(request, plan: plan, keepAIResultOnIssues: keepAIResultOnIssues, timeout: timeout, write: write, onText: onText)
       }
       guard !Task.isCancelled else { return fallback }
       let elapsed = Date().timeIntervalSince(started)
@@ -296,22 +287,24 @@ actor LLMHost {
     }
     let system = PolishPrompt.system(for: request.style, settings: request.settings, context: request.context)
     let timeout = request.timeoutSeconds ?? request.settings.timeoutSeconds
-    let factor = request.style.outputFactor
     do {
       let started = Date()
-      let splits = request.chunked ?? request.style.chunked
-      var ai = try await AppleIntelligence.generate(
-        system: system, text: original, factor: factor, splits: splits, retry: false, sectionTimeout: timeout, onText: onText
-      )
-      guard !Task.isCancelled else { return PolishOutcome(text: original, original: original, aiText: nil, issues: [], failed: true) }
-      var issues = Self.issues(of: ai, looped: false, request: request)
-      if Self.shouldRetry(request, issues: issues),
-         let second = try? await AppleIntelligence.generate(
-           system: system, text: original, factor: factor, splits: splits, retry: true, sectionTimeout: timeout, onText: onText
-         ), !Task.isCancelled {
-        let secondIssues = Self.issues(of: second, looped: false, request: request)
-        if secondIssues.count < issues.count { (ai, issues) = (second, secondIssues) }
+      // The on-device context holds about 500 words: forms that may split do so; a style that
+      // needs the whole text fails visibly when the text does not fit.
+      let plan = SplitPlan.make(text: original, form: request.style.longTextForm, contextWords: AppleIntelligence.maxWordsPerPart)
+      if !plan.isSplit, original.split(whereSeparator: \.isWhitespace).count > AppleIntelligence.maxWordsPerPart {
+        throw AppleIntelligence.Failure.textTooLong
       }
+      let factor = request.style.outputFactor
+      let write: SectionWriter = { job, partial in
+        let text = try await AppleIntelligence.respond(
+          system: job.system ?? system, text: job.input, factor: job.factor ?? factor, retry: job.retry, timeout: timeout
+        )
+        partial(text)
+        return (text, false)
+      }
+      let (ai, issues) = try await Self.run(request, plan: plan, keepAIResultOnIssues: keepAIResultOnIssues, timeout: timeout, write: write, onText: onText)
+      guard !Task.isCancelled else { return PolishOutcome(text: original, original: original, aiText: nil, issues: [], failed: true) }
       @Dependency(\.usageStats) var usageStats
       await usageStats.recordPolish()
       await usageStats.recordRun(LastRunMetric(timestamp: Date(), kind: .llm, modelName: AppleIntelligenceModel.id, elapsedSeconds: Date().timeIntervalSince(started)))
@@ -331,18 +324,17 @@ actor LLMHost {
       let started = Date()
       // The profile's limit, or longer when the request asks for more (long files).
       let timeout = max(request.settings.endpoint.timeoutSeconds, request.timeoutSeconds ?? 0)
-      var (ai, _) = try await Self.generate(request, engine: nil, sectionTimeout: timeout, onText: onText)
-      guard !Task.isCancelled else { return nil }
-      var issues = Self.issues(of: ai, looped: false, request: request)
-      if Self.shouldRetry(request, issues: issues) {
-        var retry = request
-        retry.samplingOverride = Self.retrySampling(for: request)
-        if let second = try? await Self.generate(retry, engine: nil, sectionTimeout: timeout, onText: onText),
-           !Task.isCancelled {
-          let secondIssues = Self.issues(of: second.text, looped: false, request: request)
-          if secondIssues.count < issues.count { (ai, issues) = (second.text, secondIssues) }
-        }
+      let plan = Self.plan(for: request)
+      let powerJob = GPUPowerTargetController.shared.begin(milliwatts: Self.powerMilliwatts(for: request))
+      defer { GPUPowerTargetController.shared.end(powerJob) }
+      let write: SectionWriter = { job, partial in
+        try await Self.generate(request, job: job, engine: nil, sectionTimeout: timeout, onText: partial)
       }
+      let parallel = request.settings.endpoint.active.batching ? Self.serverBatchSize : 1
+      let (ai, issues) = try await Self.run(
+        request, plan: plan, keepAIResultOnIssues: keepAIResultOnIssues, timeout: timeout, parallel: parallel, write: write, onText: onText
+      )
+      guard !Task.isCancelled else { return nil }
       @Dependency(\.usageStats) var usageStats
       await usageStats.recordPolish()
       await usageStats.recordRun(LastRunMetric(timestamp: Date(), kind: .llm, modelName: LLMModelCatalog.endpointModelID, elapsedSeconds: Date().timeIntervalSince(started)))
@@ -439,18 +431,181 @@ actor LLMHost {
     return hexSettings.performance
   }
 
-  /// Runs the style on the built-in engine, or on the external endpoint when `engine` is nil.
-  /// `looped` is true when the loop guard stopped a part.
-  /// Runs the style section by section; `sectionTimeout` (seconds) applies to each section.
+  // MARK: Sections
+
+  /// One model call: a section of the text, a retry of it, or the summary of split minutes
+  /// (`system` and `factor` replace the style's).
+  struct SectionJob: Sendable {
+    var input: String
+    var retry = false
+    var system: String?
+    var factor: Double?
+  }
+
+  /// Writes one job and streams its text; `looped` is true when the loop guard stopped it.
+  typealias SectionWriter = @Sendable (_ job: SectionJob, _ onText: @escaping @Sendable (String) -> Void) async throws -> (text: String, looped: Bool)
+
+  /// Sections sent to a server at the same time when its profile has Batching on.
+  static let serverBatchSize = 4
+
+  /// The sections of a request: the style's form with the model's split settings.
+  static func plan(for request: PolishRequest) -> SplitPlan {
+    SplitPlan.make(
+      text: request.text, form: request.style.longTextForm,
+      settings: request.settings.generationSettings(forKey: generationKey(for: request))
+    )
+  }
+
+  /// The power limit (GPU power target) while the model writes.
+  static func powerMilliwatts(for request: PolishRequest) -> Int? {
+    performance(for: request).resolvedGPUTargetMilliwatts(onACPower: PowerSourceMonitor.shared.isOnACPower)
+  }
+
+  /// Runs a plan section by section and joins the results per form.
+  ///
+  /// Each section is checked on its own; a failed section is written once more (when retries
+  /// are on for the purpose) without touching the others. The joined text is checked against
+  /// the whole original; when that fails, the whole text is written once more, unless a
+  /// dictation would be noticeably late. In Normal mode any failure leaves the issues for the
+  /// caller, which then inserts the original. Where the result stays visible, a failed rewrite
+  /// section is replaced by its original and a failed points or headings section by a marked
+  /// block with its text, so nothing is silently dropped.
+  static func run(
+    _ request: PolishRequest, plan: SplitPlan, keepAIResultOnIssues: Bool, timeout: Int, parallel: Int = 1,
+    write: @escaping SectionWriter, onText: (@Sendable (String) -> Void)?
+  ) async throws -> (text: String, issues: [PolishGuardIssue]) {
+    let started = Date()
+    var (text, issues, retriedSections) = try await pass(
+      request, plan: plan, retry: false, keepAIResultOnIssues: keepAIResultOnIssues, parallel: parallel, write: write, onText: onText
+    )
+    // A dictation must not arrive noticeably later: the whole-text retry only fits early enough.
+    let inTime = request.purpose != .normalDictation || Date().timeIntervalSince(started) < Double(timeout) / 2
+    if shouldRetry(request, issues: issues), !retriedSections, inTime {
+      try Task.checkCancellation()
+      let second = try await pass(
+        request, plan: plan, retry: true, keepAIResultOnIssues: keepAIResultOnIssues, parallel: parallel, write: write, onText: onText
+      )
+      llmLogger.notice("AI result retried once; issues \(issues.count) -> \(second.issues.count)")
+      if second.issues.count < issues.count { (text, issues) = (second.text, second.issues) }
+    }
+    return (text, issues)
+  }
+
+  /// One pass over all sections. `retriedSections` is true when single sections were retried.
+  /// With `parallel` above 1 up to that many sections are written at the same time (server
+  /// batching); the text still streams in order.
+  private static func pass(
+    _ request: PolishRequest, plan: SplitPlan, retry: Bool, keepAIResultOnIssues: Bool, parallel: Int,
+    write: @escaping SectionWriter, onText: (@Sendable (String) -> Void)?
+  ) async throws -> (text: String, issues: [PolishGuardIssue], retriedSections: Bool) {
+    var outputs: [String] = []
+    var looped: [Bool] = []
+    if parallel > 1, plan.isSplit {
+      var results: [Int: (text: String, looped: Bool)] = [:]
+      try await withThrowingTaskGroup(of: (Int, String, Bool).self) { group in
+        var next = 0
+        while next < min(parallel, plan.chunks.count) {
+          let index = next
+          group.addTask { let r = try await write(SectionJob(input: plan.chunks[index], retry: retry)) { _ in }; return (index, r.text, r.looped) }
+          next += 1
+        }
+        while let (index, text, loop) = try await group.next() {
+          results[index] = (text, loop)
+          var ready: [String] = []
+          while let done = results[ready.count] { ready.append(done.text) }
+          if !ready.isEmpty {
+            let preview = SplitPlan(form: plan.form, chunks: Array(plan.chunks.prefix(ready.count)), separators: plan.separators)
+            onText?(PolishMerge.merge(ready, plan: preview))
+          }
+          if next < plan.chunks.count {
+            let index = next
+            group.addTask { let r = try await write(SectionJob(input: plan.chunks[index], retry: retry)) { _ in }; return (index, r.text, r.looped) }
+            next += 1
+          }
+        }
+      }
+      outputs = plan.chunks.indices.map { results[$0]?.text ?? "" }
+      looped = plan.chunks.indices.map { results[$0]?.looped ?? false }
+    } else {
+      for (index, part) in plan.chunks.enumerated() {
+        try Task.checkCancellation()
+        let finished = outputs
+        let preview = SplitPlan(form: plan.form, chunks: Array(plan.chunks.prefix(index + 1)), separators: plan.separators)
+        let result = try await write(SectionJob(input: part, retry: retry)) { partial in
+          onText?(PolishMerge.merge(finished + [partial], plan: preview))
+        }
+        outputs.append(result.text)
+        looped.append(result.looped)
+      }
+    }
+    guard plan.isSplit else {
+      return (outputs[0], issues(of: outputs[0], looped: looped[0], request: request), false)
+    }
+
+    var sectionIssues: [PolishGuardIssue] = []
+    var retriedSections = false
+    for index in outputs.indices {
+      var found = Self.sectionIssues(outputs[index], looped: looped[index], part: plan.chunks[index], form: plan.form, request: request)
+      guard !found.isEmpty else { continue }
+      if !retry, request.settings.retry.allowsRetry(for: request.purpose), request.samplingOverride == nil {
+        try Task.checkCancellation()
+        retriedSections = true
+        let second = try await write(SectionJob(input: plan.chunks[index], retry: true)) { _ in }
+        let secondFound = Self.sectionIssues(second.text, looped: second.looped, part: plan.chunks[index], form: plan.form, request: request)
+        if secondFound.count < found.count { (outputs[index], found) = (second.text, secondFound) }
+      }
+      guard !found.isEmpty else { continue }
+      sectionIssues += found
+      // Visible results never drop a section silently.
+      if keepAIResultOnIssues || request.purpose != .normalDictation {
+        outputs[index] = plan.form == .sections || plan.form == .whole
+          ? plan.chunks[index]
+          : String(localized: "⚠︎ Section \(index + 1) could not be processed:") + "\n" + plan.chunks[index]
+      }
+    }
+
+    var summary: String?
+    if plan.form == .headings, PolishMerge.hasSummaryHeading(outputs) {
+      summary = try? await summarize(PolishMerge.headingsWithoutSummary(outputs), request: request, write: write)
+    }
+    let text = PolishMerge.merge(outputs, plan: plan, summary: summary)
+    onText?(text)
+    var overall = issues(of: text, looped: false, request: request)
+    for issue in sectionIssues where !overall.contains(issue) { overall.append(issue) }
+    return (text, overall, retriedSections)
+  }
+
+  /// Findings of one section. Rewrites are checked like a whole text against their own part;
+  /// points and headings only for structure (empty, refusal, repetition, rough length), since
+  /// their content is checked once on the joined result.
+  static func sectionIssues(_ result: String, looped: Bool, part: String, form: LongTextForm, request: PolishRequest) -> [PolishGuardIssue] {
+    var sectionRequest = request
+    sectionRequest.text = part
+    if form != .sections, form != .whole, sectionRequest.style.strictness != .off {
+      sectionRequest.style.strictness = .off
+    }
+    return issues(of: result, looped: looped, request: sectionRequest)
+  }
+
+  /// The one or two sentences on top of split minutes, written from their merged points.
+  private static func summarize(_ points: String, request: PolishRequest, write: @escaping SectionWriter) async throws -> String? {
+    guard !points.isEmpty else { return nil }
+    let result = try await write(SectionJob(input: points, system: PolishPrompt.minutesSummary, factor: 0.2)) { _ in }
+    let summary = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    let found = PolishGuard.check(original: points, result: summary, strictness: .off, lengthTolerancePercent: 100)
+    return summary.isEmpty || !found.isEmpty || result.looped ? nil : summary
+  }
+
+  /// Writes one job on the built-in engine, or on the external endpoint when `engine` is nil;
+  /// `sectionTimeout` (seconds) applies to this job.
   private static func generate(
-    _ request: PolishRequest, engine: LocalLLMEngine?, sectionTimeout: Int, onText: (@Sendable (String) -> Void)?
+    _ request: PolishRequest, job: SectionJob, engine: LocalLLMEngine?, sectionTimeout: Int, onText: @escaping @Sendable (String) -> Void
   ) async throws -> (text: String, looped: Bool) {
-    let system = PolishPrompt.system(for: request.style, settings: request.settings, context: request.context)
-    let factor = request.style.outputFactor
-    let split = (request.chunked ?? request.style.chunked)
-      ? PolishChunker.split(request.text)
-      : PolishChunker.Split(chunks: [request.text], separators: [""])
-    let separators = split.separators
+    var request = request
+    if job.retry { request.samplingOverride = retrySampling(for: request) }
+    let system = job.system ?? PolishPrompt.system(for: request.style, settings: request.settings, context: request.context)
+    let factor = job.factor ?? request.style.outputFactor
+    let part = job.input
     let performance = performance(for: request)
     var options = performance.llmOptions(onACPower: PowerSourceMonitor.shared.isOnACPower, inputCharacters: request.text.count)
     // Only the fixed style prompt is cached. Text-field context changes with
@@ -472,69 +627,56 @@ actor LLMHost {
     // Prompt lookup (model card → Acceleration). Translation changes language, so input-token
     // lookup cannot match; with thinking it would not keep the reasoning apart; a retry samples.
     let lookup = request.settings.isPromptLookupOn(request.modelID) && request.style.id != AIStyleCatalog.translateID
-      && !thinking && request.samplingOverride == nil
+      && !thinking && request.samplingOverride == nil && job.system == nil
     options.promptLookupDraftTokens = lookup ? LocalLLMPromptLookupDefaults.draftTokens : 0
     // A loaded drafter takes precedence over prompt lookup (faster in every built-in style).
     if let descriptor = LLMModelCatalog.descriptor(id: request.modelID, settings: request.settings),
        LLMModelCatalog.isAccelerated(descriptor, settings: request.settings), let accelerator = descriptor.accelerator {
       options.drafterBlockSize = accelerator.blockSize
     }
-    // Power limit (GPU power target) only while the model writes; oMLX also gets it per request.
-    let powerMilliwatts = performance.resolvedGPUTargetMilliwatts(onACPower: PowerSourceMonitor.shared.isOnACPower)
-    let powerLimitWatts = powerMilliwatts.map { $0 / 1000 }
-    let powerJob = GPUPowerTargetController.shared.begin(milliwatts: powerMilliwatts)
-    defer { GPUPowerTargetController.shared.end(powerJob) }
-    var done: [String] = []
+    let budget = job.system == nil ? (sampling.maxTokens ?? PolishPrompt.maxTokens(for: part, factor: factor)) : PolishPrompt.maxTokens(for: part, factor: factor)
+    let stream: @Sendable (String) -> Void = { partial in onText(PolishOutputSanitizer.clean(partial, input: part)) }
+    let raw: String
     var looped = false
-    for part in split.chunks {
-      let budget = sampling.maxTokens ?? PolishPrompt.maxTokens(for: part, factor: factor)
-      let prefix = PolishChunker.join(done, separators: separators)
-      let finished = done
-      let stream: @Sendable (String) -> Void = { partial in
-        let current = PolishOutputSanitizer.clean(partial, input: part)
-        onText?(prefix.isEmpty ? current : PolishChunker.join(finished + [current], separators: separators))
+    let sectionOptions = options
+    if let engine {
+      raw = try await withTimeout(seconds: sectionTimeout) {
+        try await engine.generate(
+          system: system,
+          user: PolishPrompt.user(part),
+          maxTokens: budget + thinkingBudget,
+          stopSequences: PolishOutputSanitizer.generationStopSequences,
+          options: sectionOptions,
+          onText: stream
+        )
       }
-      let raw: String
-      let sectionOptions = options
-      if let engine {
-        raw = try await withTimeout(seconds: sectionTimeout) {
-          try await engine.generate(
-            system: system,
-            user: PolishPrompt.user(part),
-            maxTokens: budget + thinkingBudget,
-            stopSequences: PolishOutputSanitizer.generationStopSequences,
-            options: sectionOptions,
-            onText: stream
-          )
-        }
-        if await engine.lastStats?.loopDetected == true { looped = true }
-      } else {
-        let endpoint = request.settings.endpoint
-        raw = try await withTimeout(seconds: sectionTimeout) {
-          try await LocalEndpointClient.generate(
-            endpoint,
-            system: system,
-            user: PolishPrompt.user(part),
-            maxTokens: budget + thinkingBudget,
-            stopSequences: PolishOutputSanitizer.generationStopSequences,
-            gpuPowerLimitWatts: powerLimitWatts,
-            sampling: sampling,
-            onText: stream
-          )
-        }
+      looped = await engine.lastStats?.loopDetected == true
+    } else {
+      let endpoint = request.settings.endpoint
+      let powerLimitWatts = powerMilliwatts(for: request).map { $0 / 1000 }
+      raw = try await withTimeout(seconds: sectionTimeout) {
+        try await LocalEndpointClient.generate(
+          endpoint,
+          system: system,
+          user: PolishPrompt.user(part),
+          maxTokens: budget + thinkingBudget,
+          stopSequences: PolishOutputSanitizer.generationStopSequences,
+          gpuPowerLimitWatts: powerLimitWatts,
+          sampling: sampling,
+          onText: stream
+        )
       }
-      // Reasoning cut off, or nothing but reasoning: the original text is used (marked as failed).
-      let reasoning = PolishReasoning.strip(raw)
-      let separatedReasoning = engine != nil ? (await engine?.lastStats?.reasoningCharacters ?? 0) : 0
-      let answerIsEmpty = reasoning.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-      if reasoning.unclosed || ((reasoning.found || separatedReasoning > 0) && answerIsEmpty) {
-        llmLogger.notice("AI model returned only reasoning")
-        throw PolishFailure.reasoningOnly
-      }
-      try Task.checkCancellation()
-      done.append(PolishOutputSanitizer.clean(raw, input: part))
     }
-    return (PolishChunker.join(done, separators: separators), looped)
+    // Reasoning cut off, or nothing but reasoning: the original text is used (marked as failed).
+    let reasoning = PolishReasoning.strip(raw)
+    let separatedReasoning = engine != nil ? (await engine?.lastStats?.reasoningCharacters ?? 0) : 0
+    let answerIsEmpty = reasoning.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    if reasoning.unclosed || ((reasoning.found || separatedReasoning > 0) && answerIsEmpty) {
+      llmLogger.notice("AI model returned only reasoning")
+      throw PolishFailure.reasoningOnly
+    }
+    try Task.checkCancellation()
+    return (PolishOutputSanitizer.clean(raw, input: part), looped)
   }
 
   private func load(_ descriptor: LLMModelDescriptor, settings: PostProcessingSettings) async throws {

@@ -900,13 +900,15 @@ struct AcceleratorDownloadSheet: View {
 }
 
 /// Edits one style: name, instruction, example, safety check.
-private struct StyleEditor: View {
+struct StyleEditor: View {
   @State var style: AIStyle
   let isEdited: Bool
   let isNew: Bool
   let onSave: (AIStyle) -> Void
   let onRestore: () -> Void
   let onDelete: () -> Void
+  /// Sheet height; snapshots render it taller to show every group.
+  var height: CGFloat = 700
   @Environment(\.dismiss) private var dismiss
   @State private var confirmDelete = false
 
@@ -962,6 +964,10 @@ private struct StyleEditor: View {
                 if style.exampleOutput.isEmpty { placeholder("Example output") }
               }
           }
+          FlowGroup("Long texts") {
+            FlowPicker(selection: $style.longTextForm, options: LongTextForm.allCases.map { FlowOption($0, $0.title) })
+              .flowRow("Form", caption: style.longTextForm.explanation)
+          }
           FlowGroup("Safety check") {
             FlowSegmented(selection: $style.strictness, options: GuardStrictness.allCases.map { FlowOption($0, $0.displayName) }, compact: true, width: 340)
               .flowRow("Strictness", caption: "Strict verifies length, numbers, terms and negations. Numbers suits translations.")
@@ -994,7 +1000,7 @@ private struct StyleEditor: View {
       }
     }
     .padding(24)
-    .frame(width: 620, height: 700)
+    .frame(width: 620, height: height)
     .background(FlowBackdrop())
     .confirmationDialog("Delete \(style.name)?", isPresented: $confirmDelete) {
       Button("Delete", role: .destructive) { onDelete(); dismiss() }

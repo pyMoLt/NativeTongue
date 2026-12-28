@@ -18,11 +18,11 @@ final class AIStyleBuiltInTests: XCTestCase {
 	func testNewStylesAndTheirChecks() throws {
 		let minutes = try XCTUnwrap(AIStyleCatalog.builtIn(id: AIStyleCatalog.meetingMinutesID))
 		XCTAssertEqual(minutes.strictness, .off)
-		XCTAssertFalse(minutes.chunked)
+		XCTAssertEqual(minutes.longTextForm, .headings)
 		XCTAssertTrue(minutes.instruction.contains("## Action items"))
 		let formal = try XCTUnwrap(AIStyleCatalog.builtIn(id: AIStyleCatalog.formalReportID))
 		XCTAssertEqual(formal.strictness, .keyFacts)
-		XCTAssertTrue(formal.chunked)
+		XCTAssertEqual(formal.longTextForm, .sections)
 		let translate = try XCTUnwrap(AIStyleCatalog.builtIn(id: AIStyleCatalog.translateID))
 		XCTAssertEqual(translate.strictness, .numbersOnly)
 		XCTAssertEqual(AIStyleCatalog.builtIn(id: AIStyleCatalog.keyFactsID)?.strictness, .keyFacts)

@@ -91,6 +91,7 @@ struct LocalEndpointSection: View {
       FlowPicker(selection: Binding(get: { endpoint.timeoutSeconds }, set: { endpoint.timeoutSeconds = $0 }),
                  options: [10, 20, 30, 60, 120, 300].map { FlowOption($0, "\($0) s") })
         .flowRow("Time limit")
+      Toggle(isOn: Binding(get: { endpoint.active.batching }, set: { endpoint.active.batching = $0 })) { FlowLabel("Batching") }
       FlowRow("Connection", caption: statusText) {
         Button("Test connection") { Task { await check() } }
           .buttonStyle(.flowCompact)

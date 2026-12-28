@@ -50,13 +50,20 @@ public struct ModelGenerationSettings: Codable, Equatable, Sendable {
 	public var templateKwargs: [String: String]
 	/// Extra request fields sent to a server as they are (numbers and true/false are typed).
 	public var extraParameters: [String: String]
+	/// Long texts are split into sections; off = always one pass (very small models).
+	public var splitLongTexts: Bool
+	/// Texts from this many words on are split; nil = the app's default.
+	public var splitFromWords: Int?
+	/// Guide size of a section.
+	public var sectionSize: SectionSize
 
 	public init(
 		valueSet: SamplingValueSet = .appDefault,
 		temperature: Double = 0, topP: Double = 1, topK: Int = 0, minP: Double = 0,
 		presencePenalty: Double? = 1.5, repetitionPenalty: Double? = nil, frequencyPenalty: Double? = nil,
 		penaltyWindow: Int = 1_024, maxTokens: Int? = nil, thinking: ThinkingChoice = .off,
-		templateKwargs: [String: String] = [:], extraParameters: [String: String] = [:]
+		templateKwargs: [String: String] = [:], extraParameters: [String: String] = [:],
+		splitLongTexts: Bool = true, splitFromWords: Int? = nil, sectionSize: SectionSize = .automatic
 	) {
 		self.valueSet = valueSet
 		self.temperature = temperature
@@ -71,6 +78,9 @@ public struct ModelGenerationSettings: Codable, Equatable, Sendable {
 		self.thinking = thinking
 		self.templateKwargs = templateKwargs
 		self.extraParameters = extraParameters
+		self.splitLongTexts = splitLongTexts
+		self.splitFromWords = splitFromWords
+		self.sectionSize = sectionSize
 	}
 
 	/// Defaults for a server model: the server decides sampling and thinking.
@@ -79,6 +89,7 @@ public struct ModelGenerationSettings: Codable, Equatable, Sendable {
 	private enum CodingKeys: String, CodingKey {
 		case valueSet, temperature, topP, topK, minP, presencePenalty, repetitionPenalty, frequencyPenalty
 		case penaltyWindow, maxTokens, thinking, templateKwargs, extraParameters
+		case splitLongTexts, splitFromWords, sectionSize
 	}
 
 	public init(from decoder: Decoder) throws {
@@ -100,6 +111,9 @@ public struct ModelGenerationSettings: Codable, Equatable, Sendable {
 		thinking = value(.thinking, d.thinking)
 		templateKwargs = value(.templateKwargs, d.templateKwargs)
 		extraParameters = value(.extraParameters, d.extraParameters)
+		splitLongTexts = value(.splitLongTexts, d.splitLongTexts)
+		splitFromWords = (try? c.decodeIfPresent(Int.self, forKey: .splitFromWords)) ?? nil
+		sectionSize = value(.sectionSize, d.sectionSize)
 	}
 
 	public func encode(to encoder: Encoder) throws {
@@ -117,6 +131,9 @@ public struct ModelGenerationSettings: Codable, Equatable, Sendable {
 		try c.encode(thinking, forKey: .thinking)
 		try c.encode(templateKwargs, forKey: .templateKwargs)
 		try c.encode(extraParameters, forKey: .extraParameters)
+		try c.encode(splitLongTexts, forKey: .splitLongTexts)
+		try c.encodeIfPresent(splitFromWords, forKey: .splitFromWords)
+		try c.encode(sectionSize, forKey: .sectionSize)
 	}
 }
 

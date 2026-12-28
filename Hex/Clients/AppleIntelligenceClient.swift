@@ -68,39 +68,23 @@ enum AppleIntelligence {
     }
   }
 
-  /// Runs the style on Apple's model. Styles that work section by section (`splits`) are split
-  /// into parts that fit the context; any other style needs the whole text to fit. `retry` samples
-  /// instead of decoding greedily, so a second attempt can differ. `sectionTimeout` (seconds)
-  /// applies to each part.
-  static func generate(
-    system: String, text: String, factor: Double, splits: Bool, retry: Bool, sectionTimeout: Int,
-    onText: (@Sendable (String) -> Void)?
-  ) async throws -> String {
+  /// Runs one section on Apple's model; it must fit the on-device context (`maxWordsPerPart`).
+  /// `retry` samples instead of decoding greedily, so a second attempt can differ. `timeout`
+  /// (seconds) applies to this section.
+  static func respond(system: String, text: String, factor: Double, retry: Bool, timeout: Int) async throws -> String {
     let instructions = system + "\n\nThe person's locale is \(Locale.current.identifier). Answer in the language of the text."
-    let split: PolishChunker.Split
-    if splits {
-      split = PolishChunker.split(text, maxWords: maxWordsPerPart * 7 / 10, hardMaxWords: maxWordsPerPart)
-    } else {
-      guard text.split(whereSeparator: \.isWhitespace).count <= maxWordsPerPart else { throw Failure.textTooLong }
-      split = PolishChunker.Split(chunks: [text], separators: [""])
+    try Task.checkCancellation()
+    let content = try await withTimeout(seconds: timeout) {
+      let model = SystemLanguageModel(useCase: .general, guardrails: .permissiveContentTransformations)
+      let session = LanguageModelSession(model: model, instructions: instructions)
+      let options = GenerationOptions(
+        sampling: retry ? .random(top: 40, seed: 7) : .greedy,
+        temperature: retry ? 0.6 : nil,
+        maximumResponseTokens: PolishPrompt.maxTokens(for: text, factor: factor)
+      )
+      return try await session.respond(to: PolishPrompt.user(text), options: options).content
     }
-    var done: [String] = []
-    for part in split.chunks {
-      try Task.checkCancellation()
-      let content = try await withTimeout(seconds: sectionTimeout) {
-        let model = SystemLanguageModel(useCase: .general, guardrails: .permissiveContentTransformations)
-        let session = LanguageModelSession(model: model, instructions: instructions)
-        let options = GenerationOptions(
-          sampling: retry ? .random(top: 40, seed: 7) : .greedy,
-          temperature: retry ? 0.6 : nil,
-          maximumResponseTokens: PolishPrompt.maxTokens(for: part, factor: factor)
-        )
-        return try await session.respond(to: PolishPrompt.user(part), options: options).content
-      }
-      done.append(PolishOutputSanitizer.clean(content, input: part))
-      onText?(PolishChunker.join(done, separators: split.separators))
-    }
-    return PolishChunker.join(done, separators: split.separators)
+    return PolishOutputSanitizer.clean(content, input: text)
   }
 }
 
