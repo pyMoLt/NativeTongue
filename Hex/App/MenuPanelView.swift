@@ -327,19 +327,31 @@ private struct MenuPanelContent: View {
         .padding(.horizontal, 5)
         .padding(.vertical, 1)
         .background(Color.secondary.opacity(0.15), in: Capsule())
-      Text("cancels")
-        .flowFont(.caption)
-        .foregroundStyle(.secondary)
-      Spacer()
+      // The word next to the key drops out first when the row gets tight (large text, German).
+      ViewThatFits(in: .horizontal) {
+        Text("cancels")
+          .flowFont(.caption)
+          .foregroundStyle(.secondary)
+          .fixedSize()
+        Color.clear.frame(width: 0)
+      }
+      .help("Esc cancels the current dictation.")
+      Spacer(minLength: 4)
       Button("History") {
         store.send(.setActiveTab(.history))
         openSettingsAndClose()
       }
       .keyboardShortcut("y", modifiers: .command)
       .help("History (⌘Y)")
-      Button("Settings") { openSettingsAndClose() }
-        .keyboardShortcut(",")
-        .help("Settings (⌘,)")
+      Button { openSettingsAndClose() } label: {
+        ViewThatFits(in: .horizontal) {
+          Text("Settings").fixedSize()
+          Image(systemName: "gearshape")
+        }
+      }
+      .keyboardShortcut(",")
+      .help("Settings (⌘,)")
+      .accessibilityLabel("Settings")
       Button("Quit") { NSApplication.shared.terminate(nil) }
         .keyboardShortcut("q")
         .help("Quit (⌘Q)")
