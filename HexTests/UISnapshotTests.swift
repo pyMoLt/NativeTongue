@@ -491,6 +491,7 @@ final class UISnapshotTests: XCTestCase {
     onboarding.accessibilityPermission = .notDetermined
     try render(OnboardingView(store: makeStore(onboarding)), name: "13-onboarding", size: NSSize(width: 620, height: 470))
     try render(OnboardingView(store: makeStore(onboarding), step: 2), name: "13b-onboarding-modell", size: NSSize(width: 620, height: 470))
+    try render(ChangelogView(), name: "19-changelog", size: NSSize(width: 700, height: 900))
   }
 
   /// Pages for text processing (commands, vocabulary with snippets and
