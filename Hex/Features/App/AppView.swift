@@ -164,6 +164,12 @@ private struct FlowShell<Detail: View>: View {
       }
     }
     .animation(theme.animation(), value: collapsed)
+    // ⌃⌘S closes and opens the sidebar, as in other Mac apps.
+    .background {
+      Button("Show or hide the sidebar") { sidebarCollapsed.toggle() }
+        .keyboardShortcut("s", modifiers: [.control, .command])
+        .hidden()
+    }
   }
 }
 
@@ -334,8 +340,8 @@ struct FlowSidebar: View {
   }
 }
 
-/// Thin line at the sidebar's edge: drag to resize, narrow to icons only or close; double-click
-/// restores the standard width.
+/// Thin line at the sidebar's edge: drag to resize, narrow to icons only or further to close it;
+/// double-click restores the standard width.
 private struct FlowSidebarResizeHandle: View {
   @Binding var width: Double
   @Binding var collapsed: Bool
@@ -378,7 +384,7 @@ private struct FlowSidebarResizeHandle: View {
     .onTapGesture(count: 2) {
       withAnimation(theme.animation()) { width = 0 }
     }
-    .help("Drag to resize the sidebar; double-click for the standard width.")
+    .help("Drag to resize; narrow it to icons or close it. Double-click: standard width. ⌃⌘S: close or open.")
     .accessibilityHidden(true)
   }
 }

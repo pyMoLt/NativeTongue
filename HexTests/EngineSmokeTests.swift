@@ -736,7 +736,10 @@ final class EngineSmokeTests: XCTestCase {
 		if env["LOCAL_ASR_AUDIT_PARAKEET_ENCODER"] == "gpu" { ParakeetClient.encoderComputeOverride = .cpuAndGPU }
 		// WhisperKit decoding without timestamp tokens (and so without word timings), to compare quality.
 		if env["LOCAL_ASR_AUDIT_WHISPER_NO_TIMESTAMPS"] == "1" { WhisperDecodingPolicy.withoutTimestamps = true }
+		// Whisper MLX decoding with timestamp tokens, to compare quality.
+		if env["LOCAL_ASR_AUDIT_WHISPER_MLX_TIMESTAMPS"] == "1" { WhisperMLXClient.timestampTokensOverride = true }
 		defer {
+			WhisperMLXClient.timestampTokensOverride = nil
 			WhisperMLXClient.rootOverride = nil
 			ParakeetClient.encoderComputeOverride = nil
 			WhisperDecodingPolicy.withoutTimestamps = false

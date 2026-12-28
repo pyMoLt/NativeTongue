@@ -50,6 +50,8 @@ actor WhisperMLXClient {
 
 	/// Benchmarks only: install into and load from this folder instead of the app's models folder.
 	nonisolated(unsafe) static var rootOverride: URL?
+	/// Benchmarks only: decode with Whisper's timestamp tokens instead of `<|notimestamps|>`.
+	nonisolated(unsafe) static var timestampTokensOverride: Bool?
 
 	static func downloadBase(_ variant: Variant) throws -> URL {
 		try (rootOverride ?? URL.hexModelsDirectory).appendingPathComponent("whisper-mlx/\(variant.modelName)", isDirectory: true)
@@ -152,7 +154,8 @@ actor WhisperMLXClient {
 			suppressedCharacters: suppress ? (options.literalTuning ? WhisperLiteralTuning.suppressedPunctuation : ".,;:!?") : nil,
 			wordTimestamps: true,
 			pipelinedDecode: fast,
-			clearCacheAfterChunk: true
+			clearCacheAfterChunk: true,
+			timestampTokens: Self.timestampTokensOverride ?? false
 		)
 		let output = try model.transcribe(audio: samples, language: Self.language(options.language), options: decoding)
 		MLXMemoryControl.releaseUnusedMemory()

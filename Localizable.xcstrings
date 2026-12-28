@@ -5003,12 +5003,12 @@
         }
       }
     },
-    "Drag to resize the sidebar; double-click for the standard width." : {
+    "Drag to resize; narrow it to icons or close it. Double-click: standard width. ⌃⌘S: close or open." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ziehen ändert die Breite, Doppelklick setzt sie zurück."
+            "value" : "Ziehen ändert die Breite, schmal nur Symbole, ganz links zu. Doppelklick: Standardbreite. ⌃⌘S: zu oder auf."
           }
         }
       }
@@ -13458,6 +13458,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Im Dock zeigen"
+          }
+        }
+      }
+    },
+    "Show or hide the sidebar" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seitenleiste zeigen oder ausblenden"
           }
         }
       }
