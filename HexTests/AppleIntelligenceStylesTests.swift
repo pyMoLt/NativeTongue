@@ -75,6 +75,49 @@ final class AppleIntelligenceStylesTests: XCTestCase {
     await runStyles(host: LLMHost(), modelID: AppleIntelligenceModel.id, settings: appleSettings, short: short, long: long, meeting: meeting)
   }
 
+  /// Two custom styles as a user would write them, with Apple Intelligence: they run with their
+  /// own instruction (no Apple-specific adjustment).
+  func testCustomStylesWithApple() async throws {
+    let env = ProcessInfo.processInfo.environment
+    guard env["LOCAL_ASR_APPLE_STYLES"] == "1", let folder = env["LOCAL_ASR_APPLE_TEXTS"] else { throw XCTSkip("set LOCAL_ASR_APPLE_STYLES=1") }
+    guard AppleIntelligence.state().isAvailable else { throw XCTSkip("Apple Intelligence is not available") }
+    reportURL = URL(fileURLWithPath: "/private/tmp/LocalASR-LLM/apple-custom-styles.md")
+    try? FileManager.default.removeItem(at: reportURL)
+    func custom(_ id: String, _ name: String, _ instruction: String, strictness: GuardStrictness) -> AIStyle {
+      var style = AIStyleCatalog.clean
+      style.id = id
+      style.name = name
+      style.instruction = instruction
+      style.exampleInput = ""
+      style.exampleOutput = ""
+      style.strictness = strictness
+      style.longTextForm = .whole
+      return style
+    }
+    let styles = [
+      custom("custom-points", "Drei Stichpunkte", "Fasse den Text in höchstens drei kurzen Stichpunkten zusammen. Behalte Zahlen und Namen.", strictness: .keyFacts),
+      custom("custom-letter", "Brief in Sie-Form", "Formuliere den Text als höflichen Brief in der Sie-Form, mit Anrede und Grußformel. Erfinde nichts dazu.", strictness: .keyFacts),
+    ]
+    let texts: [(String, String)] = [
+      ("S1 DE Füllwörter", "also ähm ich wollte nur sagen dass das meeting morgen um zehn uhr nicht stattfindet sondern erst am donnerstag um 14 uhr"),
+      ("S2 EN", "so um I just wanted to let you know that the delivery is delayed until next tuesday we still expect all twelve boxes and the invoice stays at 1,250 dollars"),
+      ("S3 DE 130 Wörter", try String(contentsOfFile: folder + "/dictations.txt", encoding: .utf8)),
+    ]
+    var settings = PostProcessingSettings()
+    settings.source = .appleIntelligence
+    let host = LLMHost()
+    append("# Apple Intelligence – eigene Stile\n")
+    for style in styles {
+      for (name, text) in texts {
+        let started = Date()
+        let outcome = await host.polish(PolishRequest(text: text, style: style, modelID: AppleIntelligenceModel.id, settings: settings, purpose: .literalDictation),
+                                        keepAIResultOnIssues: true, onText: nil)
+        let state = outcome.notice ?? (outcome.failed ? "fehlgeschlagen" : (outcome.issues.isEmpty ? "ok" : "Prüfung: " + outcome.issues.map(\.kind.rawValue).joined(separator: ", ")))
+        append("### \(style.name) · \(name)\n\(String(format: "%.1f", Date().timeIntervalSince(started))) s · \(state)\n\n```\n\(outcome.aiText ?? "(kein KI-Text)")\n```\n")
+      }
+    }
+  }
+
   /// Shows the parts a long translation sends to Apple and the answer to the first one.
   func testTranslationPartsForApple() async throws {
     let env = ProcessInfo.processInfo.environment

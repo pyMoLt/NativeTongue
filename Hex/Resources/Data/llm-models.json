@@ -441,7 +441,7 @@
       "de",
       "en"
     ],
-    "blurb": "Recommended all-round model for automatic clean-up and the dictation box. The NVFP4 build keeps the speed and size of 4-bit with finer-grained quantization.",
+    "blurb": "Recommended all-round model for automatic clean-up and the Dictation Box. NVFP4: 4-bit speed and size, finer quantization.",
     "parameterBillions": 4.0,
     "ramEstimateGB": 3.7,
     "featuredSlot": "allround",

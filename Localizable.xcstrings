@@ -9163,7 +9163,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Natürlicher Text für Chats und KI-Agenten"
+            "value" : "Natürlicher Text für Chats und KI"
           }
         }
       }
@@ -11920,12 +11920,12 @@
         }
       }
     },
-    "Recommended all-round model for automatic clean-up and the dictation box. The NVFP4 build keeps the speed and size of 4-bit with finer-grained quantization." : {
+    "Recommended all-round model for automatic clean-up and the Dictation Box. NVFP4: 4-bit speed and size, finer quantization." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Empfohlenes Allround-Modell für automatisches Bereinigen und die Diktierbox. Die NVFP4-Fassung behält Tempo und Größe von 4 Bit bei feiner abgestufter Quantisierung."
+            "value" : "Empfohlenes Allround-Modell für automatisches Bereinigen und die Diktierbox. NVFP4: Tempo und Größe von 4 Bit, feiner quantisiert."
           }
         }
       }
@@ -14139,7 +14139,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gesprochene Satzzeichen, präzise Texte"
+            "value" : "Satzzeichen per Sprache"
           }
         }
       }
