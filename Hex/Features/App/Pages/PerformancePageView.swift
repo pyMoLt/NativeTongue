@@ -75,7 +75,7 @@ struct PerformancePageView: View {
   // MARK: Mode
 
   private var modeGroup: some View {
-    FlowGroup("Mode", footer: "The same switch as on Overview. Auto follows the power source; macOS Low Power Mode and heat switch to a lower mode while they last.") {
+    FlowGroup("Mode", footer: "Same switch as on Overview. Auto follows the power source; Low Power Mode and heat switch down.") {
       FlowSegmented(
         selection: binding(\.mode),
         options: PerformanceMode.flowOptions
@@ -113,12 +113,12 @@ struct PerformancePageView: View {
           + Self.neuralEngineModels.map { FlowOption(Optional($0.internalName), $0.displayName) }
       )
       .flowRow("Speech model in Low Energy", caption: lowEnergyModelInstalled == false
-        ? "Not installed yet — install it under Models; until then the usual model is used."
-        : "Neural Engine models need far less energy than GPU models. Used only when installed.")
+        ? "Not installed; install it under Models. Until then the usual model runs."
+        : "Neural Engine models need far less energy. Only when installed.")
       // Without the power limit the engines save little on the GPU; the model and macOS do most.
       if resolution.mode == .lowEnergy, performance.lowEnergyASRModel == nil {
         FlowNote(
-          "For the biggest saving, choose a Neural Engine model here or turn on Low Power Mode in System Settings → Battery.",
+          "Biggest saving: a Neural Engine model or Low Power Mode.",
           systemImage: "leaf"
         )
       }
@@ -150,7 +150,7 @@ struct PerformancePageView: View {
   private var macGroup: some View {
     let memoryClass = store.performanceEnvironment.memoryClassGB(override: performance.memoryClassOverride)
     let recommendation = HardwareRecommendation.forMemoryClass(memoryClass)
-    return FlowGroup("This Mac", footer: "The memory class scales workers, caches and which models stay loaded. Larger models need more memory while loaded.") {
+    return FlowGroup("This Mac", footer: "The memory class sets workers, caches and which models stay loaded.") {
       FlowRow("Detected", caption: macCaption) {
         Text(hardware.chipName).flowFont(.callout, weight: .semibold).foregroundStyle(.secondary)
       }
@@ -211,10 +211,10 @@ struct PerformancePageView: View {
   private var powerLimitGroup: some View {
     if powerLimitSupported == false {
       FlowGroup("Power limit") {
-        FlowNote("This Mac does not offer a GPU power limit. Low Energy still uses one worker, efficient cores and smaller caches.", systemImage: "info.circle")
+        FlowNote("No GPU power limit on this Mac. Low Energy still saves with one worker and smaller caches.", systemImage: "info.circle")
       }
     } else if powerLimitSupported == true {
-      FlowGroup("Power limit", footer: "Experimental. Limits GPU power only while NativeTongue transcribes or writes, then removes the limit. It applies to the whole Mac for those seconds. macOS may override it; then the status says so.") {
+      FlowGroup("Power limit", footer: "Experimental. Limits GPU power only while NativeTongue works, for the whole Mac.") {
         Toggle(isOn: binding(\.powerLimitEnabled)) {
           FlowLabel("Limit GPU power", caption: powerLimitStatus)
         }
@@ -281,7 +281,7 @@ struct PerformancePageView: View {
         )
         .flowRow("AI performance", caption: "Follow the mode or choose separately.")
         Toggle(isOn: binding(\.llmPromptKVCache)) {
-          FlowLabel("Reuse system-prompt cache", caption: "Keeps the style instructions prepared between dictations for a faster first word.")
+          FlowLabel("Reuse system-prompt cache", caption: "Keeps the style prepared for a faster first word.")
         }
         FlowPicker(
           selection: binding(\.llmPrefillStepSize),
@@ -292,7 +292,7 @@ struct PerformancePageView: View {
           selection: binding(\.llmQuantizedKVCache),
           options: [FlowOption(TriStatePreference.automatic, "Auto"), FlowOption(.enabled, "8-bit"), FlowOption(.disabled, "FP16")]
         )
-        .flowRow("KV cache precision", caption: "Auto keeps full precision. 8-bit is slower and only saves memory on very long texts.")
+        .flowRow("KV cache precision", caption: "Auto keeps full precision. 8-bit only saves memory on very long texts.")
         FlowPicker(
           selection: binding(\.asrParallelWorkers),
           options: WorkerCountPreference.allCases.map { FlowOption($0, $0 == .automatic ? "Per mode" : $0.displayName) }

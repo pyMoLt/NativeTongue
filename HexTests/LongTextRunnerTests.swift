@@ -94,12 +94,12 @@ final class LongTextRunnerTests: XCTestCase {
       job.input == failing ? "" : "- Punkt aus \(job.input.prefix(14))\n- Zweiter Punkt mit mehreren Wörtern zum Inhalt\n- Dritter Punkt mit noch mehr Wörtern zum Inhalt des Abschnitts"
     }
     let result = try await LLMHost.run(req, plan: plan, keepAIResultOnIssues: true, timeout: 60, write: writer.write, onText: nil)
-    XCTAssertTrue(result.text.hasPrefix(String(localized: "⚠︎ Section \(1) could not be processed:")))
+    XCTAssertTrue(result.text.hasPrefix(String(localized: "⚠︎ Section \(1) failed:")))
     // Points are collected line by line, so the raw text keeps its lines but not its blank lines.
     for line in failing.components(separatedBy: .newlines) where !line.isEmpty {
       XCTAssertTrue(result.text.contains(line))
     }
-    XCTAssertEqual(result.text.components(separatedBy: "could not be processed").count + result.text.components(separatedBy: "konnte nicht verarbeitet").count, 3)
+    XCTAssertEqual(result.text.components(separatedBy: "⚠︎").count, 2)
   }
 
   func testSplitMinutesGetOneSummaryFromTheMergedPoints() async throws {

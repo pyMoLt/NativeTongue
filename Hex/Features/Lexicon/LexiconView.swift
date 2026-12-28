@@ -37,7 +37,7 @@ struct LexiconView: View {
   // MARK: User lexicon
 
   private var userLexiconSection: some View {
-    FlowGroup(String(localized: "Your terms · \(store.userEntries.count)"), footer: "Variants are always replaced; similar-sounding words only when “Auto” is on. Select a row and press ⌫ to remove it.", grouped: false) {
+    FlowGroup(String(localized: "Your terms · \(store.userEntries.count)"), footer: "Variants are always replaced; similar words only with “Auto”. ⌫ removes a row.", grouped: false) {
       HStack(spacing: 8) {
         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
         TextField("Search your terms", text: $store.searchText)
@@ -119,7 +119,7 @@ struct LexiconView: View {
 
   private var snippetsSection: some View {
     VStack(alignment: .leading, spacing: 8) {
-      FlowGroup("Snippets", footer: "Say the trigger with a brief pause before and after. {date} and {time} expand automatically.", grouped: store.snippets.isEmpty) {
+      FlowGroup("Snippets", footer: "Say the trigger with a short pause around it. {date} and {time} expand.", grouped: store.snippets.isEmpty) {
         if store.snippets.isEmpty {
           FlowEmptyState(symbol: "text.badge.plus", title: "No snippets yet", message: "Expand short spoken triggers into reusable text.")
         } else {
@@ -144,7 +144,7 @@ struct LexiconView: View {
 
   @ViewBuilder
   private var learnedSection: some View {
-    FlowGroup("Learned from your corrections", footer: "Corrections made by hand in the dictation box are counted; once the threshold is reached, NativeTongue offers to always replace them.") {
+    FlowGroup("Learned from your corrections", footer: "Counts your corrections in the box and offers to always replace them.") {
       ForEach(store.learnedCorrections) { item in
         FlowRow("\(item.original) → \(item.replacement)",
                 caption: item.declined ? String(localized: "\(item.count)× · not offered again") : "\(item.count)×") {
@@ -175,7 +175,7 @@ struct LexiconView: View {
 
   private var packsSection: some View {
     VStack(alignment: .leading, spacing: 8) {
-      FlowGroup("Word packs", footer: "Domain word lists for suggestions and automatic correction. They stay on this Mac and are never sent to the speech model.") {
+      FlowGroup("Word packs", footer: "Word lists for suggestions and corrections. They stay on this Mac.") {
         if store.packs.isEmpty {
           FlowEmptyState(symbol: "books.vertical", title: "No word packs yet", message: "Import word pack JSON files to add domain terms.")
         } else {
@@ -229,7 +229,7 @@ struct LexiconView: View {
         set: { value in store.$hexSettings.withLock { $0.autoReplaceTermsLiteral = value } }
       )) {
         FlowLabel("Automatically correct domain terms in Literal mode",
-                  caption: "Replaces clearly misheard domain terms; every change is underlined in the dictation box.")
+                  caption: "Replaces clearly misheard terms; changes are underlined in the box.")
       }
     }
   }

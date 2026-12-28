@@ -260,7 +260,7 @@ private struct ModelLibrarySheet: View {
 				VStack(alignment: .leading, spacing: 4) {
 					Text("Model Library")
 						.flowFont(.title2, weight: .semibold)
-					Text("Select an installed model to use it, or download another model for local transcription.")
+					Text("Pick an installed model or download another.")
 						.flowFont(.caption)
 						.foregroundStyle(.secondary)
 				}

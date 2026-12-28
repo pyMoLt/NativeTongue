@@ -1313,7 +1313,7 @@ private struct DictationBoxContent: View {
         onToggle: { store.send(.aiChangeToggled($0)) },
         onSelect: { selectedChanges = $0 }
       )
-      .help("Click a change to keep the original there; select several and choose Keep original.")
+      .help("Click a change to keep the original, or select several.")
     }
     .padding(.horizontal, 12)
     .padding(.vertical, 8)
@@ -1364,7 +1364,7 @@ private struct DictationBoxContent: View {
     VStack(alignment: .leading, spacing: 10) {
       Text(store.learnCandidates.count == 1 ? "Always replace?" : "Always replace these \(store.learnCandidates.count)?")
         .flowFont(.headline)
-      Text("You corrected this by hand before. Ticked pairs are replaced from now on; unticked ones are not suggested again.")
+      Text("You corrected these before. Ticked pairs are replaced from now on.")
         .flowFont(.caption)
         .foregroundStyle(.secondary)
       ScrollView {

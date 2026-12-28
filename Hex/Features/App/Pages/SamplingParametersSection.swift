@@ -31,7 +31,7 @@ struct SamplingParametersSection: View {
   private var settings: ModelGenerationSettings { post.generationSettings(forKey: key) }
 
   var body: some View {
-    FlowAdvancedSection("Sampling parameters", subtitle: "Per model: values, thinking, answer length and long texts", initiallyExpanded: initiallyExpanded) {
+    FlowAdvancedSection("Sampling parameters", subtitle: "Per model: values, thinking, length, long texts", initiallyExpanded: initiallyExpanded) {
       if let target {
         modelGroup(target)
         if settings.valueSet == .custom { customGroup }
@@ -57,7 +57,7 @@ struct SamplingParametersSection: View {
       FlowPicker(selection: Binding(get: { settings.valueSet }, set: { chooseValueSet($0, target) }), options: valueSetOptions(target))
         .flowRow("Values", caption: summary(target))
       FlowSegmented(selection: value(\.thinking), options: thinkingOptions(target))
-        .flowRow("Thinking", caption: "Models that can think reason before they answer: slower, rarely better for dictation.")
+        .flowRow("Thinking", caption: "Reasoning first: slower, rarely better for dictation.")
       FlowPicker(selection: value(\.maxTokens), options: [FlowOption<Int?>(nil, "Automatic")] + [512, 1_024, 2_048, 4_096, 8_192].map {
         FlowOption<Int?>($0, String(localized: "\($0) tokens"))
       })
@@ -95,14 +95,14 @@ struct SamplingParametersSection: View {
   private var longTextGroup: some View {
     FlowGroup("Long texts") {
       Toggle(isOn: value(\.splitLongTexts)) {
-        FlowLabel("Split long texts", caption: "Off: every text goes through in one pass, for example with very small models.")
+        FlowLabel("Split long texts", caption: "Off: always one pass (very small models).")
       }
       if settings.splitLongTexts {
         FlowPicker(selection: value(\.splitFromWords), options: [FlowOption<Int?>(nil, String(localized: "Automatic (\(SplitPlan.defaultSplitFromWords) words)"))]
           + [300, 450, 600, 900, 1_200, 2_000].map { FlowOption<Int?>($0, String(localized: "\($0) words")) })
-          .flowRow("Split from", caption: "Shorter texts always go through in one pass. About 130 words are one minute of speech.")
+          .flowRow("Split from", caption: "Shorter texts stay whole. 130 words ≈ 1 min.")
         FlowSegmented(selection: value(\.sectionSize), options: SectionSize.allCases.map { FlowOption($0, $0.title) }, compact: true, width: 320)
-          .flowRow("Section size", caption: "Automatic uses smaller sections for text without punctuation.")
+          .flowRow("Section size", caption: "Automatic: smaller without punctuation.")
       }
     }
   }

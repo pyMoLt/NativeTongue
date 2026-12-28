@@ -21,7 +21,7 @@ struct LocalEndpointSection: View {
   }
 
   var body: some View {
-    FlowGroup("Server", footer: "Only servers on this Mac are allowed. The text goes to the server and nowhere else; if the server fails, an installed app model or the original text is used. Keys stay in the settings file and are left out of exports.") {
+    FlowGroup("Server", footer: "Only servers on this Mac. The text goes nowhere else; keys stay out of exports.") {
       FlowRow("Profile", caption: "Each profile keeps its server, model and model list.") {
         HStack(spacing: 6) {
           FlowPicker(

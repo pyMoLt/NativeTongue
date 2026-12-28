@@ -46,7 +46,7 @@ struct LiveSystemPanel: View {
           .monospacedDigit()
       }
       if !compact {
-        Text("Measured every second while a NativeTongue window is visible. Only numbers, no text.")
+        Text("Every second while a window is open. Only numbers, no text.")
           .flowFont(.caption2)
           .foregroundStyle(.tertiary)
       }

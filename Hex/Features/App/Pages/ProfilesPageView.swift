@@ -13,9 +13,9 @@ struct ProfilesPageView: View {
   private var profiles: ProfileSettings { store.hexSettings.profiles }
 
   var body: some View {
-    FlowPage("Profiles", subtitle: "Mode, vocabulary and AI style for each kind of work – picked by the app you dictate into", symbol: "person.2.crop.square.stack") {
+    FlowPage("Profiles", subtitle: "Mode, vocabulary and AI style per kind of work, picked by app", symbol: "person.2.crop.square.stack") {
       FlowGroup("Choosing a profile", footer: profiles.switchByApp
-        ? "Dictating into an app listed in a profile uses that profile; every other app uses the profile chosen above."
+        ? "Apps listed in a profile use it; all others use the profile above."
         : "Every dictation uses the profile chosen above.") {
         Toggle(isOn: Binding(
           get: { profiles.switchByApp },

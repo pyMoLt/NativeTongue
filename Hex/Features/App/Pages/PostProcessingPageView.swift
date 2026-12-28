@@ -36,7 +36,7 @@ struct PostProcessingPageView: View {
   var body: some View {
     FlowPage(
       "AI Post-Processing",
-      subtitle: "A local language model polishes your dictation. Off by default; nothing leaves this Mac.",
+      subtitle: "A local model polishes your dictation. Nothing leaves this Mac.",
       symbol: "sparkles"
     ) {
       FlowGroup("General") {
@@ -147,7 +147,7 @@ struct PostProcessingPageView: View {
       if let error = models.error {
         FlowNote(error, systemImage: "exclamationmark.triangle.fill", tone: .warning)
       }
-      FlowGroup("Recommended", footer: "One model per class: compact and fast, all-round, and specialised for medical terms.", grouped: false) {
+      FlowGroup("Recommended", footer: "One per class: fast, all-round and medical.", grouped: false) {
         ForEach(featured) { model in modelRow(model, slot: model.featuredSlot) }
       }
       if !installedOthers.isEmpty {
@@ -232,7 +232,7 @@ struct PostProcessingPageView: View {
 
   private var appleIntelligenceGroup: some View {
     let state = appleIntelligence ?? AppleIntelligence.state()
-    return FlowGroup("Apple Intelligence", footer: "Only the on-device model is used; texts are never sent to Apple's servers. The styles are written for the app models, so results can differ.") {
+    return FlowGroup("Apple Intelligence", footer: "On-device only; nothing goes to Apple. Styles are tuned for app models.") {
       FlowRow(
         state.isAvailable ? "Available" : "Not available",
         caption: state.message,
@@ -312,12 +312,12 @@ struct PostProcessingPageView: View {
       Toggle(isOn: binding(\.boxShowsDiffAutomatically)) {
         FlowLabel("Show comparison automatically in the box")
       }
-      switchRow("Safety check", \.guardEnabled, "Verifies numbers, units, vocabulary terms, negations and length against the original.")
+      switchRow("Safety check", \.guardEnabled, "Checks numbers, units, terms, negations and length against the original.")
     }
   }
 
   private var retryGroup: some View {
-    FlowGroup("Second attempt", footer: "When a result fails the check or repeats itself, the AI tries once more with sampling and the better result is kept.") {
+    FlowGroup("Second attempt", footer: "If a result fails the check or loops, the AI tries once more and keeps the better one.") {
       Toggle(isOn: binding(\.retry.normalDictation)) {
         FlowLabel("Normal dictation", caption: "Off by default: the result is inserted without a second look.")
       }
@@ -328,7 +328,7 @@ struct PostProcessingPageView: View {
 
   private var contextDetailsGroup: some View {
     let context = post.context
-    return FlowGroup("Context analysis", footer: "Names and capitalisation also help without AI; the AI only receives short hints unless enabled below.") {
+    return FlowGroup("Context analysis", footer: "Names and capitals help without AI too; the AI gets short hints only.") {
       contextToggle("Continue the text", \.continuation, "Matches capitalisation and spacing at the cursor.")
       contextToggle("Names and rare words", \.terms, "Keeps spellings already present in the text field.")
       contextToggle("Form of address", \.address, "Matches formal (Sie) or informal (du) tone.")
@@ -348,7 +348,7 @@ struct PostProcessingPageView: View {
   }
 
   private var memoryGroup: some View {
-    FlowGroup("Memory", footer: "Only one speech model is loaded at a time; the AI model follows this memory policy.") {
+    FlowGroup("Memory", footer: "One speech model at a time; the AI model follows this policy.") {
       FlowPicker(
         selection: binding(\.unloadPolicy),
         options: LLMUnloadPolicy.allCases.map { FlowOption($0, $0.displayName) }
@@ -384,7 +384,7 @@ struct PostProcessingPageView: View {
         if let info = models.checked {
           customInfo(info)
         }
-        Text("Only MLX models (safetensors) with a supported architecture can run. Nothing is downloaded until you click Install.")
+        Text("Only MLX models with a supported architecture. Nothing downloads before Install.")
           .flowFont(.caption).foregroundStyle(.secondary)
       }
     }
@@ -394,7 +394,7 @@ struct PostProcessingPageView: View {
     VStack(alignment: .leading, spacing: 14) {
       FlowGroup("Command Mode") {
         Toggle(isOn: binding(\.commandModeEnabled)) {
-          FlowLabel("Enable Command Mode", caption: "Select text in any app, press the Command Mode shortcut (Recording → Advanced) and say what to do.")
+          FlowLabel("Enable Command Mode", caption: "Select text in any app, press the Command Mode shortcut and say what to do.")
         }
       }
 
@@ -420,7 +420,7 @@ struct PostProcessingPageView: View {
         }
       }
 
-      FlowGroup("Personal instruction", footer: "Appended to every style, e.g. “Use British spelling” or “Write numbers below ten as words”.", grouped: false) {
+      FlowGroup("Personal instruction", footer: "Added to every style, e.g. “Use British spelling”.", grouped: false) {
         TextEditor(text: binding(\.personalNote))
           .flowFont(.callout)
           .frame(minHeight: 58)
@@ -691,13 +691,13 @@ struct LLMModelRow: View {
         accelerationRow(
           "Drafter", symbol: "bolt", items: [.acceleration(accelerator.gain), .extraMemory(accelerator.ramGB)],
           isOn: isAccelerated, set: onAccelerate,
-          help: "A small drafter model proposes words that the model checks in one step. Costs an extra download, memory and a little more GPU work per step; little gain on very short texts."
+          help: "A small helper model drafts words: same quality, faster. Extra download and memory."
         )
       }
       accelerationRow(
         "Prompt Lookup", symbol: "text.magnifyingglass", items: [.acceleration(1)],
         isOn: isPromptLookupOn, set: onPromptLookup,
-        help: "Takes word runs from the dictation as drafts that the model checks in one step. No download and no extra memory; helps most when the text stays close to the original. With the drafter on, the drafter is used."
+        help: "Uses runs of the dictation as drafts. No download or memory; best when the text stays close. A drafter wins when on."
       )
     }
     .padding(.top, 4)
@@ -909,6 +909,21 @@ struct StyleEditor: View {
   let onDelete: () -> Void
   /// Sheet height; snapshots render it taller to show every group.
   var height: CGFloat = 700
+
+  /// Built-in names and descriptions are stored in English and shown in the app's language;
+  /// unchanged text stays the English original, so the style does not count as edited.
+  private func localized(_ keyPath: WritableKeyPath<AIStyle, String>) -> Binding<String> {
+    Binding(
+      get: { style[keyPath: keyPath].uiLocalized },
+      set: { newValue in
+        if let builtIn = AIStyleCatalog.builtIn(id: style.id), newValue == builtIn[keyPath: keyPath].uiLocalized {
+          style[keyPath: keyPath] = builtIn[keyPath: keyPath]
+        } else {
+          style[keyPath: keyPath] = newValue
+        }
+      }
+    )
+  }
   @Environment(\.dismiss) private var dismiss
   @State private var confirmDelete = false
 
@@ -923,14 +938,14 @@ struct StyleEditor: View {
         VStack(alignment: .leading, spacing: 14) {
           FlowGroup {
             FlowRow("Name") {
-              TextField("Name", text: $style.name)
+              TextField("Name", text: localized(\.name))
                 .textFieldStyle(.plain)
                 .multilineTextAlignment(.trailing)
                 .frame(width: 240)
                 .disabled(style.isBuiltIn)
             }
             FlowRow("Description", caption: "One line shown in the style list.") {
-              TextField("What this style is for", text: $style.summary)
+              TextField("What this style is for", text: localized(\.summary))
                 .textFieldStyle(.plain)
                 .multilineTextAlignment(.trailing)
                 .frame(width: 280)
@@ -970,7 +985,7 @@ struct StyleEditor: View {
           }
           FlowGroup("Safety check") {
             FlowSegmented(selection: $style.strictness, options: GuardStrictness.allCases.map { FlowOption($0, $0.displayName) }, compact: true, width: 340)
-              .flowRow("Strictness", caption: "Strict verifies length, numbers, terms and negations. Numbers suits translations.")
+              .flowRow("Strictness", caption: "Strict checks length, numbers, terms and negations. Numbers suits translations.")
             FlowStepperRow(
               title: "Length tolerance",
               valueText: "±\(style.lengthTolerancePercent) %",

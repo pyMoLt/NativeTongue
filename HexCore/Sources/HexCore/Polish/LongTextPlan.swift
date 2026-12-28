@@ -13,19 +13,19 @@ public enum LongTextForm: String, Codable, CaseIterable, Equatable, Sendable {
 
 	public var title: String {
 		switch self {
-		case .whole: "As a whole"
-		case .sections: "Section by section"
-		case .points: "Collect points"
-		case .headings: "Sort under headings"
+		case .whole: "Whole"
+		case .sections: "Sections"
+		case .points: "Points"
+		case .headings: "Headings"
 		}
 	}
 
 	public var explanation: String {
 		switch self {
-		case .whole: "Long texts go through in one pass."
-		case .sections: "Each section is processed on its own; the sections keep their order."
-		case .points: "Each section yields points; they are collected in text order."
-		case .headings: "Each section yields the same headings; equal headings are merged."
+		case .whole: "One pass for the whole text."
+		case .sections: "Each section on its own, in order."
+		case .points: "Points from every section, in order."
+		case .headings: "Equal headings are merged."
 		}
 	}
 }
@@ -72,7 +72,7 @@ public struct SplitPlan: Equatable, Sendable {
 	}
 
 	/// The plan for `text` in `form`, with a model's split settings. `contextWords` is the
-	/// most a section may hold (Apple Intelligence); a longer text in the form "As a whole"
+	/// most a section may hold (Apple Intelligence); a longer text in the form "All"
 	/// stays in one piece, and the caller decides what to do with it.
 	public static func make(
 		text: String, form: LongTextForm, settings: ModelGenerationSettings = ModelGenerationSettings(), contextWords: Int? = nil

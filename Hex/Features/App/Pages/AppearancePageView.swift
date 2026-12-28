@@ -23,7 +23,7 @@ struct AppearancePageView: View {
     FlowPage("Appearance", subtitle: "Theme, text size, accent colour and surfaces for every NativeTongue window", symbol: "paintpalette") {
       preview
 
-      FlowGroup("Display", footer: "Accent colour is used for selections, switches, the menu bar panel, the dictation box and the recording pill.") {
+      FlowGroup("Display", footer: "Used for selections, switches, the menu bar panel, the box and the recording pill.") {
         FlowSegmented(selection: binding(\.colorScheme), options: [
           FlowOption(AppearanceColorScheme.system, "System", systemImage: "circle.lefthalf.filled"),
           FlowOption(.light, "Light", systemImage: "sun.max"),
@@ -153,7 +153,7 @@ struct AppearancePageView: View {
     case .standard: "Header, formatting toolbar, editor and footer at a glance."
     case .compact: "One compact control row; formatting lives in the “…” menu."
     case .minimal: "Plain writing surface; controls appear on hover or once there is text."
-    case .tape: "Audio waveform deck with playback, scrubbing, range re-recording and synchronized text."
+    case .tape: "Waveform with playback, scrubbing, re-recording and synced text."
     }
   }
 

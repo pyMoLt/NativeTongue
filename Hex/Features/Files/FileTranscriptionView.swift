@@ -87,7 +87,7 @@ struct FileTranscriptionView: View {
             .buttonStyle(.flowQuiet)
             .controlSize(.small)
             .disabled(!store.hasCompletedJobs)
-            .help("Remove finished, failed and cancelled files from the list and from this Mac's saved transcripts")
+            .help("Remove finished, failed and cancelled files and their saved transcripts")
         }
         .padding(.horizontal, 10)
         .padding(.top, 8)
@@ -669,7 +669,7 @@ struct FileTranscriptionView: View {
         .padding(10)
         .frame(minHeight: 120)
         .flowPanel()
-      Text("For example: “List all open questions”, “Write a short protocol with decisions and tasks” or “Translate into English”.")
+      Text("For example “List all open questions” or “Translate into English”.")
         .flowFont(.caption)
         .foregroundStyle(.secondary)
       HStack {

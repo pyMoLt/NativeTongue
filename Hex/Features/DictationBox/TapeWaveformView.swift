@@ -540,7 +540,7 @@ struct TapeContextTextView: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 8) {
         if slice.words.isEmpty {
-          Text("Transcript around the playhead appears here as you dictate. Click any word to seek, or Shift-click to mark a passage for re-recording.")
+          Text("The text around the playhead appears here. Click a word to jump; Shift-click marks it for re-recording.")
             .flowFont(.callout)
             .foregroundStyle(.tertiary)
             .frame(maxWidth: .infinity, alignment: .leading)

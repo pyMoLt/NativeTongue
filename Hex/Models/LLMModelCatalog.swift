@@ -100,7 +100,7 @@ struct LLMModelDescriptor: Codable, Equatable, Identifiable, Sendable {
     recommendedFor = []
     experimental = true
     languages = []
-    blurb = "Added from a Hugging Face link. Not tested by NativeTongue — check the result before relying on it."
+    blurb = "Added from a Hugging Face link and not tested by NativeTongue."
     parameterBillions = nil
     ramEstimateGB = model.downloadBytes > 0 ? Double(model.downloadBytes) / 1e9 * 1.1 : nil
     categoryOverride = nil

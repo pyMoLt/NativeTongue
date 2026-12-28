@@ -579,7 +579,7 @@ actor LLMHost {
       if keepAIResultOnIssues || request.purpose != .normalDictation {
         outputs[index] = plan.form == .sections || plan.form == .whole
           ? plan.chunks[index]
-          : String(localized: "⚠︎ Section \(index + 1) could not be processed:") + "\n" + plan.chunks[index]
+          : String(localized: "⚠︎ Section \(index + 1) failed:") + "\n" + plan.chunks[index]
       }
     }
 

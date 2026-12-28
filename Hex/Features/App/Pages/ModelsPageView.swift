@@ -70,7 +70,7 @@ struct ModelsPageView: View {
         ) { model in AnyView(modelCard(for: model)) }
 
         FlowAdvancedSection("Advanced", subtitle: "Memory management, Whisper decoding and vocabulary biasing") {
-          FlowGroup("Memory & decoding", footer: "Idle unloading frees memory automatically; the model loads again on your next dictation.") {
+          FlowGroup("Memory & decoding", footer: "Unloading frees memory; the model loads again on your next dictation.") {
             FlowPicker(
               selection: idleUnloadMinutes,
               options: [
@@ -89,20 +89,20 @@ struct ModelsPageView: View {
             )) {
               FlowLabel(
                 "Pre-warm model on mode switch",
-                caption: "Loads the selected Normal or Literal model in the background when you switch modes (keeps at most one model in memory)."
+                caption: "Loads the Normal or Literal model when you switch modes (one at a time)."
               )
             }
 
             Toggle(isOn: whisperGapFill) {
               FlowLabel(
                 "Whisper: decode skipped passages again",
-                caption: "Re-decodes speech passages that Whisper occasionally skips after pauses, such as lists at the end of a dictation."
+                caption: "Re-reads passages Whisper sometimes skips after pauses."
               )
             }
           }
 
           if !installedBiasingModels.isEmpty {
-            FlowGroup("Vocabulary biasing (experimental)", footer: "Uses terms from Vocabulary to boost recognition on models that support prompting, hotword fusion or CTC rescoring.") {
+            FlowGroup("Vocabulary biasing (experimental)", footer: "Uses your vocabulary to improve recognition where the model supports it.") {
               ForEach(installedBiasingModels) { model in
                 Toggle(isOn: Binding(
                   get: { store.hexSettings.isBiasingEnabled(for: model.internalName) },

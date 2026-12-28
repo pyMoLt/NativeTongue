@@ -442,7 +442,7 @@ struct FileTranscriptionFeature {
         }
         let modelID = post.effectiveModelID(post.boxModel.isEmpty ? post.autoModel : post.boxModel)
         guard let model = LLMModelCatalog.descriptor(id: modelID, settings: post), llm.isInstalled(model) else {
-          state.errorMessage = "Choose an installed AI model on the AI Post-Processing page (Dictation box → Model)."
+          state.errorMessage = "Choose an installed model under AI Post-Processing → Dictation Box."
           return .none
         }
         let ownInstruction = instruction.trimmingCharacters(in: .whitespacesAndNewlines)

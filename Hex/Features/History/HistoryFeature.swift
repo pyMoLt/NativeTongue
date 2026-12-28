@@ -385,8 +385,8 @@ struct HistoryView: View {
 	@Shared(.hexSettings) var hexSettings: HexSettings
 
 	var body: some View {
-		FlowPage("History", subtitle: "Your past dictations – only if you turn saving on. Everything stays on this Mac.", symbol: "clock") {
-			FlowGroup("Saving", footer: hexSettings.saveTranscriptionHistory ? nil : "When off, transcriptions are not saved and audio files are deleted right after transcription.") {
+		FlowPage("History", subtitle: "Your past dictations – only if saving is on. All stays on this Mac.", symbol: "clock") {
+			FlowGroup("Saving", footer: hexSettings.saveTranscriptionHistory ? nil : "When off, nothing is saved and audio is deleted right away.") {
 				Toggle(isOn: Binding(
 					get: { hexSettings.saveTranscriptionHistory },
 					set: { settingsStore.send(.toggleSaveTranscriptionHistory($0)) }
@@ -445,7 +445,7 @@ struct HistoryView: View {
 			}
 
 			FlowAdvancedSection("Advanced", subtitle: "Which text is kept after AI post-processing") {
-				FlowGroup("Saved text", footer: "Applies to the history and to Copy last transcript. Streaming runs no AI and keeps the typed text.") {
+				FlowGroup("Saved text", footer: "For the history and Copy last transcript. Streaming has no AI.") {
 					savedTextRow("Normal mode", \.normalDictation, caption: "Inserted without being read again.")
 					savedTextRow("Literal mode", \.literalDictation, caption: "Without the Dictation Box.")
 					savedTextRow("Dictation Box", \.dictationBox, caption: "You have read the text before inserting it.")

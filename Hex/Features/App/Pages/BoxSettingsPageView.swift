@@ -58,7 +58,7 @@ struct BoxSettingsPageView: View {
         )
         .flowRow("Window layering", caption: config.windowBehavior == .alwaysOnTop
           ? "Stays floating above other windows."
-          : "Behaves like a normal macOS window so you can switch behind other apps while researching.")
+          : "Acts like a normal window, so other apps can come to the front.")
 
         FlowSegmented(
           selection: configBinding(\.buttonLabels),
@@ -77,7 +77,7 @@ struct BoxSettingsPageView: View {
       }
 
       FlowAdvancedSection("Advanced", subtitle: "Keyboard shortcuts, toolbar controls, typography and window position") {
-        FlowGroup("Keyboard shortcuts", footer: "Also available in the box: ⌘⇧C copy, ⌘⇧A AI clean-up, ⌘T switch target (Original / Active), ⌘P pin window, ⌘Z / ⌘⇧Z undo and redo.") {
+        FlowGroup("Keyboard shortcuts", footer: "Also in the box: ⌘⇧C copy, ⌘⇧A AI, ⌘T target, ⌘P pin, ⌘Z / ⌘⇧Z undo and redo.") {
           FlowSegmented(
             selection: configBinding(\.confirmKey),
             options: DictationBoxConfirmKey.allCases.map { FlowOption($0, $0.displayName) }
@@ -108,7 +108,7 @@ struct BoxSettingsPageView: View {
             FlowLabel("Spelling mode button", caption: "Spell out the next dictation letter by letter.")
           }
           Toggle(isOn: configBinding(\.toolbar.showSnippetsButton)) {
-            FlowLabel("Snippets button", caption: "Quickly insert your saved Vocabulary snippets from the toolbar (always available in “…”).")
+            FlowLabel("Snippets button", caption: "Insert saved snippets from the toolbar (always in “…”).")
           }
           Toggle(isOn: configBinding(\.toolbar.showWordCount)) {
             FlowLabel("Word count", caption: "Show the live word count in the footer.")

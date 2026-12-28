@@ -71,7 +71,7 @@ struct OnboardingView: View {
       title("Welcome to \(AppBrand.name)", "Private dictation in German and English – entirely on this Mac.", symbol: "paragraphsign")
       bullet("lock.shield", "No cloud: recording, recognition and correction stay on your Mac.")
       bullet("waveform", "Normal mode: natural text for chats and AI agents, inserted directly.")
-      bullet("paragraphsign", "Literal mode: only spoken punctuation, with a dictation box for demanding texts.")
+      bullet("paragraphsign", "Literal: only spoken punctuation, with a box for demanding texts.")
       bullet("character.book.closed", "Domain vocabulary (medicine, Latin, technology) is corrected and suggested.")
     }
   }
@@ -89,7 +89,7 @@ struct OnboardingView: View {
     let installed = store.settings.modelDownload.availableModels.first { $0.name == recommendedModel }?.isDownloaded ?? false
     let downloading = store.settings.modelDownload.downloadingModelName == recommendedModel
     return VStack(alignment: .leading, spacing: 12) {
-      title("Install a model", "Recommended starter: Whisper Large v3 Turbo – reliable spoken punctuation and strong multilingual accuracy.", symbol: "cpu")
+      title("Install a model", "Recommended: Whisper Large v3 Turbo – reliable punctuation, many languages.", symbol: "cpu")
       FlowBlock {
         HStack {
           VStack(alignment: .leading, spacing: 4) {
@@ -113,7 +113,7 @@ struct OnboardingView: View {
           }
         }
       }
-      Text("More models (Parakeet, Qwen, Canary, Cohere, Apple) are available under Models. Nothing is downloaded unless you choose it.")
+      Text("More models under Models. Nothing downloads unless you choose it.")
         .flowFont(.callout)
         .foregroundStyle(.secondary)
     }
@@ -121,8 +121,8 @@ struct OnboardingView: View {
 
   private var packs: some View {
     VStack(alignment: .leading, spacing: 12) {
-      title("Word packs (optional)", "Domain vocabularies (medicine, anatomy, technology) for suggestions and corrections.", symbol: "character.book.closed")
-      Text("Import word pack JSON files. They stay on this Mac and are never sent to the speech model.")
+      title("Word packs (optional)", "Word lists (medicine, anatomy, tech) for suggestions and corrections.", symbol: "character.book.closed")
+      Text("Import word pack files. They stay on this Mac.")
         .foregroundStyle(.secondary)
       Button {
         isImporterPresented = true
@@ -147,9 +147,9 @@ struct OnboardingView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .flowPanel()
-      Text("In Literal mode the dictation box opens. Hover over a word to see suggestions, then insert with ✓.")
+      Text("Literal opens the box. Hover a word for suggestions, insert with ✓.")
         .foregroundStyle(.secondary)
-      Label("Changed your mind? Press Esc to cancel the current dictation — nothing is inserted.", systemImage: "escape")
+      Label("Changed your mind? Esc cancels the dictation; nothing is inserted.", systemImage: "escape")
         .foregroundStyle(.secondary)
       Button("Switch to Literal mode") { store.send(.settings(.setDictationMode(.literal))) }
         .buttonStyle(.flow)

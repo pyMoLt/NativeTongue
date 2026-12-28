@@ -200,7 +200,7 @@ struct RecordingPageView: View {
   private var shortcutsGroup: some View {
     let conflicts = settings.shortcutConflicts()
     return VStack(alignment: .leading, spacing: 8) {
-      FlowGroup("Global shortcuts", footer: "Optional system-wide shortcuts — all require at least one modifier key so normal typing is never affected.") {
+      FlowGroup("Global shortcuts", footer: "System-wide shortcuts; each needs a modifier key.") {
         shortcutRow(
           slot: .pasteLastTranscript,
           title: "Paste last transcript",
