@@ -62,59 +62,62 @@ struct ModelsPageView: View {
         }
       }
 
-      SpeechModelBrowser(
-        models: LocalASRModelCatalog.bundled,
-        installed: Set(LocalASRModelCatalog.bundled.filter(isInstalled).map(\.internalName))
-      ) { model in AnyView(modelCard(for: model)) }
+      // Collapsible rows follow each other closely.
+      VStack(alignment: .leading, spacing: 8) {
+        SpeechModelBrowser(
+          models: LocalASRModelCatalog.bundled,
+          installed: Set(LocalASRModelCatalog.bundled.filter(isInstalled).map(\.internalName))
+        ) { model in AnyView(modelCard(for: model)) }
 
-      FlowAdvancedSection("Advanced", subtitle: "Memory management, Whisper decoding and vocabulary biasing") {
-        FlowGroup("Memory & decoding", footer: "Idle unloading frees memory automatically; the model loads again on your next dictation.") {
-          FlowPicker(
-            selection: idleUnloadMinutes,
-            options: [
-              FlowOption(0, "Never"),
-              FlowOption(2, "After 2 minutes"),
-              FlowOption(5, "After 5 minutes"),
-              FlowOption(10, "After 10 minutes"),
-              FlowOption(30, "After 30 minutes"),
-            ]
-          )
-          .flowRow("Unload an idle model")
-
-          Toggle(isOn: Binding(
-            get: { store.hexSettings.prewarmOnModeSwitch },
-            set: { value in store.$hexSettings.withLock { $0.prewarmOnModeSwitch = value } }
-          )) {
-            FlowLabel(
-              "Pre-warm model on mode switch",
-              caption: "Loads the selected Normal or Literal model in the background when you switch modes (keeps at most one model in memory)."
+        FlowAdvancedSection("Advanced", subtitle: "Memory management, Whisper decoding and vocabulary biasing") {
+          FlowGroup("Memory & decoding", footer: "Idle unloading frees memory automatically; the model loads again on your next dictation.") {
+            FlowPicker(
+              selection: idleUnloadMinutes,
+              options: [
+                FlowOption(0, "Never"),
+                FlowOption(2, "After 2 minutes"),
+                FlowOption(5, "After 5 minutes"),
+                FlowOption(10, "After 10 minutes"),
+                FlowOption(30, "After 30 minutes"),
+              ]
             )
+            .flowRow("Unload an idle model")
+
+            Toggle(isOn: Binding(
+              get: { store.hexSettings.prewarmOnModeSwitch },
+              set: { value in store.$hexSettings.withLock { $0.prewarmOnModeSwitch = value } }
+            )) {
+              FlowLabel(
+                "Pre-warm model on mode switch",
+                caption: "Loads the selected Normal or Literal model in the background when you switch modes (keeps at most one model in memory)."
+              )
+            }
+
+            Toggle(isOn: whisperGapFill) {
+              FlowLabel(
+                "Whisper: decode skipped passages again",
+                caption: "Re-decodes speech passages that Whisper occasionally skips after pauses, such as lists at the end of a dictation."
+              )
+            }
           }
 
-          Toggle(isOn: whisperGapFill) {
-            FlowLabel(
-              "Whisper: decode skipped passages again",
-              caption: "Re-decodes speech passages that Whisper occasionally skips after pauses, such as lists at the end of a dictation."
-            )
-          }
-        }
-
-        if !installedBiasingModels.isEmpty {
-          FlowGroup("Vocabulary biasing (experimental)", footer: "Uses terms from Vocabulary to boost recognition on models that support prompting, hotword fusion or CTC rescoring.") {
-            ForEach(installedBiasingModels) { model in
-              Toggle(isOn: Binding(
-                get: { store.hexSettings.isBiasingEnabled(for: model.internalName) },
-                set: { value in store.$hexSettings.withLock { $0.modelBiasing[model.internalName] = value } }
-              )) {
-                FlowLabel(Self.shortName(model))
+          if !installedBiasingModels.isEmpty {
+            FlowGroup("Vocabulary biasing (experimental)", footer: "Uses terms from Vocabulary to boost recognition on models that support prompting, hotword fusion or CTC rescoring.") {
+              ForEach(installedBiasingModels) { model in
+                Toggle(isOn: Binding(
+                  get: { store.hexSettings.isBiasingEnabled(for: model.internalName) },
+                  set: { value in store.$hexSettings.withLock { $0.modelBiasing[model.internalName] = value } }
+                )) {
+                  FlowLabel(Self.shortName(model))
+                }
+              }
+              if installedBiasingModels.contains(where: { $0.capabilities.biasing.contains(.ctcBoost) }) {
+                ctcBoosterRow
               }
             }
-            if installedBiasingModels.contains(where: { $0.capabilities.biasing.contains(.ctcBoost) }) {
-              ctcBoosterRow
+            if let ctcInstallError {
+              FlowNote(ctcInstallError, systemImage: "exclamationmark.triangle.fill", tone: .warning)
             }
-          }
-          if let ctcInstallError {
-            FlowNote(ctcInstallError, systemImage: "exclamationmark.triangle.fill", tone: .warning)
           }
         }
       }

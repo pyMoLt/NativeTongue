@@ -104,6 +104,16 @@
         }
       }
     },
+    "%@ for %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ für %@"
+          }
+        }
+      }
+    },
     "%@ mode" : {
       "localizations" : {
         "de" : {
@@ -186,6 +196,16 @@
     "%lld" : {
       "shouldTranslate" : false
     },
+    "%lld models in the saved list." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Modelle in der gespeicherten Liste."
+          }
+        }
+      }
+    },
     "%lld of %lld" : {
       "localizations" : {
         "de" : {
@@ -198,6 +218,16 @@
     },
     "%lld pt" : {
       "shouldTranslate" : false
+    },
+    "%lld tokens" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Tokens"
+          }
+        }
+      }
     },
     "%lld words" : {
       "localizations" : {
@@ -265,6 +295,26 @@
     "+%.1f GB RAM" : {
       "shouldTranslate" : false
     },
+    "0 always picks the most likely word." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei 0 wird immer das wahrscheinlichste Wort gewählt."
+          }
+        }
+      }
+    },
+    "0 is off." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "0 ist aus."
+          }
+        }
+      }
+    },
     "0.24 s · fastest" : {
       "localizations" : {
         "de" : {
@@ -310,6 +360,26 @@
     },
     "0:12" : {
       "shouldTranslate" : false
+    },
+    "1 is off." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 ist aus."
+          }
+        }
+      }
+    },
+    "1 model in the saved list." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Modell in der gespeicherten Liste."
+          }
+        }
+      }
     },
     "1.12 s · balanced" : {
       "localizations" : {
@@ -472,6 +542,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gerade wird ein Modell installiert oder benutzt. Versuche es erneut, wenn der Vorgang abgeschlossen ist."
+          }
+        }
+      }
+    },
+    "A negation was added or removed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Verneinung wurde hinzugefügt oder entfernt."
+          }
+        }
+      }
+    },
+    "A server on this Mac, such as oMLX, LM Studio or Ollama." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Server auf diesem Mac, etwa oMLX, LM Studio oder Ollama."
           }
         }
       }
@@ -858,6 +948,16 @@
         }
       }
     },
+    "Add a profile" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profil hinzufügen"
+          }
+        }
+      }
+    },
     "Add a word from this transcript to your vocabulary" : {
       "localizations" : {
         "de" : {
@@ -1074,6 +1174,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nach jedem Diktat"
+          }
+        }
+      }
+    },
+    "Against repeating itself; 0 is off." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gegen Wiederholungen; 0 ist aus."
           }
         }
       }
@@ -1348,6 +1458,16 @@
         }
       }
     },
+    "Answer length limit" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grenze der Antwortlänge"
+          }
+        }
+      }
+    },
     "Any" : {
       "localizations" : {
         "de" : {
@@ -1358,12 +1478,32 @@
         }
       }
     },
+    "App" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App"
+          }
+        }
+      }
+    },
     "App CPU" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "App-CPU"
+          }
+        }
+      }
+    },
+    "App default" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App-Standard"
           }
         }
       }
@@ -1458,6 +1598,76 @@
         }
       }
     },
+    "Apple" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple"
+          }
+        }
+      }
+    },
+    "Apple Intelligence" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence"
+          }
+        }
+      }
+    },
+    "Apple Intelligence does not support the system language. Choose models in the app or a server." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence unterstützt die Systemsprache nicht. Modelle in der App oder einen Server wählen."
+          }
+        }
+      }
+    },
+    "Apple Intelligence is not available. Choose models in the app or a server." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence ist nicht verfügbar. Modelle in der App oder einen Server wählen."
+          }
+        }
+      }
+    },
+    "Apple Intelligence is not ready. Turn it on in System Settings and wait for the model download, then restart NativeTongue, or choose another source." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence ist nicht bereit. In den Systemeinstellungen einschalten, den Modell-Download abwarten und NativeTongue neu starten oder eine andere Quelle wählen."
+          }
+        }
+      }
+    },
+    "Apple Intelligence is turned off. Turn it on in System Settings, then restart NativeTongue, or choose another source." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence ist ausgeschaltet. In den Systemeinstellungen einschalten und NativeTongue neu starten oder eine andere Quelle wählen."
+          }
+        }
+      }
+    },
+    "Apple Intelligence runs on this Mac; nothing is sent to a server." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence läuft auf diesem Mac; nichts wird an einen Server gesendet."
+          }
+        }
+      }
+    },
     "Apple speech assets are not installed. Install the model first." : {
       "localizations" : {
         "de" : {
@@ -1474,6 +1684,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die Apple-Sprachdaten sind nicht installiert. Installiere sie unter Modelle."
+          }
+        }
+      }
+    },
+    "Apple's on-device model (experimental)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apples Modell auf dem Gerät (experimentell)."
+          }
+        }
+      }
+    },
+    "Apple's on-device model from Apple Intelligence." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apples Modell auf dem Gerät aus Apple Intelligence."
           }
         }
       }
@@ -1722,6 +1952,16 @@
         }
       }
     },
+    "Automatic follows the length of the text." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatisch richtet sich nach der Länge des Texts."
+          }
+        }
+      }
+    },
     "Automatic punctuation and capitalisation while speaking." : {
       "localizations" : {
         "de" : {
@@ -1748,6 +1988,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ähnlich klingende Fehlerkennungen automatisch ersetzen"
+          }
+        }
+      }
+    },
+    "Available" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verfügbar"
           }
         }
       }
@@ -1798,6 +2048,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zurück zu Auto"
+          }
+        }
+      }
+    },
+    "Back to the defaults for this model." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zurück zu den Standardwerten für dieses Modell."
           }
         }
       }
@@ -2233,6 +2493,16 @@
         }
       }
     },
+    "Check again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erneut prüfen"
+          }
+        }
+      }
+    },
     "Check for Updates" : {
       "comment" : "Check for updates button in About section of Settings",
       "localizations" : {
@@ -2331,6 +2601,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wähle ein Modell des lokalen Servers."
+          }
+        }
+      }
+    },
+    "Choose a model under Server." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unter Server ein Modell wählen."
           }
         }
       }
@@ -2858,6 +3138,26 @@
         }
       }
     },
+    "Connected · %lld models · %lld ms" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbunden · %lld Modelle · %lld ms"
+          }
+        }
+      }
+    },
+    "Connected · 1 model · %lld ms" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbunden · 1 Modell · %lld ms"
+          }
+        }
+      }
+    },
     "Connection" : {
       "localizations" : {
         "de" : {
@@ -3160,6 +3460,16 @@
         }
       }
     },
+    "Custom values" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigene Werte"
+          }
+        }
+      }
+    },
     "Customize Standard toolbar" : {
       "localizations" : {
         "de" : {
@@ -3452,6 +3762,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Erkannt"
+          }
+        }
+      }
+    },
+    "Developer values" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herstellerwerte"
           }
         }
       }
@@ -3886,6 +4206,16 @@
         }
       }
     },
+    "Drafter" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drafter"
+          }
+        }
+      }
+    },
     "Drop audio or video files here" : {
       "localizations" : {
         "de" : {
@@ -3912,6 +4242,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "E-Mail"
+          }
+        }
+      }
+    },
+    "Each model keeps its own values." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jedes Modell behält eigene Werte."
+          }
+        }
+      }
+    },
+    "Each profile keeps its server, model and model list." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jedes Profil merkt sich Server, Modell und Modellliste."
           }
         }
       }
@@ -4273,6 +4623,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sehr klein (XS)"
+          }
+        }
+      }
+    },
+    "Extra request fields" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zusätzliche Anfragefelder"
           }
         }
       }
@@ -4717,6 +5077,36 @@
         }
       }
     },
+    "Frequency %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frequency %@"
+          }
+        }
+      }
+    },
+    "Frequency penalty" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frequency Penalty"
+          }
+        }
+      }
+    },
+    "From the server profile." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus dem Serverprofil."
+          }
+        }
+      }
+    },
     "From the server's model list." : {
       "localizations" : {
         "de" : {
@@ -5097,6 +5487,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wie viele gleiche Korrekturen, bevor „Immer ersetzen?“ angeboten wird"
+          }
+        }
+      }
+    },
+    "How many of the last generated tokens the penalties look at." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie viele der zuletzt erzeugten Tokens die Penalties berücksichtigen."
           }
         }
       }
@@ -5511,6 +5911,16 @@
         }
       }
     },
+    "Install a model or load the model list of a server to set its values." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Modell installieren oder die Modellliste eines Servers laden, um seine Werte festzulegen."
+          }
+        }
+      }
+    },
     "Install a streaming model below" : {
       "localizations" : {
         "de" : {
@@ -5647,6 +6057,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Seine Apps nutzen wieder das Standardprofil."
+          }
+        }
+      }
+    },
+    "Its model list and its per-model settings are no longer used." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seine Modellliste und seine Einstellungen je Modell werden nicht mehr verwendet."
           }
         }
       }
@@ -6081,6 +6501,16 @@
         }
       }
     },
+    "Less" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weniger"
+          }
+        }
+      }
+    },
     "Library" : {
       "localizations" : {
         "de" : {
@@ -6210,6 +6640,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Modus Literal"
+          }
+        }
+      }
+    },
+    "Literal mode and Dictation Box" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modus Literal und Diktierbox"
           }
         }
       }
@@ -6360,6 +6800,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Modellliste laden"
+          }
+        }
+      }
+    },
+    "Load the model list from the server." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modellliste vom Server laden."
           }
         }
       }
@@ -6828,6 +7278,16 @@
         }
       }
     },
+    "Min P" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Min P"
+          }
+        }
+      }
+    },
     "Minimal background" : {
       "localizations" : {
         "de" : {
@@ -7008,12 +7468,32 @@
         }
       }
     },
+    "Models installed in the app." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In der App installierte Modelle."
+          }
+        }
+      }
+    },
     "Models run locally on your Mac. Downloads are stored on this device." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Modelle laufen lokal auf deinem Mac. Downloads werden auf diesem Gerät gespeichert."
+          }
+        }
+      }
+    },
+    "Models that can think reason before they answer: slower, rarely better for dictation." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelle mit Thinking überlegen vor der Antwort: langsamer, fürs Diktat selten besser."
           }
         }
       }
@@ -7422,6 +7902,16 @@
         }
       }
     },
+    "No developer values known; the app default is used." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Herstellerwerte bekannt; der App-Standard gilt."
+          }
+        }
+      }
+    },
     "No files yet" : {
       "localizations" : {
         "de" : {
@@ -7468,6 +7958,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Noch kein Modell installiert – installiere eines unter Modelle."
+          }
+        }
+      }
+    },
+    "No model installed yet; install one above." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch kein Modell installiert; oben eines installieren."
           }
         }
       }
@@ -7655,6 +8155,16 @@
         }
       }
     },
+    "Normal dictation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Normales Diktat"
+          }
+        }
+      }
+    },
     "Normal mode" : {
       "localizations" : {
         "de" : {
@@ -7761,6 +8271,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Noch nicht installiert – installiere es unter Modelle; bis dahin wird das übliche Modell verwendet."
+          }
+        }
+      }
+    },
+    "Not installed; install it above or choose another." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht installiert; oben installieren oder ein anderes wählen."
           }
         }
       }
@@ -7878,6 +8398,16 @@
         }
       }
     },
+    "Off by default: the result is inserted without a second look." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standardmäßig aus: Das Ergebnis wird ohne zweiten Blick eingefügt."
+          }
+        }
+      }
+    },
     "Off: a plain white or black surface." : {
       "localizations" : {
         "de" : {
@@ -7984,6 +8514,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Am Netzteil – %@."
+          }
+        }
+      }
+    },
+    "On-device" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf dem Gerät"
           }
         }
       }
@@ -8104,6 +8644,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nur Server auf diesem Mac sind erlaubt. Der Diktattext geht an den Server und nirgendwo sonst hin; schlägt das fehl, wird das eingebaute Modell oder der Originaltext verwendet. Der Schlüssel bleibt in der Einstellungsdatei und wird nicht exportiert."
+          }
+        }
+      }
+    },
+    "Only servers on this Mac are allowed. The text goes to the server and nowhere else; if the server fails, an installed app model or the original text is used. Keys stay in the settings file and are left out of exports." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur Server auf diesem Mac sind erlaubt. Der Text geht an den Server und sonst nirgendwohin; fällt der Server aus, wird ein installiertes App-Modell oder der Originaltext verwendet. Schlüssel bleiben in der Einstellungsdatei und fehlen in Exporten."
+          }
+        }
+      }
+    },
+    "Only the on-device model is used; texts are never sent to Apple's servers. The styles are written for the app models, so results can differ." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur das Modell auf dem Gerät wird verwendet; Texte gehen nie an Apples Server. Die Stile sind für die App-Modelle geschrieben, Ergebnisse können daher abweichen."
           }
         }
       }
@@ -8630,12 +9190,32 @@
         }
       }
     },
+    "Penalty window" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Penalty-Fenster"
+          }
+        }
+      }
+    },
     "Per mode" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Je Modus"
+          }
+        }
+      }
+    },
+    "Per model: values, thinking and answer length" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je Modell: Werte, Thinking und Antwortlänge"
           }
         }
       }
@@ -9042,6 +9622,26 @@
         }
       }
     },
+    "Presence %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presence %@"
+          }
+        }
+      }
+    },
+    "Presence penalty" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presence Penalty"
+          }
+        }
+      }
+    },
     "Press a key combination" : {
       "localizations" : {
         "de" : {
@@ -9193,6 +9793,16 @@
         }
       }
     },
+    "Profile name" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profilname"
+          }
+        }
+      }
+    },
     "Profile, language and performance" : {
       "localizations" : {
         "de" : {
@@ -9219,6 +9829,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prompt"
+          }
+        }
+      }
+    },
+    "Prompt Lookup" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prompt Lookup"
           }
         }
       }
@@ -9833,6 +10453,26 @@
         }
       }
     },
+    "Remove the profile “%@”?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profil „%@“ entfernen?"
+          }
+        }
+      }
+    },
+    "Remove this profile" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Profil entfernen"
+          }
+        }
+      }
+    },
     "Remove word pack" : {
       "localizations" : {
         "de" : {
@@ -9889,6 +10529,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diesen Sprecher umbenennen"
+          }
+        }
+      }
+    },
+    "Repetition %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repetition %@"
+          }
+        }
+      }
+    },
+    "Repetition penalty" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repetition Penalty"
           }
         }
       }
@@ -10203,6 +10863,16 @@
         }
       }
     },
+    "Runs on" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Läuft mit"
+          }
+        }
+      }
+    },
     "Runs on a local server on this Mac." : {
       "localizations" : {
         "de" : {
@@ -10259,6 +10929,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wie üblich"
+          }
+        }
+      }
+    },
+    "Sampling parameters" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sampling-Parameter"
           }
         }
       }
@@ -10429,6 +11109,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Deine Begriffe durchsuchen"
+          }
+        }
+      }
+    },
+    "Second attempt" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zweiter Versuch"
           }
         }
       }
@@ -10609,6 +11299,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Server"
+          }
+        }
+      }
+    },
+    "Server default" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server-Standard"
+          }
+        }
+      }
+    },
+    "Server type" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Servertyp"
           }
         }
       }
@@ -11721,6 +12431,16 @@
         }
       }
     },
+    "Takes word runs from the dictation as drafts that the model checks in one step. No download and no extra memory; helps most when the text stays close to the original. With the drafter on, the drafter is used." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nimmt Wortfolgen aus dem Diktat als Entwürfe, die das Modell in einem Schritt prüft. Kein Download und kein zusätzlicher Speicher; hilft am meisten, wenn der Text nah am Original bleibt. Ist der Drafter an, wird der Drafter verwendet."
+          }
+        }
+      }
+    },
     "Tap" : {
       "localizations" : {
         "de" : {
@@ -11871,6 +12591,36 @@
         }
       }
     },
+    "Temperature" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temperatur"
+          }
+        }
+      }
+    },
+    "Temperature %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temperatur %@"
+          }
+        }
+      }
+    },
+    "Template parameters" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Template-Parameter"
+          }
+        }
+      }
+    },
     "Term (e.g. SwiftUI)" : {
       "localizations" : {
         "de" : {
@@ -11931,6 +12681,26 @@
         }
       }
     },
+    "The AI answered about the text instead of returning it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die KI hat über den Text geantwortet, statt ihn zurückzugeben."
+          }
+        }
+      }
+    },
+    "The AI changed the length a lot." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die KI hat die Länge stark verändert."
+          }
+        }
+      }
+    },
     "The AI model returned only its reasoning." : {
       "localizations" : {
         "de" : {
@@ -11947,6 +12717,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Das KI-Modell hat zu lange gebraucht."
+          }
+        }
+      }
+    },
+    "The AI repeated itself." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die KI hat sich wiederholt."
+          }
+        }
+      }
+    },
+    "The AI returned no text." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die KI hat keinen Text geliefert."
           }
         }
       }
@@ -12121,6 +12911,16 @@
         }
       }
     },
+    "The server's own values." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die eigenen Werte des Servers."
+          }
+        }
+      }
+    },
     "The soft background wash behind windows." : {
       "localizations" : {
         "de" : {
@@ -12171,12 +12971,32 @@
         }
       }
     },
+    "Thinking" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thinking"
+          }
+        }
+      }
+    },
     "This Mac" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dieser Mac"
+          }
+        }
+      }
+    },
+    "This Mac cannot run Apple Intelligence. Choose models in the app or a server." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Mac unterstützt Apple Intelligence nicht. Modelle in der App oder einen Server wählen."
           }
         }
       }
@@ -12347,6 +13167,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pro Schritt gelesene Tokens. Auto (512) war für Diktate am schnellsten."
+          }
+        }
+      }
+    },
+    "Top K" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top K"
+          }
+        }
+      }
+    },
+    "Top P" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top P"
           }
         }
       }
@@ -12752,6 +13592,16 @@
         }
       }
     },
+    "Until it is available, dictations are inserted without AI post-processing." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bis es verfügbar ist, werden Diktate ohne KI-Nachbearbeitung eingefügt."
+          }
+        }
+      }
+    },
     "Use %@" : {
       "localizations" : {
         "de" : {
@@ -12768,6 +13618,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eigenes Aussehen für die Box"
+          }
+        }
+      }
+    },
+    "Use app models" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App-Modelle verwenden"
           }
         }
       }
@@ -12920,6 +13780,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Das Standardmikrofon des Systems wird verwendet."
+          }
+        }
+      }
+    },
+    "Values" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Werte"
           }
         }
       }
@@ -13192,6 +14062,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Was du sagen kannst – und wann es als Befehl zählt"
+          }
+        }
+      }
+    },
+    "When a result fails the check or repeats itself, the AI tries once more with sampling and the better result is kept." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fällt ein Ergebnis durch die Prüfung oder wiederholt es sich, versucht es die KI noch einmal mit Sampling; das bessere Ergebnis bleibt."
           }
         }
       }
@@ -13581,6 +14461,26 @@
     },
     "https://huggingface.co/mlx-community/…  or  org/model" : {
       "shouldTranslate" : false
+    },
+    "key=value, sent with every request to this model." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlüssel=Wert, gehen mit jeder Anfrage an dieses Modell."
+          }
+        }
+      }
+    },
+    "key=value, separated by commas; passed to the chat template." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlüssel=Wert, durch Kommas getrennt; gehen an das Chat-Template."
+          }
+        }
+      }
     },
     "language hint" : {
       "localizations" : {

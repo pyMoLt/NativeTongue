@@ -116,7 +116,11 @@ struct LocalEndpointSection: View {
 
   private var modelCaption: String {
     let known = endpoint.active.knownModels.count
-    return known == 0 ? "Load the model list from the server." : "\(known) model\(known == 1 ? "" : "s") in the saved list."
+    switch known {
+    case 0: return "Load the model list from the server."
+    case 1: return "1 model in the saved list."
+    default: return String(localized: "\(known) models in the saved list.")
+    }
   }
 
   private var modelOptions: [FlowOption<String>] {
@@ -129,7 +133,8 @@ struct LocalEndpointSection: View {
     switch status {
     case .idle: "Checks the address and loads the model list."
     case .checking: "Checking…"
-    case let .connected(count, milliseconds): "Connected · \(count) model\(count == 1 ? "" : "s") · \(milliseconds) ms"
+    case let .connected(count, milliseconds):
+      count == 1 ? String(localized: "Connected · 1 model · \(milliseconds) ms") : String(localized: "Connected · \(count) models · \(milliseconds) ms")
     case let .failed(message): message
     }
   }

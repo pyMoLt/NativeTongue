@@ -92,4 +92,25 @@ final class AIGenerationSettingsTests: XCTestCase {
 		XCTAssertEqual(decoded, settings)
 		XCTAssertEqual(decoded.generationSettings(forKey: "server:p2:x"), .serverDefault)
 	}
+
+	func testCustomizingStartsFromTheValuesInUse() {
+		let vendor = ModelGenerationSettings(valueSet: .vendor).customized(family: .gemma)
+		XCTAssertEqual(vendor.valueSet, .custom)
+		XCTAssertEqual(vendor.temperature, 1.0)
+		XCTAssertEqual(vendor.topK, 64)
+		XCTAssertNil(vendor.presencePenalty)
+		let app = ModelGenerationSettings(valueSet: .appDefault, thinking: .on).customized(family: .gemma)
+		XCTAssertEqual(app.temperature, 0)
+		XCTAssertEqual(app.presencePenalty, 1.5)
+		XCTAssertEqual(app.thinking, .on)
+		var own = ModelGenerationSettings(valueSet: .custom)
+		own.temperature = 0.3
+		XCTAssertEqual(own.customized(family: .qwen), own)
+	}
+
+	func testPairsParseAndFormat() {
+		let pairs = ModelGenerationSettings.parsePairs("enable_thinking=false, reasoning_effort = low\nbroken, =x")
+		XCTAssertEqual(pairs, ["enable_thinking": "false", "reasoning_effort": "low"])
+		XCTAssertEqual(ModelGenerationSettings.formatPairs(pairs), "enable_thinking=false, reasoning_effort=low")
+	}
 }

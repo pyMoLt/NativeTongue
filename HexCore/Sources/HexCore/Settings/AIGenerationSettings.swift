@@ -120,6 +120,48 @@ public struct ModelGenerationSettings: Codable, Equatable, Sendable {
 	}
 }
 
+extension ModelGenerationSettings {
+	/// These settings with the value set `.custom`, the fields filled from the set in use, so
+	/// editing starts from the values the model ran with.
+	public func customized(family: SamplingFamily?) -> ModelGenerationSettings {
+		var source = self
+		switch valueSet {
+		case .custom: return self
+		case .vendor: source = family?.vendorValues ?? ModelGenerationSettings()
+		case .appDefault, .serverDefault: source = ModelGenerationSettings()
+		}
+		var result = self
+		result.valueSet = .custom
+		result.temperature = source.temperature
+		result.topP = source.topP
+		result.topK = source.topK
+		result.minP = source.minP
+		result.presencePenalty = source.presencePenalty
+		result.repetitionPenalty = source.repetitionPenalty
+		result.frequencyPenalty = source.frequencyPenalty
+		result.penaltyWindow = source.penaltyWindow
+		return result
+	}
+
+	/// `key=value` pairs separated by commas or new lines (template and extra parameters).
+	public static func parsePairs(_ text: String) -> [String: String] {
+		var result: [String: String] = [:]
+		for part in text.split(whereSeparator: { $0 == "," || $0 == "\n" }) {
+			let pieces = part.split(separator: "=", maxSplits: 1)
+			guard pieces.count == 2 else { continue }
+			let key = pieces[0].trimmingCharacters(in: .whitespaces)
+			let value = pieces[1].trimmingCharacters(in: .whitespaces)
+			if !key.isEmpty { result[key] = value }
+		}
+		return result
+	}
+
+	/// The pairs as `key=value, key=value`, sorted by key.
+	public static func formatPairs(_ pairs: [String: String]) -> String {
+		pairs.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ", ")
+	}
+}
+
 /// Model families with developer-recommended sampling values (model cards, non-thinking use).
 public enum SamplingFamily: String, Equatable, Sendable {
 	case qwenSmall, qwen, gemma, lfm, miniCPM

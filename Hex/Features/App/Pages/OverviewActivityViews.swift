@@ -6,10 +6,8 @@ import SwiftUI
 // MARK: - Activity
 
 /// Overview → Activity, always visible below the controls: today's numbers, two
-/// 14-day charts, the loaded models and the live system values. The numbers and
-/// charts refresh when the page appears and when a dictation ends. The live part
-/// samples on its own (`LiveSystemPanel`, only while a window is visible) without
-/// rebuilding this card, so the idle app keeps zero wakeups.
+/// 14-day charts and the loaded models. The numbers and charts refresh when the page
+/// appears and when a dictation ends. Live system values are on the Performance page.
 struct OverviewActivityCard: View {
   @Bindable var store: StoreOf<AppFeature>
   @State private var selectedDay: String?
@@ -32,9 +30,6 @@ struct OverviewActivityCard: View {
         modelsBlock
           .padding(.horizontal, 16)
           .padding(.vertical, 12)
-        Divider().opacity(0.45)
-        LiveSystemPanel(store: store)
-          .padding(16)
       }
       .flowCard()
     }

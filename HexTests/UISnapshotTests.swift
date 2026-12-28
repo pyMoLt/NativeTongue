@@ -111,7 +111,7 @@ final class UISnapshotTests: XCTestCase {
     let e4b = try XCTUnwrap(LLMModelCatalog.bundled.first { $0.id == "gemma4-e4b-4bit" })
     let card = LLMModelRow(
       model: e4b, isInstalled: true, progress: nil, usedFor: ["Automatic"],
-      onInstall: {}, onRemove: {}, onForget: nil, isAccelerated: true
+      onInstall: {}, onRemove: {}, onForget: nil, isAccelerated: true, isPromptLookupOn: false
     )
     let backed = card.padding(24).background(Color(nsColor: .windowBackgroundColor)).environment(\.flowTheme, .standard)
     try render(backed, name: "10b-ai-acceleration", size: NSSize(width: 820, height: 300))
@@ -124,6 +124,27 @@ final class UISnapshotTests: XCTestCase {
         .environment(\.flowTheme, .standard),
       name: "10c-ai-acceleration-download", size: NSSize(width: 420, height: 300)
     )
+  }
+
+  /// The AI page for each source (App, Server, Apple Intelligence), tall enough for all groups.
+  func testRenderAISources() throws {
+    for (source, name) in [(AISource.app, "10d-ai-source-app"), (.server, "10e-ai-source-server"), (.appleIntelligence, "10f-ai-source-apple")] {
+      var settings = HexSettings()
+      settings.appearance.glass = .solid
+      settings.appearance.accent = .ocean
+      settings.postProcessing.enabled = true
+      settings.postProcessing.autoEnabled = true
+      settings.postProcessing.boxButtonEnabled = true
+      settings.postProcessing.autoModel = "qwen35-4b-4bit"
+      settings.postProcessing.source = source
+      settings.postProcessing.endpoint.model = "gemma-4-e4b"
+      settings.postProcessing.endpoint.active.knownModels = ["gemma-4-e4b", "qwen3.5-4b"]
+      let store: StoreOf<SettingsFeature> = Store(initialState: SettingsFeature.State(hexSettings: Shared(value: settings))) { EmptyReducer() }
+      let page = PostProcessingPageView(store: store)
+        .flowThemed(settings.appearance)
+        .background(Color(nsColor: .windowBackgroundColor))
+      try render(page, name: name, size: NSSize(width: 900, height: source == .app ? 3_000 : 2_200))
+    }
   }
 
   func testRenderPages() throws {
