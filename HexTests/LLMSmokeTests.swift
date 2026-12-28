@@ -100,6 +100,50 @@ final class LLMSmokeTests: XCTestCase {
     await host.unload()
   }
 
+  /// A long meeting through the production pipeline: key facts collect points from every part,
+  /// minutes merge their headings under one summary.
+  func testLongMeetingIsSplitIntoPointsAndHeadings() async throws {
+    var settings = PostProcessingSettings()
+    settings.retry.files = true
+    let modelID = "qwen35-2b-8bit"
+    guard let descriptor = LLMModelCatalog.descriptor(id: modelID, settings: settings),
+          LLMModelInstaller.isInstalled(repository: descriptor.repository, baseDirectory: LLMHost.baseDirectory)
+    else { throw XCTSkip("App's Qwen 2B model is not installed") }
+    let topics = ["Serverumzug", "Budget", "Schulung", "Webseite", "Datenbank", "Urlaubsplanung", "Druckerkauf", "Sicherheitsaudit",
+                  "Kundentermin", "Messestand", "Newsletter", "Lieferant"]
+    var paragraphs: [String] = []
+    for (index, topic) in topics.enumerated() {
+      paragraphs.append("""
+      Anna: Kommen wir zum Thema \(topic). Wir haben letzte Woche lange darüber gesprochen und die Lage ist inzwischen klarer. \
+      Ben: Ja, ich habe die Zahlen noch einmal geprüft und mit dem Team abgestimmt. Es gibt zwei Möglichkeiten, aber eine ist deutlich günstiger. \
+      Anna: Dann entscheiden wir uns beim Thema \(topic) für die günstigere Möglichkeit. Ben kümmert sich bis zum \(index + 3). März darum. \
+      Ben: Einverstanden. Offen ist beim Thema \(topic) nur noch, wer die Abnahme macht. Das klären wir beim nächsten Treffen.
+      """)
+    }
+    let input = paragraphs.joined(separator: "\n\n")
+    let host = LLMHost()
+    let directory = URL(fileURLWithPath: "/private/tmp/LocalASR-LLM", isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+    let keyFacts = try XCTUnwrap(AIStyleCatalog.builtIn(id: AIStyleCatalog.keyFactsID))
+    let facts = await host.polish(PolishRequest(text: input, style: keyFacts, modelID: modelID, settings: settings, purpose: .file),
+                                  keepAIResultOnIssues: true, onText: nil)
+    try ("key facts:\n\(facts.text)\nissues: \(facts.issues)\n").write(to: directory.appendingPathComponent("app-2b-long-key-facts.txt"), atomically: true, encoding: .utf8)
+    XCTAssertFalse(facts.failed)
+    XCTAssertTrue(facts.text.contains("Serverumzug"), facts.text)
+    XCTAssertTrue(facts.text.contains("Lieferant"), facts.text)
+
+    let minutesStyle = try XCTUnwrap(AIStyleCatalog.builtIn(id: AIStyleCatalog.meetingMinutesID))
+    let minutes = await host.polish(PolishRequest(text: input, style: minutesStyle, modelID: modelID, settings: settings, purpose: .file),
+                                    keepAIResultOnIssues: true, onText: nil)
+    try ("minutes:\n\(minutes.text)\nissues: \(minutes.issues)\n").write(to: directory.appendingPathComponent("app-2b-long-minutes.txt"), atomically: true, encoding: .utf8)
+    XCTAssertFalse(minutes.failed)
+    XCTAssertEqual(minutes.text.components(separatedBy: "## Zusammenfassung").count, 2, minutes.text)
+    XCTAssertEqual(minutes.text.components(separatedBy: "## Entscheidungen").count, 2, minutes.text)
+    XCTAssertTrue(minutes.text.contains("Serverumzug") && minutes.text.contains("Lieferant"), minutes.text)
+    await host.unload()
+  }
+
   func testConciseDefaultPreservesEverydayTextAndCodeSwitching() async throws {
     let settings = PostProcessingSettings()
     let modelID = "qwen35-2b-8bit"
