@@ -118,6 +118,8 @@ struct TranscriptionFeature {
     /// deletes it at once instead of leaving it for recovery.
     var activeAudioURL: URL?
     @Shared(.hexSettings) var hexSettings: HexSettings
+    /// When the stop key last stopped only the AI (a second press right after stops everything).
+    var lastStopPress: Date?
     @Shared(.isRemappingScratchpadFocused) var isRemappingScratchpadFocused: Bool = false
     @Shared(.isDictationBoxPresented) var isDictationBoxPresented: Bool = false
     @Shared(.isDictationBoxVisible) var isDictationBoxVisible: Bool = false
@@ -358,6 +360,15 @@ struct TranscriptionFeature {
         guard state.isRecording || state.isTranscribing else {
           return .none
         }
+        // While the AI works: the first press stops only the AI (the recognised text is
+        // inserted), a second press within a moment stops everything.
+        let now = wallClock.now()
+        if state.isPolishing, state.hexSettings.stopAIFirst,
+           state.lastStopPress.map({ now.timeIntervalSince($0) > 1.0 }) ?? true {
+          state.lastStopPress = now
+          return .run { [llm] _ in await llm.stopCurrent() }
+        }
+        state.lastStopPress = nil
         return handleCancel(&state)
 
       case .discard:
@@ -425,7 +436,7 @@ private extension TranscriptionFeature {
           // If Escape is pressed with no modifiers while idle, let's treat that as `cancel`.
           // Escape cancels a running job and is consumed only while one is
           // active, so it never also closes a dialog in the frontmost app.
-          if keyEvent.key == .escape, keyEvent.modifiers.isEmpty,
+          if hexSettings.stopKey.matches(keyEvent),
              hotKeyProcessor.state == .idle
           {
             let consume = DictationActivity.isJobActive

@@ -356,26 +356,37 @@ struct FileTranscriptionView: View {
             ? "Find speakers without transcribing again"
             : "Install speaker separation in the options on the left first")
         }
-        Menu {
-          ForEach(store.hexSettings.postProcessing.allStyles) { style in
-            Button {
-              store.send(.aiRun(job.id, styleID: style.id, instruction: ""))
-            } label: {
-              Label(style.name.uiLocalized, systemImage: style.symbol)
-            }
-          }
-          Divider()
+        if job.ai?.isRunning == true {
+          // A second press on AI stops the running job.
           Button {
-            customPromptJobID = job.id
+            store.send(.aiCancel(job.id))
           } label: {
-            Label("Own instruction…", systemImage: "pencil.and.list.clipboard")
+            Label("Stop", systemImage: "stop.fill")
           }
-        } label: {
-          Label("AI", systemImage: "sparkles")
+          .fixedSize()
+          .help("Stop the AI")
+        } else {
+          Menu {
+            ForEach(store.hexSettings.postProcessing.allStyles) { style in
+              Button {
+                store.send(.aiRun(job.id, styleID: style.id, instruction: ""))
+              } label: {
+                Label(style.name.uiLocalized, systemImage: style.symbol)
+              }
+            }
+            Divider()
+            Button {
+              customPromptJobID = job.id
+            } label: {
+              Label("Own instruction…", systemImage: "pencil.and.list.clipboard")
+            }
+          } label: {
+            Label("AI", systemImage: "sparkles")
+          }
+          .fixedSize()
+          .disabled(job.segments.isEmpty)
+          .help("Post-process the transcript with the local AI model")
         }
-        .fixedSize()
-        .disabled(job.segments.isEmpty || job.ai?.isRunning == true)
-        .help("Post-process the transcript with the local AI model")
         Menu {
           Section("Copy as") {
             ForEach(TranscriptExporter.Format.allCases, id: \.self) { format in

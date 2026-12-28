@@ -254,6 +254,16 @@
         }
       }
     },
+    "%@ stops a running dictation." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ stoppt ein laufendes Diktat."
+          }
+        }
+      }
+    },
     "%@ terms" : {
       "localizations" : {
         "de" : {
@@ -856,6 +866,16 @@
         }
       }
     },
+    "A press stops the AI; a second one right after stops the dictation." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Druck stoppt die KI; ein zweiter direkt danach das Diktat."
+          }
+        }
+      }
+    },
     "A server on this Mac, such as oMLX, LM Studio or Ollama." : {
       "localizations" : {
         "de" : {
@@ -992,6 +1012,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "KI fertig – ⇄ zeigt Änderungen"
+          }
+        }
+      }
+    },
+    "AI first" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erst KI"
           }
         }
       }
@@ -5253,6 +5283,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jede Sekunde, solange ein Fenster offen ist. Nur Zahlen, kein Text."
+          }
+        }
+      }
+    },
+    "Everything" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alles"
           }
         }
       }
@@ -14077,6 +14117,16 @@
         }
       }
     },
+    "Stop key" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopptaste"
+          }
+        }
+      }
+    },
     "Stop playback" : {
       "comment" : "Help text for play button in history view.",
       "localizations" : {
@@ -14094,6 +14144,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Streaming beenden"
+          }
+        }
+      }
+    },
+    "Stop the AI" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KI stoppen"
+          }
+        }
+      }
+    },
+    "Stops" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stoppt"
           }
         }
       }

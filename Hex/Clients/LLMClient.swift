@@ -83,6 +83,8 @@ struct LLMClient {
   var polish: @Sendable (_ request: PolishRequest, _ keepAIResultOnIssues: Bool, _ onText: (@Sendable (String) -> Void)?) async -> PolishOutcome = { request, _, _ in
     PolishOutcome(text: request.text, original: request.text, aiText: nil, issues: [], failed: true)
   }
+  /// Stops the AI job in flight; it returns the original text without a warning.
+  var stopCurrent: @Sendable () async -> Void = {}
   var preload: @Sendable (_ modelID: String, _ settings: PostProcessingSettings) async -> Void = { _, _ in }
   var unload: @Sendable () async -> Void = {}
   /// Loaded language model, load time and pending idle unload (Overview → Activity).
@@ -103,6 +105,7 @@ extension LLMClient: DependencyKey {
     let host = LLMHost()
     return Self(
       polish: { await host.polish($0, keepAIResultOnIssues: $1, onText: $2) },
+      stopCurrent: { await host.stopCurrent() },
       preload: { await host.preload(modelID: $0, settings: $1) },
       unload: { await host.unload() },
       status: { await host.statusSnapshot() },
@@ -158,6 +161,7 @@ extension LLMClient: DependencyKey {
   static var testValue: Self {
     Self(
       polish: { request, _, _ in PolishOutcome(text: request.text, original: request.text, aiText: nil, issues: [], failed: true) },
+      stopCurrent: {},
       preload: { _, _ in },
       unload: {},
       status: { ModelHostSnapshot() },
@@ -233,7 +237,29 @@ actor LLMHost {
     await unload()
   }
 
+  /// The AI job in flight, so the user can stop it (Escape) without cancelling the dictation.
+  private var currentJob: Task<PolishOutcome, Never>?
+  private var stoppedByUser = false
+
   func polish(_ request: PolishRequest, keepAIResultOnIssues: Bool, onText: (@Sendable (String) -> Void)?) async -> PolishOutcome {
+    stoppedByUser = false
+    let job = Task { await self.polishJob(request, keepAIResultOnIssues: keepAIResultOnIssues, onText: onText) }
+    currentJob = job
+    let outcome = await withTaskCancellationHandler { await job.value } onCancel: { job.cancel() }
+    currentJob = nil
+    // Stopped on purpose: the original text, without a warning.
+    if stoppedByUser { return PolishOutcome(text: request.text, original: request.text, aiText: nil, issues: [], failed: false) }
+    return outcome
+  }
+
+  func stopCurrent() {
+    guard let currentJob else { return }
+    stoppedByUser = true
+    currentJob.cancel()
+    llmLogger.notice("AI job stopped by the user")
+  }
+
+  private func polishJob(_ request: PolishRequest, keepAIResultOnIssues: Bool, onText: (@Sendable (String) -> Void)?) async -> PolishOutcome {
     let original = request.text
     let fallback = PolishOutcome(text: original, original: original, aiText: nil, issues: [], failed: true)
     // Exactly the model the user selected; a missing or uninstalled model

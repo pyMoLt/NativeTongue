@@ -33,7 +33,7 @@ struct RecordingPageView: View {
     let hotKey = settings.hotkey
     let key = store.isSettingHotKey ? nil : hotKey.key
     let modifiers = store.isSettingHotKey ? store.currentModifiers : hotKey.modifiers
-    return FlowGroup("Dictation key", footer: "Esc cancels a running dictation.") {
+    return FlowGroup("Dictation key", footer: String(localized: "\(settings.stopKey.symbol) stops a running dictation.")) {
       FlowRow("Shortcut", caption: store.isSettingHotKey ? "Press the new key combination." : "Click to change.") {
         HotKeyView(modifiers: modifiers, key: key, isActive: store.isSettingHotKey)
           .contentShape(Capsule())
@@ -51,6 +51,16 @@ struct RecordingPageView: View {
       .flowRow("Hands-free mode", caption: settings.hotkeyTapToggle
         ? "Hold to speak, or tap once to start and again to stop."
         : "Hold to speak, or double-tap to record hands-free.")
+      FlowSegmented(
+        selection: Binding(get: { settings.stopKey }, set: { key in store.$hexSettings.withLock { $0.stopKey = key } }),
+        options: StopKey.allCases.map { FlowOption($0, $0.symbol) }
+      )
+      .flowRow("Stop key")
+      FlowSegmented(
+        selection: Binding(get: { settings.stopAIFirst }, set: { value in store.$hexSettings.withLock { $0.stopAIFirst = value } }),
+        options: [FlowOption(true, "AI first"), FlowOption(false, "Everything")]
+      )
+      .flowRow("Stops", caption: settings.stopAIFirst ? "A press stops the AI; a second one right after stops the dictation." : nil)
     }
   }
 

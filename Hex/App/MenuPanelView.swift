@@ -322,7 +322,7 @@ private struct MenuPanelContent: View {
   /// post-processing); it only reaches other apps while nothing is running.
   private var footer: some View {
     HStack(spacing: 6) {
-      Text("esc")
+      Text(store.hexSettings.stopKey.symbol)
         .flowFont(.caption2, weight: .semibold, monospaced: true)
         .padding(.horizontal, 5)
         .padding(.vertical, 1)

@@ -222,3 +222,14 @@ final class LongTextPlanTests: XCTestCase {
 		XCTAssertNil(result.pauses[5])
 	}
 }
+
+final class StopKeyTests: XCTestCase {
+	func testStopKeysMatchOnlyTheirCombination() {
+		XCTAssertTrue(StopKey.escape.matches(KeyEvent(key: .escape, modifiers: [])))
+		XCTAssertFalse(StopKey.escape.matches(KeyEvent(key: .escape, modifiers: [.command])))
+		XCTAssertTrue(StopKey.commandPeriod.matches(KeyEvent(key: .period, modifiers: [.command])))
+		XCTAssertFalse(StopKey.commandPeriod.matches(KeyEvent(key: .escape, modifiers: [])))
+		XCTAssertTrue(HexSettings().stopAIFirst)
+		XCTAssertEqual(HexSettings().stopKey, .escape)
+	}
+}
