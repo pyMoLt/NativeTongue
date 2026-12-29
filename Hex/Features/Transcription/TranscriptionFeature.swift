@@ -105,6 +105,8 @@ struct TranscriptionFeature {
     var streamingStopPending = false
     /// Recognised text not yet typed (pill, last few words).
     var streamingPending: String = ""
+    /// Words of the current streaming session's final text (Overview → Last streaming).
+    var streamingWordCount = 0
     var error: String?
     var recordingStartTime: Date?
     var meter: Meter = .init(averagePower: 0, peakPower: 0)
@@ -429,6 +431,8 @@ private extension TranscriptionFeature {
         hotKeyProcessor.doubleTapLockEnabled = doubleTapLock
         hotKeyProcessor.tapToggleEnabled = tapToggle
         hotKeyProcessor.useDoubleTapOnly = useDoubleTapOnly
+        hotKeyProcessor.doubleTapWindow = hexSettings.doubleTapSpeed.window
+        hotKeyProcessor.tapToggleMaximum = hexSettings.doubleTapSpeed.tapToggleMaximum
         hotKeyProcessor.minimumKeyTime = hexSettings.minimumKeyTime
 
         switch inputEvent {
@@ -894,6 +898,7 @@ private extension TranscriptionFeature {
     let transcriptionHistory = state.$transcriptionHistory
     let saveTranscriptionHistory = state.hexSettings.saveTranscriptionHistory
     let maxHistoryEntries = state.hexSettings.maxHistoryEntries
+    let keepRecordings = state.hexSettings.historyKeepsRecordings
     var polish = isRecovery || state.isRemappingScratchpadFocused ? nil : Self.automaticPolish(for: contextualResult, settings: state.sessionSettings, contextPrompt: contextPrompt)
     // Engines with word timestamps tell where the speaker paused: preferred places to split.
     if !wordTimings.isEmpty { polish?.pauses = SpeechPauses.afterWords(of: contextualResult, timings: wordTimings) }
@@ -944,7 +949,8 @@ private extension TranscriptionFeature {
           audioURL: audioURL,
           transcriptionHistory: transcriptionHistory,
           saveTranscriptionHistory: saveTranscriptionHistory,
-          maxHistoryEntries: maxHistoryEntries
+          maxHistoryEntries: maxHistoryEntries,
+          keepRecordings: keepRecordings
         )
       } catch {
         // Keep the source WAV available if persistence/finalization fails so the user can retry.
@@ -983,7 +989,8 @@ private extension TranscriptionFeature {
     audioURL: URL,
     transcriptionHistory: Shared<TranscriptionHistory>,
     saveTranscriptionHistory: Bool,
-    maxHistoryEntries: Int?
+    maxHistoryEntries: Int?,
+    keepRecordings: Bool
   ) async throws {
     if saveTranscriptionHistory {
       // The leading space that fits the text field is not part of the transcript.
@@ -992,7 +999,8 @@ private extension TranscriptionFeature {
         audioURL,
         duration,
         sourceAppBundleID,
-        sourceAppName
+        sourceAppName,
+        keepRecording: keepRecordings
       )
 
       let removed = transcriptionHistory.withLock { $0.insertNewest(transcript, limit: maxHistoryEntries) }
@@ -1128,6 +1136,7 @@ extension TranscriptionFeature {
     state.streamingSessionID = id
     state.streamingPending = ""
     state.streamingStopPending = false
+    state.streamingWordCount = 0
     state.error = nil
     state.recordingStartTime = wallClock.now()
     // The app the text goes to, for the history entry.
@@ -1237,13 +1246,14 @@ extension TranscriptionFeature {
       guard isCurrent else { return .none }
       let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
       guard !trimmed.isEmpty else { return .none }
+      state.streamingWordCount = UsageStats.wordCount(of: trimmed)
       let now = wallClock.now()
       state.$lastTranscript.withLock { $0 = LastTranscript(text: trimmed, date: now, appName: state.sourceAppName) }
       guard state.hexSettings.saveTranscriptionHistory else { return .none }
       let transcript = Transcript(
         timestamp: now,
         text: trimmed,
-        audioPath: URL(fileURLWithPath: ""),
+        audioPath: Transcript.noRecording,
         duration: state.recordingStartTime.map { max(0, now.timeIntervalSince($0)) } ?? 0,
         sourceAppBundleID: state.sourceAppBundleID,
         sourceAppName: state.sourceAppName
@@ -1263,9 +1273,19 @@ extension TranscriptionFeature {
       state.streamingPending = ""
       state.streamingStartedByPress = false
       state.streamingStopPending = false
+      let words = state.streamingWordCount
+      let model = state.hexSettings.model(for: .streaming)
+      let finishedAt = wallClock.now()
       return .merge(
         .cancel(id: CancelID.streamingStop),
-        .run { [usageStats] _ in await usageStats.recordDictation(.streaming, 0, streamedSeconds) }
+        .run { [usageStats] _ in
+          // Counts and timings only, never the text (Overview → Activity).
+          await usageStats.recordDictation(.streaming, words, streamedSeconds)
+          await usageStats.recordRun(LastRunMetric(
+            timestamp: finishedAt, kind: .streaming, modelName: model,
+            audioSeconds: streamedSeconds, elapsedSeconds: streamedSeconds, words: words
+          ))
+        }
       )
     case let .failed(message):
       guard isCurrent else { return .none }

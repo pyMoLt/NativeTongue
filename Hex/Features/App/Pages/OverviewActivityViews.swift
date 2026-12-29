@@ -5,9 +5,9 @@ import SwiftUI
 
 // MARK: - Activity
 
-/// Overview → Activity, always visible below the controls: today's numbers, two
-/// 14-day charts and the loaded models. The numbers and charts refresh when the page
-/// appears and when a dictation ends. Live system values are on the Performance page.
+/// Overview → Activity, always visible below the controls: today's numbers, two 14-day
+/// charts and the last run (dictation or streaming, with its post-processing). The loaded
+/// models are in the cards above. Refreshes when the page appears and when a dictation ends.
 struct OverviewActivityCard: View {
   @Bindable var store: StoreOf<AppFeature>
   @State private var selectedDay: String?
@@ -26,10 +26,11 @@ struct OverviewActivityCard: View {
         Divider().opacity(0.45)
         charts
           .padding(16)
-        Divider().opacity(0.45)
-        modelsBlock
-          .padding(.horizontal, 16)
-          .padding(.vertical, 12)
+        if let run = activity.stats.lastRun {
+          Divider().opacity(0.45)
+          lastRunBlock(run)
+            .padding(16)
+        }
       }
       .flowCard()
     }
@@ -202,28 +203,47 @@ struct OverviewActivityCard: View {
     }
   }
 
-  // MARK: Models
+  // MARK: Last run
 
-  private var modelsBlock: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      modelRow(
-        kind: "Speech model",
-        symbol: "waveform",
-        snapshot: activity.asr,
-        name: activity.asr.modelID.map(Self.asrName),
-        unload: { store.send(.unloadModel) }
-      )
-      modelRow(
-        kind: "AI model",
-        symbol: "sparkles",
-        snapshot: activity.llm,
-        name: activity.llm.modelID.map { Self.llmName($0, store.hexSettings.postProcessing) },
-        unload: { store.send(.unloadLanguageModel) }
-      )
-      if let run = activity.stats.lastASRRun, let factor = run.realtimeFactor {
-        HStack(spacing: 10) {
-          Image(systemName: "clock.arrow.circlepath").foregroundStyle(.secondary).frame(width: 18)
-          Text("Last dictation: \(Self.asrName(run.modelName)) · \(String(format: "%.1f s", run.elapsedSeconds)) · \(String(format: String(localized: "%.0f× real time"), factor))")
+  /// The most recent dictation or streaming session: how much was spoken, how fast it was
+  /// recognised and, for a dictation, how long post-processing took. Numbers only.
+  private func lastRunBlock(_ run: LastRunMetric) -> some View {
+    let isStreaming = run.kind == .streaming
+    let post = activity.stats.postProcessing(of: run)
+    return VStack(alignment: .leading, spacing: 10) {
+      HStack(spacing: 8) {
+        Image(systemName: isStreaming ? "dot.radiowaves.left.and.right" : "waveform")
+          .foregroundStyle(theme.accent)
+        Text(isStreaming ? "Last streaming" : "Last dictation")
+          .flowFont(.callout, weight: .semibold)
+        Text(Self.asrName(run.modelName).components(separatedBy: " · ").first ?? run.modelName)
+          .flowFont(.callout)
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+        Spacer(minLength: 8)
+        Text(run.timestamp.formatted(.relative(presentation: .named)))
+          .flowFont(.caption)
+          .foregroundStyle(.tertiary)
+      }
+      HStack(alignment: .top, spacing: 10) {
+        if isStreaming {
+          runFigure("Words", (run.words ?? 0).formatted(), symbol: "text.word.spacing")
+          runFigure("Duration", Self.clock(run.audioSeconds ?? run.elapsedSeconds), symbol: "clock")
+          if let words = run.words, run.elapsedSeconds > 0 {
+            runFigure("Words per second", Self.decimal(Double(words) / run.elapsedSeconds), symbol: "speedometer")
+          }
+        } else {
+          runFigure("Audio", Self.clock(run.audioSeconds ?? 0), symbol: "waveform")
+          runFigure("Recognised in", "\(Self.decimal(run.elapsedSeconds)) s", symbol: "clock")
+          if let factor = run.realtimeFactor {
+            runFigure("Real time", String(format: String(localized: "%.0f×"), factor), symbol: "speedometer")
+          }
+        }
+      }
+      if let post {
+        HStack(spacing: 6) {
+          Image(systemName: "sparkles").foregroundStyle(theme.accent)
+          Text(Self.postProcessingLine(post, settings: store.hexSettings.postProcessing))
             .flowFont(.caption)
             .foregroundStyle(.secondary)
             .monospacedDigit()
@@ -232,40 +252,38 @@ struct OverviewActivityCard: View {
     }
   }
 
-  private func modelRow(kind: String, symbol: String, snapshot: ModelHostSnapshot, name: String?, unload: @escaping () -> Void) -> some View {
-    HStack(spacing: 10) {
-      Image(systemName: symbol)
-        .foregroundStyle(name == nil ? AnyShapeStyle(.tertiary) : AnyShapeStyle(theme.accent))
-        .frame(width: 18)
-      VStack(alignment: .leading, spacing: 1) {
-        Text(name ?? String(localized: "\(kind.uiLocalized): not loaded"))
-          .flowFont(.callout, weight: name == nil ? .regular : .medium)
-          .foregroundStyle(name == nil ? .secondary : .primary)
-        if name != nil {
-          HStack(spacing: 4) {
-            if let loadedAt = snapshot.loadedAt {
-              Text("Loaded \(loadedAt.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))")
-            }
-            if let deadline = snapshot.idleUnloadDeadline, deadline > Date() {
-              Text("· unloads in")
-              Text(deadline, style: .timer).monospacedDigit()
-            } else if snapshot.idleUnloadDeadline == nil {
-              Text("· stays loaded")
-            }
-          }
-          .flowFont(.caption)
-          .foregroundStyle(.secondary)
-        }
-      }
-      Spacer(minLength: 8)
-      if name != nil {
-        Button(action: unload) {
-          Label("Unload", systemImage: "eject")
-        }
-        .buttonStyle(.flowQuiet)
-        .help("Free the memory now; the model reloads when needed")
-      }
+  private func runFigure(_ title: String, _ value: String, symbol: String) -> some View {
+    VStack(alignment: .leading, spacing: 3) {
+      Label(title.uiLocalized, systemImage: symbol)
+        .flowFont(.caption)
+        .foregroundStyle(.secondary)
+      Text(value)
+        .flowFont(.title3, weight: .semibold, monospacedDigit: true)
     }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(10)
+    .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+  }
+
+  static func postProcessingLine(_ run: LastRunMetric, settings: PostProcessingSettings) -> String {
+    let name = llmName(run.modelName, settings).components(separatedBy: " · ").first ?? run.modelName
+    let seconds = "\(decimal(run.elapsedSeconds)) s"
+    if let words = run.words {
+      return String(localized: "Post-processing · \(name) · \(words) words · \(seconds)")
+    }
+    return String(localized: "Post-processing · \(name) · \(seconds)")
+  }
+
+  /// One decimal in the user's number format (0.6 or 0,6).
+  static func decimal(_ value: Double) -> String {
+    value.formatted(.number.precision(.fractionLength(1)))
+  }
+
+  /// 0:42 or 2:10 (minutes:seconds), 1:02:03 from an hour on.
+  static func clock(_ seconds: Double) -> String {
+    let total = max(0, Int(seconds.rounded()))
+    let h = total / 3600, m = (total % 3600) / 60, s = total % 60
+    return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
   }
 
   // MARK: Formatting

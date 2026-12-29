@@ -1000,7 +1000,7 @@ private struct DictationBoxContent: View {
         }
       }
       if ai, store.aiPhase == .idle {
-        Menu("AI") {
+        Menu("Post-process") {
           ForEach(store.hexSettings.postProcessing.allStyles) { style in
             Button {
               store.send(.aiTapped(style.id))
@@ -1221,8 +1221,8 @@ private struct DictationBoxContent: View {
       .menuStyle(.button)
       .buttonStyle(.flowCompact)
       .fixedSize()
-      .help("AI: \(store.targetSettings.postProcessing.boxStyle.name) (click or ⌘⇧A) or choose a style")
-      .accessibilityLabel("AI post-processing")
+      .help("Post-process: \(store.targetSettings.postProcessing.boxStyle.name) (click or ⌘⇧A) or choose a style")
+      .accessibilityLabel("Post-processing")
     case .running:
       Button {
         store.send(.aiCancelTapped)
@@ -1239,8 +1239,8 @@ private struct DictationBoxContent: View {
       }
       .buttonStyle(.flowCompact)
       .fixedSize()
-      .help("Cancel AI post-processing")
-      .accessibilityLabel("Cancel AI post-processing")
+      .help("Cancel post-processing")
+      .accessibilityLabel("Cancel post-processing")
     case .done:
       Button {
         store.send(.diffToggled)
@@ -1258,8 +1258,8 @@ private struct DictationBoxContent: View {
       }
       .buttonStyle(FlowButtonStyle(kind: store.isShowingDiff ? .primary : .secondary, compact: true))
       .fixedSize()
-      .help("Show what the AI changed")
-      .accessibilityLabel("Show AI changes")
+      .help("Show what post-processing changed")
+      .accessibilityLabel("Show changes")
     }
   }
 
@@ -1268,13 +1268,13 @@ private struct DictationBoxContent: View {
   private var diffPanel: some View {
     VStack(alignment: .leading, spacing: 4) {
       HStack(spacing: 8) {
-        Label("AI changes", systemImage: "arrow.left.arrow.right")
+        Label("Changes", systemImage: "arrow.left.arrow.right")
           .flowFont(.caption, weight: .semibold)
           .foregroundStyle(.secondary)
           .lineLimit(1)
           .fixedSize()
         if !store.aiIssues.isEmpty {
-          Label("AI check failed", systemImage: "exclamationmark.triangle.fill")
+          Label("Check failed", systemImage: "exclamationmark.triangle.fill")
             .flowFont(.caption)
             .foregroundStyle(.orange)
             .lineLimit(1)
@@ -1303,7 +1303,7 @@ private struct DictationBoxContent: View {
         }
         .buttonStyle(.flowQuiet)
         .fixedSize()
-        .help("Restore the text from before the AI run")
+        .help("Restore the text from before post-processing")
       }
       AIDiffTextView(
         pieces: store.aiPieces,

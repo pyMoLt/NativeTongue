@@ -1,3 +1,4 @@
+import ComposableArchitecture
 import HexCore
 import LocalLLM
 import XCTest
@@ -54,6 +55,55 @@ final class IdleUnloadTests: XCTestCase {
     try await Task.sleep(for: .milliseconds(300))
     let loaded = await host.currentModelID()
     XCTAssertNil(loaded, "after the last task the model is unloaded")
+  }
+}
+
+/// The speech model's idle time reaches the engine without a visit to a settings page.
+@MainActor
+final class IdleUnloadSettingsTests: XCTestCase {
+  func testImportPassesTheIdleTimeToTheSpeechEngine() async throws {
+    let configured = LockIsolated<[Int]>([])
+    var current = HexSettings()
+    current.idleUnloadMinutes = 10
+    var imported = HexSettings()
+    imported.idleUnloadMinutes = 0
+    let transfer = SettingsTransfer(settings: imported, userLexicon: UserLexicon(entries: []))
+    // AppFeature.State is not Equatable, so a plain store with test dependencies runs the reducer.
+    let store = Store(initialState: AppFeature.State(
+      hexSettings: Shared(value: current),
+      modelBootstrapState: Shared(value: ModelBootstrapState(isModelReady: true))
+    )) {
+      AppFeature()
+    } withDependencies: {
+      $0.transcription.configureIdleUnload = { minutes in configured.withValue { $0.append(minutes) } }
+      $0.lexicon.saveUserLexicon = { _ in }
+      $0.lexicon.warmUp = { _ in }
+    }
+
+    let task = store.send(.settingsImported(transfer))
+    for _ in 0..<50 where configured.value.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+    XCTAssertEqual(configured.value, [0], "the imported value replaces the old one in the engine")
+    XCTAssertEqual(store.withState(\.hexSettings.idleUnloadMinutes), 0)
+    task.cancel()
+  }
+
+  /// Text model after the last job, with and without the Low Energy switch.
+  func testTextModelUnloadDelayInLowEnergy() {
+    func delay(_ policy: LLMUnloadPolicy, idle: Int = 5, lowEnergy: Int?, preload: Bool = false) -> Int? {
+      LLMHost.unloadDelayMinutes(policy: policy, idleMinutes: idle, lowEnergyMinutes: lowEnergy, afterPreload: preload)
+    }
+    // Switch off (or not in Low Energy): only the memory setting counts.
+    XCTAssertNil(delay(.never, lowEnergy: nil))
+    XCTAssertEqual(delay(.afterIdle, idle: 10, lowEnergy: nil), 10)
+    XCTAssertEqual(delay(.afterEachTask, lowEnergy: nil), 0)
+    // Switch on in Low Energy: at most 2 minutes, never longer than the memory setting.
+    XCTAssertEqual(delay(.never, lowEnergy: 2), 2)
+    XCTAssertEqual(delay(.afterIdle, idle: 10, lowEnergy: 2), 2)
+    XCTAssertEqual(delay(.afterIdle, idle: 1, lowEnergy: 2), 1)
+    XCTAssertEqual(delay(.afterEachTask, lowEnergy: 2), 0, "after each task is stricter")
+    // A hotkey preload keeps the model for the dictation that follows.
+    XCTAssertNil(delay(.afterEachTask, lowEnergy: 2, preload: true))
+    XCTAssertEqual(delay(.afterIdle, idle: 5, lowEnergy: nil, preload: true), 5)
   }
 }
 

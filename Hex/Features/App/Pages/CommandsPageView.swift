@@ -40,10 +40,10 @@ struct CommandsPageView: View {
       Group(id: "edit", title: "Editing", note: "Normal + Literal + Streaming · as a separate utterance · in the box, on your own streamed text, and right after inserting into another app (same text field only)", rows:
         rows((CommandGrammar.edit + CommandGrammar.parameterizedEditExamples).map { ($0.0, Self.editName($0.1)) }, modes: "N · L · S") { $0 }),
       Group(id: "punctuation", title: "Punctuation", note: "Literal only · anywhere in a sentence", rows:
-        rows(CommandGrammar.punctuation, modes: "L") { "\($0.glyph(language: "de"))  \(Self.punctuationName($0))" }),
+        rows(CommandGrammar.punctuation, modes: "L") { "\($0.glyph(language: "de"))  \(Self.punctuationName($0).uiLocalized)" }),
       Group(id: "format", title: "Format", note: "Literal · also available in the dictation box toolbar", rows:
         rows(CommandGrammar.formatIsolated + CommandGrammar.formatInline + CommandGrammar.formatPrefix, modes: "L") { Self.formatName($0) }),
-      Group(id: "box", title: "Dictation Box", note: "only while the box is open · as a separate utterance", rows:
+      Group(id: "box", title: "Dictation Box", note: "Only while the box is open · as a separate utterance", rows:
         rows(CommandGrammar.box, modes: "Box") { $0 == .transfer ? "Insert text & close" : "Spelling mode" }),
     ]
   }
@@ -58,7 +58,7 @@ struct CommandsPageView: View {
 
   var body: some View {
     FlowPage("Commands", subtitle: "What you can say – and when it counts as a command", symbol: "command") {
-      coreSwitches
+      recognitionSwitches
       FlowGroup("Reference", grouped: false) {
         HStack(spacing: 8) {
           Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -94,27 +94,14 @@ struct CommandsPageView: View {
           }
         }
       }
-      FlowAdvancedSection("Advanced", subtitle: "Command pause, spoken punctuation, self-corrections") {
-        advancedSwitches
-      }
     }
   }
 
-  private var coreSwitches: some View {
-    FlowGroup("Formatting & language") {
-      toggle("Format numbers and units", \.numberFormattingEnabled,
-             "“two point five milligrams” → 2.5 mg, dates, percentages.")
+  /// Everything about recognising commands; number, code and spacing rules are on Formatting.
+  private var recognitionSwitches: some View {
+    FlowGroup("Command recognition", footer: "Numbers, code and spacing at the cursor: Formatting.") {
       toggle("Recognise English commands", \.englishCommandsEnabled,
              "Also “new paragraph”, “period”, “scratch that” …")
-      toggle("Code & AI agent formatting", \.agentFormattingEnabled,
-             "File names, camelCase, snake_case, backticks, /commands.")
-      toggle("Smart spacing and capitalization at cursor", \.textProcessing.smartInlineContext,
-             "No double spaces, matching capitals mid-sentence.")
-    }
-  }
-
-  private var advancedSwitches: some View {
-    FlowGroup("Command recognition") {
       FlowSliderRow(
         title: "Command pause",
         caption: "Pause before and after “new paragraph”, “scratch that” etc. so it counts as a command.",

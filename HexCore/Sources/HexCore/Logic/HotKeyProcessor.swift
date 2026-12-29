@@ -106,8 +106,11 @@ public struct HotKeyProcessor {
     /// double-tap lock while on.
     public var tapToggleEnabled: Bool = false
 
-    /// Longest press that still counts as a tap for `tapToggleEnabled`.
-    public static let tapToggleMaximum: TimeInterval = 0.35
+    /// Longest press that still counts as a tap for `tapToggleEnabled` (Recording → Double-tap speed).
+    public var tapToggleMaximum: TimeInterval = DoubleTapSpeed.normal.tapToggleMaximum
+
+    /// Longest gap between two taps of a double-tap (Recording → Double-tap speed).
+    public var doubleTapWindow: TimeInterval = HexCoreConstants.doubleTapWindow
 
     // MARK: - State
     
@@ -373,7 +376,7 @@ extension HotKeyProcessor {
                 // If we've seen a tap recently, and now we see a full release, and we're in idle state
                 // Check if the time between taps is within the threshold
                 if let prevTapTime = lastTapAt,
-                   now.timeIntervalSince(prevTapTime) < Self.doubleTapThreshold {
+                   now.timeIntervalSince(prevTapTime) < doubleTapWindow {
                     // This is the second tap - activate recording in double-tap lock mode
                     state = .doubleTapLock
                     return .startRecording
@@ -389,7 +392,7 @@ extension HotKeyProcessor {
             if isReleaseForActiveHotkey(e) {
                 // Tap to toggle: a short tap locks, a hold was push-to-talk.
                 if tapToggleEnabled {
-                    if now.timeIntervalSince(startTime) < Self.tapToggleMaximum {
+                    if now.timeIntervalSince(startTime) < tapToggleMaximum {
                         state = .doubleTapLock
                         return nil
                     }
@@ -399,7 +402,7 @@ extension HotKeyProcessor {
                 // Check if this release is close to the prior release => double-tap lock
                 if doubleTapLockEnabled,
                    let prevReleaseTime = lastTapAt,
-                   now.timeIntervalSince(prevReleaseTime) < Self.doubleTapThreshold
+                   now.timeIntervalSince(prevReleaseTime) < doubleTapWindow
                 {
                     // => Switch to doubleTapLock, remain matched, no new output
                     state = .doubleTapLock

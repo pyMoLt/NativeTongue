@@ -4,9 +4,10 @@ import HexCore
 import LocalLLM
 import SwiftUI
 
-/// Settings → AI Post-Processing: optional local language model after the
-/// dictation pipeline. Core toggles and model list up front; limits, safety,
-/// memory, custom models, context details and style editor under Advanced.
+/// Processing → Post-Processing: optional local text model after the dictation pipeline.
+/// On/off and source first, then the models in use and their cards, when it runs, styles,
+/// Command Mode and context; limits, memory (also under Performance), custom models,
+/// context details and sampling under Advanced.
 struct PostProcessingPageView: View {
   @Bindable var store: StoreOf<SettingsFeature>
   @State private var models = LLMModelManager()
@@ -35,49 +36,62 @@ struct PostProcessingPageView: View {
 
   var body: some View {
     FlowPage(
-      "AI Post-Processing",
+      "Post-Processing",
       subtitle: "A local model polishes your dictation. Nothing leaves this Mac.",
       symbol: "sparkles"
     ) {
       FlowGroup("General") {
-        switchRow("Enable AI post-processing", \.enabled, "After commands, numbers and vocabulary.")
-        FlowSegmented(selection: contextBinding(\.use), options: [
-          FlowOption(ContextUse.off, "Off"),
-          FlowOption(.appOnly, "App only"),
-          FlowOption(.analyzed, "Analyse"),
-        ])
-        .flowRow("Context from text field", caption: "Analysed locally, never stored.")
+        switchRow("Enable post-processing", \.enabled, "After commands, numbers and vocabulary.")
+        if post.enabled {
+          FlowSegmented(selection: Binding(get: { post.source }, set: chooseSource), options: [
+            FlowOption(AISource.app, "App", systemImage: "cpu"),
+            FlowOption(.server, "Server", systemImage: "server.rack"),
+            FlowOption(.appleIntelligence, "Apple Intelligence", systemImage: "apple.intelligence", short: "Apple", compactSymbol: "apple.intelligence"),
+          ])
+          .flowRow("Runs on", caption: sourceCaption)
+        }
       }
 
       if post.enabled {
-        sourceGroup
         switch post.source {
-        case .app: modelsGroup
+        case .app:
+          activeModelsGroup
+          modelsGroup
+          storageGroup
         case .server: LocalEndpointSection(endpoint: binding(\.endpoint)) { models.refresh(settings: post) }
         case .appleIntelligence: appleIntelligenceGroup
         }
         automaticGroup
         boxGroup
+        stylesGroup
+        commandModeGroup
+        contextGroup
 
-        // Collapsible rows follow each other closely.
-        VStack(alignment: .leading, spacing: 8) {
+        // Memory only exists for models that run in the app.
+        FlowAdvancedSection("Advanced", subtitle: post.source == .app
+          ? "Memory, limits, second attempt, context details, sampling" : "Limits, second attempt, context details, sampling") {
+          if post.source == .app {
+            FlowGroup("Memory", footer: "Also under Performance → Memory. One speech model and one text model can stay loaded side by side.") {
+              TextUnloadRow(post: binding(\.self))
+              PrepareTextRow(isOn: binding(\.preloadOnHotkey))
+            }
+          }
+          limitsAndSafetyGroup
+          retryGroup
+          if post.context.use == .analyzed {
+            contextDetailsGroup
+          }
+          if post.source == .app { customModelGroup }
           if post.source != .appleIntelligence {
             SamplingParametersSection(post: binding(\.self), targets: samplingTargets, preferredKey: preferredSamplingKey)
           }
-          FlowAdvancedSection("Advanced", subtitle: "Limits, check, context, memory, Command Mode, styles") {
-            limitsAndSafetyGroup
-            retryGroup
-            if post.context.use == .analyzed {
-              contextDetailsGroup
-            }
-            memoryGroup
-            if post.source == .app { customModelGroup }
-            stylesAndCommandModeGroup
-          }
         }
-      } else if post.context.use == .analyzed {
-        FlowAdvancedSection("Advanced", subtitle: "Context analysis details") {
-          contextDetailsGroup
+      } else {
+        contextGroup
+        if post.context.use == .analyzed {
+          FlowAdvancedSection("Advanced", subtitle: "Context analysis details") {
+            contextDetailsGroup
+          }
         }
       }
     }
@@ -118,7 +132,7 @@ struct PostProcessingPageView: View {
           .flowRow("Applies to")
 
           stylePicker(binding(\.autoStyleID), title: "Style")
-          modelChoiceRow(binding(\.autoModel))
+          if post.source != .app { modelChoiceRow(binding(\.autoModel)) }
         }
       }
     }
@@ -127,10 +141,13 @@ struct PostProcessingPageView: View {
   private var boxGroup: some View {
     VStack(alignment: .leading, spacing: 8) {
       FlowGroup("Dictation Box") {
-        switchRow("Show AI button in Dictation Box", \.boxButtonEnabled, "Polish text on demand and compare before and after.")
+        switchRow("Show post-processing button in the box", \.boxButtonEnabled, "Polish text on demand and compare before and after.")
         if post.boxButtonEnabled {
           stylePicker(binding(\.boxStyleID), title: "Button default", caption: "Default style on click; its menu offers all styles.")
-          modelChoiceRow(binding(\.boxModel))
+          if post.source != .app { modelChoiceRow(binding(\.boxModel)) }
+          Toggle(isOn: binding(\.boxShowsDiffAutomatically)) {
+            FlowLabel("Show comparison automatically")
+          }
         }
       }
     }
@@ -147,12 +164,17 @@ struct PostProcessingPageView: View {
       if let error = models.error {
         FlowNote(error, systemImage: "exclamationmark.triangle.fill", tone: .warning)
       }
-      FlowGroup("Recommended", footer: "One per class, e.g. fast, all-round or specialised.", grouped: false) {
-        ForEach(featured) { model in modelRow(model, slot: model.featuredSlot) }
-      }
-      if !installedOthers.isEmpty {
+      let installedFeatured = featured.filter { models.installed.contains($0.id) }
+      let installedAll = installedFeatured + installedOthers
+      if !installedAll.isEmpty {
         FlowGroup("Installed", grouped: false) {
-          ForEach(installedOthers) { model in modelRow(model) }
+          ForEach(installedAll) { model in modelRow(model, slot: model.featuredSlot) }
+        }
+      }
+      let toInstall = featured.filter { !models.installed.contains($0.id) }
+      if !toInstall.isEmpty {
+        FlowGroup("Recommended", footer: "One per class, e.g. fast, all-round or specialised.", grouped: false) {
+          ForEach(toInstall) { model in modelRow(model, slot: model.featuredSlot) }
         }
       }
       LLMModelBrowser(
@@ -160,6 +182,105 @@ struct PostProcessingPageView: View {
         installed: models.installed,
         row: { model in AnyView(modelRow(model)) }
       )
+    }
+  }
+
+  // MARK: Models in use
+
+  private var installedAppModels: [LLMModelDescriptor] {
+    LLMModelCatalog.all(settings: post).filter { models.installed.contains($0.id) && !$0.isEndpoint && !$0.isAppleIntelligence }
+  }
+
+  /// Which installed model runs after each dictation and behind the box button.
+  private var activeModelsGroup: some View {
+    FlowGroup("Active models", footer: installedAppModels.isEmpty ? nil : "★ recommended for this use. Switched on below.") {
+      activeModelRow("After each dictation", systemImage: "wand.and.stars", isOn: post.autoEnabled, selection: binding(\.autoModel), use: .auto)
+      activeModelRow("Dictation Box", systemImage: "text.below.photo", isOn: post.boxButtonEnabled, selection: binding(\.boxModel), use: .box)
+    }
+  }
+
+  private func activeModelRow(
+    _ title: String, systemImage: String, isOn: Bool, selection: Binding<String>, use: LLMModelDescriptor.UseCase
+  ) -> some View {
+    // Without installed models the control itself says what to do.
+    FlowRow(title, caption: installedAppModels.isEmpty ? nil : isOn ? modelHint(for: selection.wrappedValue) : "Off", systemImage: systemImage) {
+      if installedAppModels.isEmpty {
+        Text("Install a model below").flowFont(.callout).foregroundStyle(.tertiary)
+      } else {
+        FlowModelMenu(selection: selection, items: menuItems(current: selection.wrappedValue, use: use))
+      }
+    }
+  }
+
+  /// Installed models grouped by class; a selection that is not installed stays visible.
+  private func menuItems(current: String, use: LLMModelDescriptor.UseCase) -> [FlowModelMenuItem] {
+    var items: [FlowModelMenuItem] = []
+    if current.isEmpty {
+      items.append(FlowModelMenuItem(id: "", title: "Choose a model", section: "Selected"))
+    } else if !models.installed.contains(current) {
+      let name = LLMModelCatalog.descriptor(id: current, settings: post)?.displayName ?? current
+      items.append(FlowModelMenuItem(id: current, title: String(localized: "\(name) (not installed)"), section: "Selected"))
+    }
+    let order = LLMModelCatalog.featuredSlots + ["custom"]
+    let sorted = installedAppModels.sorted { (order.firstIndex(of: Self.classSlot($0)) ?? 9) < (order.firstIndex(of: Self.classSlot($1)) ?? 9) }
+    items += sorted.map { model in
+      var symbols: [String] = []
+      if model.recommendedFor.contains(use) { symbols.append("star.fill") }
+      if LLMModelCatalog.isAccelerated(model, settings: post), models.isAcceleratorInstalled(model) { symbols.append("bolt.fill") }
+      if post.isPromptLookupOn(model.id) { symbols.append("text.magnifyingglass") }
+      let size = model.ramEstimateGB.map { "~\($0.formatted(.number.precision(.fractionLength(1)))) GB RAM" } ?? model.downloadSize
+      return FlowModelMenuItem(id: model.id, title: model.displayName, detail: size, symbols: symbols, section: Self.slotTitle(Self.classSlot(model)))
+    }
+    return items
+  }
+
+  /// Class of a model for grouping: its featured slot, else by family and size.
+  static func classSlot(_ model: LLMModelDescriptor) -> String {
+    if model.isCustom { return "custom" }
+    if let slot = model.featuredSlot { return slot }
+    if model.family.localizedCaseInsensitiveContains("MedGemma") { return "specialized" }
+    if let params = model.parameterBillions, params < 3 { return "compact" }
+    return "allround"
+  }
+
+  // MARK: Storage
+
+  @State private var removingModel: LLMModelDescriptor?
+  /// Text models on disk in all (Storage), measured off the main thread.
+  @State private var textModelsOnDisk: Int64?
+
+  /// Installed text models with their size, so you can decide which ones to remove.
+  @ViewBuilder
+  private var storageGroup: some View {
+    if !installedAppModels.isEmpty {
+      FlowGroup("Storage", footer: "Removing a model frees its files; you can install it again at any time.") {
+        ForEach(installedAppModels) { model in
+          FlowRow(model.displayName, caption: model.downloadSize + (usage(of: model).isEmpty ? "" : " · " + "in use".uiLocalized)) {
+            Button("Remove…") { removingModel = model }
+              .buttonStyle(.flowCompact)
+          }
+        }
+        FlowRow("In all") {
+          Text(textModelsOnDisk.map(StorageUsage.text) ?? "Measuring…".uiLocalized)
+            .flowFont(.callout, monospacedDigit: true)
+            .foregroundStyle(.secondary)
+        }
+      }
+      // Measured once when the page opens and after a model is removed or added.
+      .task(id: installedAppModels.map(\.id)) {
+        textModelsOnDisk = await Task.detached(priority: .utility) { StorageUsage.measure().textModels }.value
+      }
+      .confirmationDialog(
+        String(localized: "Remove \(removingModel?.displayName ?? "")?"),
+        isPresented: Binding(get: { removingModel != nil }, set: { if !$0 { removingModel = nil } })
+      ) {
+        Button("Remove", role: .destructive) {
+          if let model = removingModel { models.remove(model, settings: post) }
+          removingModel = nil
+        }
+      } message: {
+        Text("Frees \(removingModel?.downloadSize ?? ""). You can install it again at any time.")
+      }
     }
   }
 
@@ -184,7 +305,9 @@ struct PostProcessingPageView: View {
         acceleratorOffer = model
       },
       isPromptLookupOn: post.isPromptLookupOn(model.id),
-      onPromptLookup: { setPromptLookup(model, $0) }
+      onPromptLookup: { setPromptLookup(model, $0) },
+      onUseAutomatic: { store.$hexSettings.withLock { $0.postProcessing.autoModel = model.id } },
+      onUseBox: { store.$hexSettings.withLock { $0.postProcessing.boxModel = model.id } }
     )
   }
 
@@ -205,17 +328,6 @@ struct PostProcessingPageView: View {
   }
 
   // MARK: Source
-
-  private var sourceGroup: some View {
-    FlowGroup("Source") {
-      FlowSegmented(selection: Binding(get: { post.source }, set: chooseSource), options: [
-        FlowOption(AISource.app, "App", systemImage: "cpu"),
-        FlowOption(.server, "Server", systemImage: "server.rack"),
-        FlowOption(.appleIntelligence, "Apple Intelligence", systemImage: "apple.intelligence", short: "Apple", compactSymbol: "apple.intelligence"),
-      ])
-      .flowRow("Runs on", caption: sourceCaption)
-    }
-  }
 
   private var sourceCaption: String {
     switch post.source {
@@ -244,7 +356,7 @@ struct PostProcessingPageView: View {
           .buttonStyle(.flowCompact)
       }
       if !state.isAvailable {
-        FlowRow("Recommended", caption: "Until then dictations are inserted without AI.") {
+        FlowRow("Recommended", caption: "Until then dictations are inserted without post-processing.") {
           Button("Use app models") { chooseSource(.app) }
             .buttonStyle(.flowCompact)
         }
@@ -290,6 +402,7 @@ struct PostProcessingPageView: View {
     case "compact": "Compact & fast"
     case "allround": "All-round"
     case "specialized": "Specialised"
+    case "custom": "Custom"
     default: slot
     }
   }
@@ -299,7 +412,7 @@ struct PostProcessingPageView: View {
   private var limitsAndSafetyGroup: some View {
     FlowGroup("Limits & safety") {
       FlowStepperRow(
-        title: "Minimum length for auto-polish",
+        title: "Minimum length for automatic post-processing",
         valueText: String(localized: "\(post.minimumWords) words"),
         value: binding(\.minimumWords),
         range: 1 ... 50
@@ -325,15 +438,12 @@ struct PostProcessingPageView: View {
         range: 60 ... 3_600,
         step: 60
       )
-      Toggle(isOn: binding(\.boxShowsDiffAutomatically)) {
-        FlowLabel("Show comparison automatically in the box")
-      }
       switchRow("Safety check", \.guardEnabled, "Checks numbers, terms, negations and length.")
     }
   }
 
   private var retryGroup: some View {
-    FlowGroup("Second attempt", footer: "If a result fails the check or loops, the AI tries once more and keeps the better one.") {
+    FlowGroup("Second attempt", footer: "If a result fails the check or loops, the text model tries once more and keeps the better one.") {
       Toggle(isOn: binding(\.retry.normalDictation)) {
         FlowLabel("Normal dictation", caption: "Off by default: the result is inserted unseen.")
       }
@@ -344,8 +454,7 @@ struct PostProcessingPageView: View {
 
   private var contextDetailsGroup: some View {
     let context = post.context
-    return FlowGroup("Context analysis", footer: "Names and capitals help without AI too.") {
-      contextToggle("Continue the text", \.continuation, "Matches capitalisation and spacing at the cursor.")
+    return FlowGroup("Context analysis", footer: "Names and capitals help without post-processing too. Spacing and capitals at the cursor: Formatting.") {
       contextToggle("Names and rare words", \.terms, "Keeps spellings already present in the text field.")
       contextToggle("Form of address", \.address, "Matches formal (Sie) or informal (du) tone.")
       contextToggle("Language", \.language, "Follows the language of the surrounding text.")
@@ -359,29 +468,7 @@ struct PostProcessingPageView: View {
         range: ContextSettings.characterRange,
         step: 100
       )
-      contextToggle("Also send nearby text to AI (experimental)", \.sendNearbyText, "Gives the AI direct access to text before the cursor.")
-    }
-  }
-
-  private var memoryGroup: some View {
-    FlowGroup("Memory", footer: "One speech model at a time; the AI model follows this policy.") {
-      FlowPicker(
-        selection: binding(\.unloadPolicy),
-        options: LLMUnloadPolicy.allCases.map { FlowOption($0, $0.displayName) }
-      )
-      .flowRow("Unload the model")
-
-      if post.unloadPolicy == .afterIdle {
-        FlowPicker(
-          selection: binding(\.idleUnloadMinutes),
-          options: [1, 2, 5, 10, 30].map { FlowOption($0, "\($0) min") }
-        )
-        .flowRow("Idle time")
-      }
-
-      Toggle(isOn: binding(\.preloadOnHotkey)) {
-        FlowLabel("Preload when starting dictation")
-      }
+      contextToggle("Also send nearby text to the text model (experimental)", \.sendNearbyText, "Gives the text model direct access to text before the cursor.")
     }
   }
 
@@ -406,14 +493,27 @@ struct PostProcessingPageView: View {
     }
   }
 
-  private var stylesAndCommandModeGroup: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      FlowGroup("Command Mode") {
-        Toggle(isOn: binding(\.commandModeEnabled)) {
-          FlowLabel("Enable Command Mode", caption: "Select text, press the Command Mode shortcut, say what to do.")
-        }
+  private var commandModeGroup: some View {
+    FlowGroup("Command Mode") {
+      Toggle(isOn: binding(\.commandModeEnabled)) {
+        FlowLabel("Enable Command Mode", caption: "Select text, press the Command Mode shortcut (Recording → Global shortcuts), say what to do.")
       }
+    }
+  }
 
+  private var contextGroup: some View {
+    FlowGroup("Context", footer: "Analysed locally, never stored.") {
+      FlowSegmented(selection: contextBinding(\.use), options: [
+        FlowOption(ContextUse.off, "Off"),
+        FlowOption(.appOnly, "App only"),
+        FlowOption(.analyzed, "Analyse"),
+      ])
+      .flowRow("Context from text field")
+    }
+  }
+
+  private var stylesGroup: some View {
+    VStack(alignment: .leading, spacing: 14) {
       VStack(alignment: .leading, spacing: 8) {
         FlowGroup("Styles") {
           ForEach(post.allStyles) { style in
@@ -548,9 +648,9 @@ struct PostProcessingPageView: View {
 
   private func modelHint(for selected: String) -> String? {
     let installed = LLMModelCatalog.all(settings: post).filter { models.installed.contains($0.id) && !$0.isEndpoint && !$0.isAppleIntelligence }
-    if installed.isEmpty { return "No model installed yet; install one above." }
+    if installed.isEmpty { return "No model installed yet; install one below." }
     if selected.isEmpty { return "Choose which installed model to use." }
-    if !models.installed.contains(selected) { return "Not installed; install it above or choose another." }
+    if !models.installed.contains(selected) { return "Not installed; install it below or choose another." }
     return nil
   }
 
@@ -575,7 +675,8 @@ struct PostProcessingPageView: View {
   }
 }
 
-/// One language model in the list: description, chips, install state.
+/// One text model: name with one status, a short description, one line of facts with the
+/// speed-ups as symbols; use, speed-ups and removal in the ⋯ menu, the rest under Details.
 struct LLMModelRow: View {
   let model: LLMModelDescriptor
   var slotTitle: String? = nil
@@ -589,11 +690,10 @@ struct LLMModelRow: View {
   var onAccelerate: (Bool) -> Void = { _ in }
   var isPromptLookupOn = false
   var onPromptLookup: (Bool) -> Void = { _ in }
+  var onUseAutomatic: (() -> Void)?
+  var onUseBox: (() -> Void)?
   @State private var confirmRemove = false
   @State private var showsDetails = false
-  /// Heights of the description in two lines and in full; "Details" appears when they differ.
-  @State private var shownBlurbHeight: CGFloat = 0
-  @State private var fullBlurbHeight: CGFloat = 0
   @Environment(\.flowTheme) private var theme
 
   var body: some View {
@@ -604,52 +704,27 @@ struct LLMModelRow: View {
           .foregroundStyle(theme.accent)
           .tracking(0.6)
       }
+      // Name and actions on one line, the status below it, so the actions never get cut short.
       HStack(alignment: .center, spacing: 8) {
-        Text(model.displayName).flowFont(.headline)
-        if isInstalled {
-          Image(systemName: "checkmark.circle.fill").flowFont(.callout).foregroundStyle(theme.accent).accessibilityLabel("Installed")
-        }
-        ForEach(usedFor, id: \.self) { Badge(text: $0, systemImage: "sparkles", style: .accent) }
+        Text(model.displayName).flowFont(.headline).lineLimit(2)
         Spacer(minLength: 8)
         trailing
+          .fixedSize()
       }
-      HStack(alignment: .top, spacing: 12) {
-        VStack(alignment: .leading, spacing: 2) {
-          Text(model.blurb.uiLocalized)
-            .flowFont(.callout).foregroundStyle(.secondary)
-            .lineLimit(showsDetails ? nil : 2)
-            .fixedSize(horizontal: false, vertical: true)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shownBlurbHeight = $0 }
-            .background(alignment: .topLeading) {
-              Text(model.blurb.uiLocalized)
-                .flowFont(.callout)
-                .fixedSize(horizontal: false, vertical: true)
-                .hidden()
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fullBlurbHeight = $0 }
-            }
-          if showsDetails || fullBlurbHeight > shownBlurbHeight + 1 {
-            Button(showsDetails ? "Less" : "Details") { showsDetails.toggle() }
-              .buttonStyle(.plain)
-              .flowFont(.caption, weight: .medium)
-              .foregroundStyle(theme.accent)
-          }
-        }
-        Spacer(minLength: 0)
-        if !traits.isEmpty { ModelTraits(items: traits).padding(.top, 2) }
+      statusBadge
+      Text(model.blurb.uiLocalized)
+        .flowFont(.callout).foregroundStyle(.secondary)
+        .lineLimit(showsDetails ? nil : 2)
+        .fixedSize(horizontal: false, vertical: true)
+      FlowLayout(spacing: 8) {
+        if !traits.isEmpty { ModelTraits(items: traits) }
+        Text(factsText).flowFont(.caption).foregroundStyle(.secondary)
+        if isInstalled, !model.isEndpoint, !model.isAppleIntelligence { speedUpSymbols }
       }
-      FlowLayout {
-        if model.recommendedFor.contains(.auto) { Badge(text: "Best for automatic", systemImage: "star.fill", style: .accent) }
-        if model.recommendedFor.contains(.box) { Badge(text: "Best for the box", systemImage: "star.fill", style: .accent) }
-        Badge(text: model.variant, systemImage: "square.stack.3d.up")
-        Badge(text: speedText, systemImage: "speedometer")
-        if let params = model.parameterBillions { Badge(text: Self.paramsText(params), systemImage: "cpu") }
-        Badge(text: model.downloadSize, systemImage: "arrow.down.circle")
-        if let ram = model.ramEstimateGB { Badge(text: String(format: "~%.1f GB RAM", ram), systemImage: "memorychip") }
-        Badge(text: model.license, systemImage: "doc.text")
-        if model.experimental { Badge(text: "Experimental", systemImage: "flask") }
-      }
-      if isInstalled, !model.isEndpoint, !model.isAppleIntelligence {
-        accelerationBlock
+      DisclosureGroup(isExpanded: $showsDetails) {
+        detailsGrid.padding(.top, 6)
+      } label: {
+        Text("Details").flowFont(.caption, weight: .medium).foregroundStyle(.secondary)
       }
     }
     .padding(16)
@@ -662,12 +737,76 @@ struct LLMModelRow: View {
     }
   }
 
+  /// One status: what it is used for, else what it is recommended for.
+  @ViewBuilder
+  private var statusBadge: some View {
+    if !usedFor.isEmpty {
+      Badge(text: String(localized: "In use: \(usedFor.map { $0.uiLocalized }.joined(separator: ", "))"), style: .accent)
+    } else if model.recommendedFor.contains(.auto) {
+      Badge(text: "Recommended for automatic use", systemImage: "star.fill")
+    } else if model.recommendedFor.contains(.box) {
+      Badge(text: "Recommended for the box", systemImage: "star.fill")
+    }
+  }
+
+  private var factsText: String {
+    var parts: [String] = []
+    if let params = model.parameterBillions { parts.append(Self.paramsText(params)) }
+    if let ram = model.ramEstimateGB { parts.append("~\(ram.formatted(.number.precision(.fractionLength(1)))) GB RAM") }
+    else { parts.append(model.downloadSize) }
+    if model.experimental { parts.append("Experimental".uiLocalized) }
+    return parts.joined(separator: " · ")
+  }
+
+  /// Drafter and Prompt Lookup as symbols: accent = on, grey = available but off.
+  private var speedUpSymbols: some View {
+    HStack(spacing: 6) {
+      if model.accelerator != nil {
+        Image(systemName: "bolt.fill")
+          .foregroundStyle(isAccelerated ? AnyShapeStyle(theme.accent) : AnyShapeStyle(.tertiary))
+          .help(isAccelerated ? "Drafter on: a small helper model drafts words, same quality, faster." : "Drafter available (⋯ menu).")
+          .accessibilityLabel(isAccelerated ? "Drafter on" : "Drafter off")
+      }
+      Image(systemName: "text.magnifyingglass")
+        .foregroundStyle(isPromptLookupOn ? AnyShapeStyle(theme.accent) : AnyShapeStyle(.tertiary))
+        .help(isPromptLookupOn ? "Prompt Lookup on: uses runs of the dictation as drafts." : "Prompt Lookup available (⋯ menu).")
+        .accessibilityLabel(isPromptLookupOn ? "Prompt Lookup on" : "Prompt Lookup off")
+    }
+    .flowFont(.caption, weight: .semibold)
+  }
+
+  private var detailsGrid: some View {
+    Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 5) {
+      GridRow { Text("Variant").foregroundStyle(.secondary); Text(model.variant) }
+      GridRow { Text("Speed").foregroundStyle(.secondary); Text(speedText.uiLocalized) }
+      GridRow { Text("Download").foregroundStyle(.secondary); Text(model.downloadSize) }
+      if let accelerator = model.accelerator {
+        GridRow {
+          Text("Drafter").foregroundStyle(.secondary)
+          Text("\(accelerator.gain.formatted(.number.precision(.fractionLength(1))))× · +\(Int((accelerator.ramGB * 1024).rounded())) MB")
+        }
+      }
+      GridRow { Text("License").foregroundStyle(.secondary); Text(model.license) }
+    }
+    .flowFont(.caption)
+  }
+
   @ViewBuilder
   private var trailing: some View {
     if let progress {
       ProgressView(value: progress).frame(width: 110)
     } else if isInstalled || onForget != nil {
       Menu {
+        if isInstalled, onUseAutomatic != nil || onUseBox != nil {
+          Menu("Use for") {
+            if let onUseAutomatic { Button("After each dictation", action: onUseAutomatic) }
+            if let onUseBox { Button("Dictation Box", action: onUseBox) }
+            if let onUseAutomatic, let onUseBox {
+              Button("Both") { onUseAutomatic(); onUseBox() }
+            }
+          }
+          Divider()
+        }
         if isInstalled {
           if model.accelerator != nil {
             Toggle(isOn: Binding(get: { isAccelerated }, set: onAccelerate)) { Label("Drafter", systemImage: "bolt") }
@@ -698,40 +837,6 @@ struct LLMModelRow: View {
     }
   }
 
-  /// Acceleration of an installed model: the drafter (if the model has one) and Prompt Lookup,
-  /// gain and memory cost as symbols, the downsides in the help texts.
-  private var accelerationBlock: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      Text("Acceleration").flowFont(.caption, weight: .semibold).foregroundStyle(.secondary)
-      if let accelerator = model.accelerator {
-        accelerationRow(
-          "Drafter", symbol: "bolt", items: [.acceleration(accelerator.gain), .extraMemory(accelerator.ramGB)],
-          isOn: isAccelerated, set: onAccelerate,
-          help: "A small helper model drafts words: same quality, faster. Extra download and memory."
-        )
-      }
-      accelerationRow(
-        "Prompt Lookup", symbol: "text.magnifyingglass", items: [.acceleration(1)],
-        isOn: isPromptLookupOn, set: onPromptLookup,
-        help: "Uses runs of the dictation as drafts. No download or memory; best when the text stays close. A drafter wins when on."
-      )
-    }
-    .padding(.top, 4)
-  }
-
-  private func accelerationRow(
-    _ title: String, symbol: String, items: [ModelTraits.Item], isOn: Bool, set: @escaping (Bool) -> Void, help: String
-  ) -> some View {
-    HStack(alignment: .center, spacing: 10) {
-      Label(title.uiLocalized, systemImage: symbol).flowFont(.callout, weight: .medium)
-      ModelTraits(items: items)
-      Spacer(minLength: 8)
-      Toggle(title.uiLocalized, isOn: Binding(get: { isOn }, set: set))
-        .toggleStyle(.switch).labelsHidden().controlSize(.small)
-        .accessibilityLabel(String(localized: "\(title.uiLocalized) for \(model.displayName)"))
-    }
-    .help(help.uiLocalized)
-  }
 
   /// Speed, wording quality and medical focus as symbols.
   private var traits: [ModelTraits.Item] {
@@ -925,8 +1030,8 @@ struct StyleEditor: View {
   let onSave: (AIStyle) -> Void
   let onRestore: () -> Void
   let onDelete: () -> Void
-  /// Sheet height; snapshots render it taller to show every group.
-  var height: CGFloat = 700
+  /// Sheet height; snapshots render it taller to show every group. nil = 700, limited to the window.
+  var height: CGFloat?
 
   /// Built-in names and descriptions are stored in English and shown in the app's language;
   /// unchanged text stays the English original, so the style does not count as edited.
@@ -1033,7 +1138,7 @@ struct StyleEditor: View {
       }
     }
     .padding(24)
-    .frame(width: 620, height: height)
+    .frame(width: 620, height: height ?? FlowSheet.height(700))
     .background(FlowBackdrop())
     .confirmationDialog("Delete \(style.name)?", isPresented: $confirmDelete) {
       Button("Delete", role: .destructive) { onDelete(); dismiss() }

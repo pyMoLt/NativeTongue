@@ -14,6 +14,8 @@ struct LexiconFeature {
     var learnedCorrections: [LearnedCorrection] = []
     var snippetExamplesAdded = false
     var packs: [LexiconPackInfo] = []
+    /// False until the first load finished; the page shows "Loading…" instead of empty states.
+    var hasLoaded = false
     var searchText = ""
     var selection: Set<LexiconEntry.ID> = []
     var draftTerm = ""
@@ -74,6 +76,7 @@ struct LexiconFeature {
         state.learnedCorrections = user.learnedCorrections
         state.snippetExamplesAdded = user.snippetExamplesAdded
         state.packs = packs
+        state.hasLoaded = true
         let installed = Set(packs.map(\.id))
         state.$hexSettings.withLock { $0.activeLexiconPacks.removeAll { !installed.contains($0) } }
         guard !user.snippetExamplesAdded else { return .none }

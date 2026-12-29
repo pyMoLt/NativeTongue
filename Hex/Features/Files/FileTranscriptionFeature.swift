@@ -423,13 +423,17 @@ struct FileTranscriptionFeature {
       case let .export(id, format):
         guard let job = state.jobs[id: id], !job.segments.isEmpty else { return .none }
         let title = job.url.deletingPathExtension().lastPathComponent
-        let content = TranscriptExporter.export(job.segments, format: format, speakerNames: job.shownSpeakerNames, title: title)
+        let content = TranscriptExporter.export(
+          job.segments, format: format, speakerNames: job.shownSpeakerNames, title: title, subtitleLayout: state.hexSettings.subtitleLayout
+        )
         return Self.save(content, suggestedName: "\(title).\(format.fileExtension)", fileExtension: format.fileExtension)
 
       case let .copy(id, format):
         guard let job = state.jobs[id: id], !job.segments.isEmpty else { return .none }
         let title = job.url.deletingPathExtension().lastPathComponent
-        let content = TranscriptExporter.export(job.segments, format: format, speakerNames: job.shownSpeakerNames, title: title)
+        let content = TranscriptExporter.export(
+          job.segments, format: format, speakerNames: job.shownSpeakerNames, title: title, subtitleLayout: state.hexSettings.subtitleLayout
+        )
         return .run { [pasteboard] _ in await pasteboard.copy(content) }
 
       case let .exportAI(id, markdown):
@@ -443,12 +447,12 @@ struct FileTranscriptionFeature {
         guard let job = state.jobs[id: id], !job.segments.isEmpty else { return .none }
         let post = state.hexSettings.postProcessing
         guard post.isAIAvailable else {
-          state.errorMessage = "Turn on AI post-processing first (AI Post-Processing page)."
+          state.errorMessage = "Turn on post-processing first (Post-Processing page)."
           return .none
         }
         let modelID = post.effectiveModelID(post.boxModel.isEmpty ? post.autoModel : post.boxModel)
         guard let model = LLMModelCatalog.descriptor(id: modelID, settings: post), llm.isInstalled(model) else {
-          state.errorMessage = "Choose an installed model under AI Post-Processing → Dictation Box."
+          state.errorMessage = "Choose an installed model under Post-Processing → Active models."
           return .none
         }
         let ownInstruction = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -490,7 +494,7 @@ struct FileTranscriptionFeature {
           state.jobs[id: id]?.ai?.text = ai
           state.jobs[id: id]?.ai?.note = outcome.issues.first.map { "⚠︎ \($0.explanation)" }
         } else {
-          state.jobs[id: id]?.ai?.note = outcome.notice.map { "⚠︎ " + $0 } ?? "⚠︎ AI post-processing failed – transcript unchanged."
+          state.jobs[id: id]?.ai?.note = outcome.notice.map { "⚠︎ " + $0 } ?? "⚠︎ Post-processing failed – transcript unchanged."
         }
         return .send(.persist)
 

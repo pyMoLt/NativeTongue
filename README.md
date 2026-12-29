@@ -61,17 +61,17 @@ NativeTongue grew out of [Hex](https://github.com/kitlangton/Hex) by Kit Langton
 ## Features in Detail
 
 ### Dictation, Commands &amp; Shortcuts
-- **Flexible triggers:** Hold the key to talk, double-tap to lock, or tap to toggle. The stop key (`Esc` or `⌘.`) first stops a running AI step and inserts what you said; a second press cancels the dictation.
+- **Flexible triggers:** Hold the key to talk, double-tap to lock (with an adjustable double-tap speed), or tap to toggle. The stop key (`Esc` or `⌘.`) first stops a running post-processing step and inserts what you said; a second press cancels the dictation.
 - **Spoken commands (German &amp; English):** New paragraph, delete that, scratch that, formatting, self-corrections (*"no, I mean …"*), numbers, units, times, dates, currencies, ordinals, and reusable text snippets.
 - **Dictation Box:** Review, edit, format, and optionally run AI styles side-by-side before pasting into the target app; supports Standard, Compact, and Minimal looks plus the **Tape** style: an audio waveform to jump back, listen, re-record any passage or range, and re-transcribe with another model (audio stays in memory and is deleted after insert, discard or quit).
-- **Two-stage shortcuts &amp; HUD:** Fast shortcuts inside the menu bar panel (`⌘1`–`⌘3` modes, `⌘C` copy, `⌘D` Dictation Box, `⌘O` Files, `⌘Y` History, `⌘E` unload model) plus opt-in global shortcuts with conflict detection and a subtle click-through glass HUD pill.
+- **Two-stage shortcuts &amp; HUD:** Fast shortcuts inside the menu bar panel (`⌘1`–`⌘3` modes, `⌘C` copy, `⌘D` Dictation Box, `⌘O` Files, `⌘Y` History, `⌘E` unload models) plus opt-in global shortcuts with conflict detection and a subtle click-through glass HUD pill.
 
 ### Personal Vocabulary &amp; App Profiles
 - **Vocabulary &amp; Quick-Learn:** Personal dictionary with aliases, phonetic hints, domain word packs, and one-click **Add to Vocabulary** directly from History, the menu bar panel, or Dictation Box edits.
 - **Native vocabulary boosting:** Optional offline CTC vocabulary booster for Parakeet (`Models → Advanced`) and zero-overhead shallow-fusion biasing for Nemotron 3.5 Streaming.
 - **Profiles per app:** Built-in *General*, *Mail*, *Coding*, *AI prompt*, and *Medical* profiles (plus custom profiles) automatically switch dictation mode, vocabulary, AI style, and text-field context by frontmost app.
 
-### AI Post-Processing *(optional, off by default)*
+### Post-Processing *(optional, off by default)*
 - **11 built-in styles:** *Clean up*, *Clean sentences*, *Rewrite as task*, *Key facts*, *E-mail*, *Short message*, *Note*, *Prompt*, *Meeting minutes*, *Formal text*, and *Translate DE ↔ EN* — compact rule blocks with examples for small local models, plus custom styles and **Command Mode** on selected text.
 - **Where it runs:** models in the app, a server on your Mac (several profiles; only addresses on this Mac are accepted) or Apple Intelligence on the device. Each source shows only its own settings.
 - **Long texts:** each style works on the whole text, section by section, collects points or sorts under headings. Texts split at paragraphs and speech pauses; every section is checked on its own, and a server can write several sections at once.
@@ -85,14 +85,15 @@ NativeTongue grew out of [Hex](https://github.com/kitlangton/Hex) by Kit Langton
 - **Exports &amp; persistence:** Export as `.txt`, `.md`, Markdown with timestamps, `.srt`, `.vtt`, or AI summaries; completed transcripts stay saved locally until cleared.
 
 ### Performance &amp; Activity
-- **Performance tab:** *Low Energy*, *Balanced* or *Max* plus *Auto*, a view of this Mac (chip, memory, recommended workers), per-mode *Advanced* settings and an optional GPU power limit; a live system view runs only while the window is visible.
-- **Overview:** mode switch, the loaded speech and AI models with a live unload countdown and one-click unload, and local 14-day word and duration charts.
+- **Performance tab:** *Low Energy*, *Balanced* or *Max* plus *Auto*, **Memory** for the speech and text model in one place (also on Models and Post-Processing), a view of this Mac, per-mode *Advanced* settings and an optional GPU power limit; a live system view runs only while the window is visible.
+- **Overview:** mode switch, the loaded speech model and the text model in use (in the app, Apple Intelligence or a server on your Mac) with a live unload countdown, the last dictation or streaming session with its numbers, and local 14-day word and duration charts.
+- **Storage:** what models, history recordings and caches take, *Clear caches* and *Delete history…* by time range (General).
 
 ---
 
 ## Supported Models
 
-The **Models** and **AI Post-Processing** pages highlight curated recommendations upfront and keep the full catalog organized in filterable categories (size, memory, speed, runtime). Models download **only** when you click **Install**, and at most one speech model stays loaded in memory.
+The **Models** and **Post-Processing** pages highlight curated recommendations upfront and keep the full catalog organized in filterable categories (size, memory, speed, runtime). Models download **only** when you click **Install**, and at most one speech model stays loaded in memory.
 
 ### Speech Recognition &amp; Diarization
 
@@ -108,7 +109,7 @@ The **Models** and **AI Post-Processing** pages highlight curated recommendation
 | **Offline VBx Diarizer** | FluidAudio · Core ML | Model-independent speaker separation for Files (~22 MB) |
 | **Apple SpeechAnalyzer** | Apple Speech | Zero extra model download |
 
-### AI Post-Processing
+### Post-Processing
 - **In the app (`mlx-swift-lm`):** **Qwen 3.5** (0.8B–4B, recommended: 4B NVFP4), **Gemma 4** (E2B, E4B, 12B, 26B-A4B, incl. quantization-aware builds), **MedGemma 2** (E4B, 26B-A4B), **Liquid LFM2.5 / LFM3**, **MiniCPM5**, **Granite**, **Llama 3.2**, **Ministral 3**, **EuroLLM** and **Salamandra**, with optional drafter models for Gemma and Qwen.
 - **Servers on your Mac:** any OpenAI-compatible server on `localhost` (oMLX, LM Studio, Ollama and others).
 - **Apple Intelligence** *(experimental)*: Apple's on-device Foundation Models, no download.
@@ -176,6 +177,7 @@ scripts/build-dist.sh
 
 | Version | Highlights |
 |---|---|
+| **3.6.2** | Settings reorganised (one home per setting, Memory in one place, Storage, Formatting), clearer model cards, Overview with the text model in use and the last run, speech model unload fixed, continuous sidebar, selectable app and menu bar icons |
 | **3.6** | Performance tab (*Low Energy / Balanced / Max*) with optional GPU power limit, AI sources (app, server on your Mac, Apple Intelligence), long texts in every style, per-style safety check with a second attempt, AI time limits and stop key, sampling and acceleration per AI model, new Gemma 4 / MedGemma 2 26B and MiniCPM5 models, resizable sidebar, quick-start setup, German interface |
 | **3.5** | Refined Flow UI, Performance profile (*Balanced / Auto / Max*) &amp; Activity dashboard, Cohere 2 word timestamps &amp; Literal tuning, native Swift `WhisperMLX` port, FluidAudio 0.18.5 (VBx diarization &amp; vocabulary boosting), WhisperKit 1.1.1, MLX 0.33, overhauled Files tab, LLM prompt KV-cache &amp; Max-speed Prompt Lookup speculative decoding, LFM3 / MedGemma 2 &amp; filterable model catalogs, menu bar drag-and-drop, two-stage shortcuts, glass HUD, and Quick-Learn |
 | **3.3** | Cohere Transcribe 2 and Transcribe 2 Nano (MLX + experimental macOS 27 Core AI Nano) |

@@ -32,7 +32,7 @@ struct AIDiffTextView: NSViewRepresentable {
       // Changes keep their own colors; links only change the pointer.
       textView.linkTextAttributes = [.cursor: NSCursor.pointingHand]
       textView.delegate = context.coordinator
-      textView.setAccessibilityLabel(String(localized: "AI changes"))
+      textView.setAccessibilityLabel(String(localized: "Changes"))
     }
     return scroll
   }
@@ -91,7 +91,7 @@ struct AIDiffTextView: NSViewRepresentable {
       }
       let start = result.length
       if reverted.contains(change) {
-        let tip = String(localized: "Original kept · click to use the AI version")
+        let tip = String(localized: "Original kept · click to use the processed version")
         append(piece.original, [
           .foregroundColor: NSColor.labelColor, .link: link, .toolTip: tip,
           .underlineStyle: NSUnderlineStyle.single.rawValue | NSUnderlineStyle.patternDot.rawValue,

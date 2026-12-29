@@ -1,6 +1,7 @@
 import Dependencies
 import DependenciesMacros
 import Foundation
+import os
 import HexCore
 import LocalLLM
 import Sharing
@@ -35,10 +36,11 @@ struct PolishRequest: Sendable {
 }
 
 extension PerformanceSettings {
-  /// Engine options for one job: prompt cache, prefill step, 8-bit cache and memory policy.
+  /// Engine options for one job: prompt cache (always reused: it made the first word faster),
+  /// prefill step, 8-bit cache and memory policy.
   func llmOptions(onACPower: Bool, inputCharacters: Int) -> LocalLLMGenerationOptions {
     LocalLLMGenerationOptions(
-      reusePromptPrefix: llmPromptKVCache,
+      reusePromptPrefix: true,
       prefillStepSize: resolvedPrefillStepSize(onACPower: onACPower),
       kvBits: resolvedQuantizedKVCache(inputCharacters: inputCharacters) ? 8 : nil,
       lowMemoryMode: resolvedLLMLowMemoryMode(onACPower: onACPower),
@@ -69,9 +71,9 @@ enum PolishFailure: Error, LocalizedError {
 
   var errorDescription: String? {
     switch self {
-    case .modelNotInstalled: String(localized: "The selected AI model is not installed.")
-    case .timedOut: String(localized: "The AI model took too long.")
-    case .reasoningOnly: String(localized: "The AI model returned only its reasoning.")
+    case .modelNotInstalled: String(localized: "The selected text model is not installed.")
+    case .timedOut: String(localized: "The text model took too long.")
+    case .reasoningOnly: String(localized: "The text model returned only its reasoning.")
     }
   }
 }
@@ -192,6 +194,20 @@ extension DependencyValues {
   }
 }
 
+/// When the last request to the local server ended and whether it worked (Overview card).
+/// In memory only; nothing is stored and the server is never asked just for this.
+enum LLMServerStatus {
+  struct Last: Equatable, Sendable {
+    var date: Date
+    var succeeded: Bool
+  }
+
+  private static let lock = OSAllocatedUnfairLock<Last?>(initialState: nil)
+
+  static func record(succeeded: Bool) { lock.withLock { $0 = Last(date: Date(), succeeded: succeeded) } }
+  static var last: Last? { lock.withLock { $0 } }
+}
+
 /// Owns the loaded language model and its memory policy
 /// (after each task / after idle time / keep loaded).
 actor LLMHost {
@@ -306,7 +322,9 @@ actor LLMHost {
       let elapsed = Date().timeIntervalSince(started)
       @Dependency(\.usageStats) var usageStats
       await usageStats.recordPolish()
-      await usageStats.recordRun(LastRunMetric(timestamp: Date(), kind: .llm, modelName: descriptor.id, elapsedSeconds: elapsed))
+      await usageStats.recordRun(LastRunMetric(
+        timestamp: Date(), kind: .llm, modelName: descriptor.id, elapsedSeconds: elapsed, words: UsageStats.wordCount(of: original)
+      ))
       llmLogger.notice("AI post-processing finished; style=\(request.style.isBuiltIn ? request.style.id : "custom") issues=\(issues.count)")
       let useAI = issues.isEmpty || keepAIResultOnIssues
       return PolishOutcome(text: useAI ? ai : original, original: original, aiText: ai, issues: issues, failed: false)
@@ -336,12 +354,17 @@ actor LLMHost {
       guard !Task.isCancelled else { return nil }
       @Dependency(\.usageStats) var usageStats
       await usageStats.recordPolish()
-      await usageStats.recordRun(LastRunMetric(timestamp: Date(), kind: .llm, modelName: LLMModelCatalog.endpointModelID, elapsedSeconds: Date().timeIntervalSince(started)))
+      await usageStats.recordRun(LastRunMetric(
+        timestamp: Date(), kind: .llm, modelName: LLMModelCatalog.endpointModelID,
+        elapsedSeconds: Date().timeIntervalSince(started), words: UsageStats.wordCount(of: request.text)
+      ))
       llmLogger.notice("AI post-processing finished on the local server; issues=\(issues.count)")
+      LLMServerStatus.record(succeeded: true)
       let useAI = issues.isEmpty || keepAIResultOnIssues
       return PolishOutcome(text: useAI ? ai : original, original: original, aiText: ai, issues: issues, failed: false)
     } catch {
       llmLogger.error("Local server failed: \(error.localizedDescription, privacy: .private)")
+      if !(error is CancellationError) { LLMServerStatus.record(succeeded: false) }
       return nil
     }
   }
@@ -776,24 +799,29 @@ actor LLMHost {
   private func endJob(_ settings: PostProcessingSettings, afterPreload: Bool) {
     activeJobs = max(0, activeJobs - 1)
     guard activeJobs == 0 else { return }
-    let delay: Duration
-    let modeMinutes = Self.performance(for: nil).resolvedLLMUnloadMinutes(onACPower: PowerSourceMonitor.shared.isOnACPower)
-    switch (settings.unloadPolicy, modeMinutes) {
-    case (_, 0?):
-      return
-    case (.afterEachTask, _):
-      // The stricter memory setting wins over the mode's delay.
-      if afterPreload { return }
-      delay = .zero
-    case let (_, minutes?):
-      delay = idleDelayForTesting ?? .seconds(minutes * 60)
-    case (.never, nil):
-      return
-    case (.afterIdle, nil):
-      delay = idleDelayForTesting ?? .seconds(max(settings.idleUnloadMinutes, 1) * 60)
-    }
+    let lowEnergyMinutes = Self.performance(for: nil).resolvedLLMUnloadMinutes(onACPower: PowerSourceMonitor.shared.isOnACPower)
+    guard let minutes = Self.unloadDelayMinutes(
+      policy: settings.unloadPolicy, idleMinutes: settings.idleUnloadMinutes,
+      lowEnergyMinutes: lowEnergyMinutes, afterPreload: afterPreload
+    ) else { return }
+    let delay: Duration = minutes == 0 ? .zero : idleDelayForTesting ?? .seconds(minutes * 60)
     idleTimer.schedule(after: delay) { [weak self] generation in
       await self?.unloadIfIdle(generation: generation)
+    }
+  }
+
+  /// Minutes until the text model unloads after the last job: nil = stays loaded, 0 = at once.
+  /// The Low Energy delay (`lowEnergyMinutes`) can only shorten the memory setting. A hotkey
+  /// preload with "after each task" keeps the model for the dictation that follows.
+  static func unloadDelayMinutes(policy: LLMUnloadPolicy, idleMinutes: Int, lowEnergyMinutes: Int?, afterPreload: Bool) -> Int? {
+    switch policy {
+    case .afterEachTask:
+      return afterPreload ? nil : 0
+    case .never:
+      return lowEnergyMinutes
+    case .afterIdle:
+      let own = max(idleMinutes, 1)
+      return lowEnergyMinutes.map { min($0, own) } ?? own
     }
   }
 

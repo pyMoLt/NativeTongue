@@ -266,7 +266,7 @@ final class PostProcessingTests: XCTestCase {
   }
 
   func testBoxAIWithoutInstalledSelectionDoesNotSwitchModels() async {
-    for (selected, message) in [("", "No AI model selected"), ("qwen35-4b-4bit", "not installed")] {
+    for (selected, message) in [("", "No text model selected"), ("qwen35-4b-4bit", "not installed")] {
       var hexSettings = HexSettings()
       hexSettings.postProcessing.enabled = true
       hexSettings.postProcessing.boxModel = selected

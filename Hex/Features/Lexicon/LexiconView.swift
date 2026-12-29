@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 struct LexiconView: View {
   @Bindable var store: StoreOf<LexiconFeature>
+  @Environment(\.flowTheme) private var theme
 
   var body: some View {
     FlowPage("Vocabulary", subtitle: "Your terms and word packs fix spelling and misrecognitions", symbol: "character.book.closed") {
@@ -37,7 +38,7 @@ struct LexiconView: View {
   // MARK: User lexicon
 
   private var userLexiconSection: some View {
-    FlowGroup(String(localized: "Your terms · \(store.userEntries.count)"), footer: "Variants are always replaced, similar words only with “Auto”.", grouped: false) {
+    FlowGroup(store.hasLoaded ? String(localized: "Your terms · \(store.userEntries.count)") : "Your terms".uiLocalized, footer: "Variants are always replaced, similar words only with “Auto”.", grouped: false) {
       HStack(spacing: 8) {
         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
         TextField("Search your terms", text: $store.searchText)
@@ -82,37 +83,69 @@ struct LexiconView: View {
       .flowPanel()
       .onDeleteCommand { store.send(.deleteSelected) }
 
-      HStack(spacing: 8) {
-        TextField("Term (e.g. SwiftUI)", text: $store.draftTerm)
-          .flowField()
-          .onSubmit { store.send(.addDraft) }
-        TextField("Variants (comma-sep.)", text: $store.draftAliases)
-          .flowField()
-          .onSubmit { store.send(.addDraft) }
-        FlowPicker(
-          selection: $store.draftProfile,
-          options: [FlowOption(ASRProfile?.none, "All profiles")] + ASRProfile.allCases.map { FlowOption(Optional($0), Self.profileName($0)) },
-          width: 118
-        )
-        Button {
-          store.send(.addDraft)
-        } label: {
-          Label("Add", systemImage: "plus")
+      // One line while both fields keep their full hint; otherwise the controls move below them.
+      let fieldWidth = 180 * max(1, theme.textScale)
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 8) {
+          draftFields(minWidth: fieldWidth)
+          draftControls
         }
-        .buttonStyle(.flowPrimary)
-        .disabled(store.draftTerm.trimmingCharacters(in: .whitespaces).isEmpty)
-        Button(role: .destructive) {
-          store.send(.deleteSelected)
-        } label: {
-          Image(systemName: "trash")
-            .frame(width: 16, height: 14)
+        VStack(alignment: .trailing, spacing: 8) {
+          HStack(spacing: 8) { draftFields(minWidth: nil) }
+          draftControls
         }
-        .buttonStyle(.flow)
-        .disabled(store.selection.isEmpty)
-        .help("Remove selected term")
-        .accessibilityLabel("Remove selected term")
       }
     }
+  }
+
+  private func draftFields(minWidth: CGFloat?) -> some View {
+    Group {
+      TextField("Term (e.g. SwiftUI)", text: $store.draftTerm)
+        .flowField()
+        .frame(minWidth: minWidth)
+        .onSubmit { store.send(.addDraft) }
+      TextField("Variants (comma-sep.)", text: $store.draftAliases)
+        .flowField()
+        .frame(minWidth: minWidth)
+        .onSubmit { store.send(.addDraft) }
+    }
+  }
+
+  private var draftControls: some View {
+    HStack(spacing: 8) {
+      FlowPicker(
+        selection: $store.draftProfile,
+        options: [FlowOption(ASRProfile?.none, "All profiles")] + ASRProfile.allCases.map { FlowOption(Optional($0), Self.profileName($0)) },
+        width: 118
+      )
+      Button {
+        store.send(.addDraft)
+      } label: {
+        Label("Add", systemImage: "plus")
+      }
+      .buttonStyle(.flowPrimary)
+      .disabled(store.draftTerm.trimmingCharacters(in: .whitespaces).isEmpty)
+      Button(role: .destructive) {
+        store.send(.deleteSelected)
+      } label: {
+        Image(systemName: "trash")
+          .frame(width: 16, height: 14)
+      }
+      .buttonStyle(.flow)
+      .disabled(store.selection.isEmpty)
+      .help("Remove selected term")
+      .accessibilityLabel("Remove selected term")
+    }
+  }
+
+  /// Shown while terms, snippets and word packs are read for the first time.
+  private var loadingRow: some View {
+    HStack(spacing: 8) {
+      ProgressView().controlSize(.small)
+      Text("Loading…").flowFont(.callout).foregroundStyle(.secondary)
+    }
+    .padding(FlowMetrics.rowInsets)
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   // MARK: Snippets
@@ -120,7 +153,9 @@ struct LexiconView: View {
   private var snippetsSection: some View {
     VStack(alignment: .leading, spacing: 8) {
       FlowGroup("Snippets", footer: "Say the trigger with a short pause around it.", grouped: store.snippets.isEmpty) {
-        if store.snippets.isEmpty {
+        if !store.hasLoaded {
+          loadingRow
+        } else if store.snippets.isEmpty {
           FlowEmptyState(symbol: "text.badge.plus", title: "No snippets yet", message: "Expand short spoken triggers into reusable text.")
         } else {
           ForEach(store.snippets) { snippet in
@@ -176,7 +211,9 @@ struct LexiconView: View {
   private var packsSection: some View {
     VStack(alignment: .leading, spacing: 8) {
       FlowGroup("Word packs", footer: "Word lists for suggestions and corrections, on this Mac.") {
-        if store.packs.isEmpty {
+        if !store.hasLoaded {
+          loadingRow
+        } else if store.packs.isEmpty {
           FlowEmptyState(symbol: "books.vertical", title: "No word packs yet", message: "Import word pack JSON files to add domain terms.")
         } else {
           ForEach(store.packs) { pack in
@@ -224,6 +261,12 @@ struct LexiconView: View {
       )) {
         FlowLabel("Automatically correct domain terms in Literal mode",
                   caption: "Replaces clearly misheard terms, underlined in the box.")
+      }
+      Toggle(isOn: Binding(
+        get: { store.hexSettings.streaming.lexiconCorrection },
+        set: { value in store.$hexSettings.withLock { $0.streaming.lexiconCorrection = value } }
+      )) {
+        FlowLabel("Apply corrections while streaming", caption: "Misrecognition replacements from your terms, live.")
       }
     }
   }

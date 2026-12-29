@@ -33,16 +33,16 @@ public struct PolishGuardIssue: Equatable, Sendable {
 	/// Short text for tooltips in the dictation box.
 	public var explanation: String {
 		switch kind {
-		case .empty: "The AI returned no text."
-		case .lengthChanged: "The AI changed the length a lot."
+		case .empty: "The text model returned no text."
+		case .lengthChanged: "The text model changed the length a lot."
 		case .numberChanged: String(localized: "Number changed: \(detail)")
 		case .termChanged: String(localized: "Term changed: \(detail)")
 		case .negationChanged: "A negation was added or removed."
 		case .codeChanged: String(localized: "Code or file name changed: \(detail)")
-		case .repetition: "The AI repeated itself."
-		case .metaAnswer: "The AI answered about the text instead of returning it."
-		case .languageChanged: "The AI answered in another language."
-		case .notTranslated: "The AI did not translate the text."
+		case .repetition: "The text model repeated itself."
+		case .metaAnswer: "The text model answered about the text instead of returning it."
+		case .languageChanged: "The text model answered in another language."
+		case .notTranslated: "The text model did not translate the text."
 		}
 	}
 }

@@ -18,7 +18,8 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
   private let popover: NSPopover
   private var dropView: StatusBarInteractionView?
   private var observers: [NSObjectProtocol] = []
-  private var currentImageName = ""
+  private(set) var currentImageName = ""
+  private(set) var currentAppIcon: AppIconChoice?
   private var isStopped = false
 
   init(store: StoreOf<AppFeature>, mainWindow: @escaping () -> NSWindow? = { nil }, openSettings: @escaping () -> Void) {
@@ -55,6 +56,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     })
 
     observeStatusIcon()
+    observeAppIcon()
   }
 
   deinit {
@@ -166,8 +168,8 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     fileItem.target = self
     menu.addItem(fileItem)
 
-    if store.modelStatus.loadedModel != nil {
-      let unloadItem = NSMenuItem(title: String(localized: "Unload Speech Model"), action: #selector(unloadSpeechModel), keyEquivalent: "")
+    if store.modelStatus.loadedModel != nil || store.activity.llm.modelID != nil {
+      let unloadItem = NSMenuItem(title: String(localized: "Unload Models"), action: #selector(unloadModels), keyEquivalent: "")
       unloadItem.target = self
       menu.addItem(unloadItem)
     }
@@ -215,8 +217,8 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     openSettings()
   }
 
-  @objc private func unloadSpeechModel() {
-    store.send(.unloadModel)
+  @objc private func unloadModels() {
+    store.send(.unloadAllModels)
   }
 
   @objc private func openHistoryTab() {
@@ -247,9 +249,10 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
   private func observeStatusIcon() {
     guard !isStopped else { return }
     let imageName = withObservationTracking {
-      if store.transcription.isRecording || store.transcription.isStreaming { return "MenuBarRecording" }
-      if store.transcription.isTranscribing { return "MenuBarProcessing" }
-      return store.hexSettings.dictationMode == .literal ? "MenuBarLiteral" : "MenuBarIdle"
+      let icon = store.hexSettings.appearance.menuBarIcon
+      if store.transcription.isRecording || store.transcription.isStreaming { return icon.assetName(.recording) }
+      if store.transcription.isTranscribing { return icon.assetName(.processing) }
+      return icon.assetName(store.hexSettings.dictationMode == .literal ? .literal : .idle)
     } onChange: { [weak self] in
       Task { @MainActor [weak self] in
         self?.observeStatusIcon()
@@ -262,6 +265,22 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         statusItem.button?.image = image
       }
     }
+  }
+
+  /// Dock and app switcher icon (Appearance → Icons); the standard choice restores the bundle's
+  /// icon. Finder and Launchpad always show the bundle's icon.
+  private func observeAppIcon() {
+    guard !isStopped else { return }
+    let choice = withObservationTracking {
+      store.hexSettings.appearance.appIcon
+    } onChange: { [weak self] in
+      Task { @MainActor [weak self] in
+        self?.observeAppIcon()
+      }
+    }
+    guard choice != currentAppIcon else { return }
+    currentAppIcon = choice
+    NSApp.applicationIconImage = choice.assetName.flatMap { NSImage(named: $0) }
   }
 
   private func resolvedAppearance(for scheme: AppearanceColorScheme) -> NSAppearance? {

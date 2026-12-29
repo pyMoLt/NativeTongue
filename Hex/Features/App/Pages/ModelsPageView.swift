@@ -2,9 +2,9 @@ import ComposableArchitecture
 import HexCore
 import SwiftUI
 
-/// Models page: active model assignment per mode, curated model cards with
-/// public benchmarks, and an expandable Advanced section for memory, Whisper
-/// decoding, vocabulary biasing and experimental models.
+/// Models page: active model per mode (and for Low Energy), model cards with public
+/// benchmarks, installed models with their size, and Advanced: memory (also under
+/// Performance), Whisper decoding and vocabulary biasing.
 struct ModelsPageView: View {
   @Bindable var store: StoreOf<ModelDownloadFeature>
   /// Minutes after which an idle speech model is unloaded (0 = never).
@@ -15,6 +15,10 @@ struct ModelsPageView: View {
   @State private var ctcInstallProgress: Double?
   @State private var ctcInstallError: String?
   @State private var ctcInstalledTick = 0
+  @State private var lowEnergyModelInstalled: Bool?
+  @State private var removing: LocalASRModelDescriptor?
+  /// Speech models on disk in all (Storage), measured off the main thread.
+  @State private var speechModelsOnDisk: Int64?
 
   private var recommendedModels: [LocalASRModelDescriptor] {
     LocalASRModelFilter.recommendedIDs.compactMap { id in LocalASRModelCatalog.bundled.first { $0.internalName == id } }
@@ -69,33 +73,21 @@ struct ModelsPageView: View {
           installed: Set(LocalASRModelCatalog.bundled.filter(isInstalled).map(\.internalName))
         ) { model in AnyView(modelCard(for: model)) }
 
-        FlowAdvancedSection("Advanced", subtitle: "Memory, Whisper decoding, vocabulary biasing") {
-          FlowGroup("Memory & decoding", footer: "Unloading frees memory; the model reloads when needed.") {
-            FlowPicker(
-              selection: idleUnloadMinutes,
-              options: [
-                FlowOption(0, "Never"),
-                FlowOption(2, "After 2 minutes"),
-                FlowOption(5, "After 5 minutes"),
-                FlowOption(10, "After 10 minutes"),
-                FlowOption(30, "After 30 minutes"),
-              ]
-            )
-            .flowRow("Unload an idle model")
+        storageGroup
 
-            Toggle(isOn: Binding(
+        FlowAdvancedSection("Advanced", subtitle: "Memory, Whisper decoding, vocabulary biasing") {
+          FlowGroup("Memory", footer: "Also under Performance → Memory. Unloading frees memory; the model loads again when needed.") {
+            SpeechUnloadRow(minutes: idleUnloadMinutes)
+            PrepareSpeechRow(isOn: Binding(
               get: { store.hexSettings.prewarmOnModeSwitch },
               set: { value in store.$hexSettings.withLock { $0.prewarmOnModeSwitch = value } }
-            )) {
-              FlowLabel(
-                "Pre-warm model on mode switch",
-                caption: "Loads the Normal or Literal model when you switch modes."
-              )
-            }
+            ))
+          }
 
+          FlowGroup("Whisper") {
             Toggle(isOn: whisperGapFill) {
               FlowLabel(
-                "Whisper: decode skipped passages again",
+                "Decode skipped passages again",
                 caption: "Re-reads passages Whisper sometimes skips after pauses."
               )
             }
@@ -129,6 +121,54 @@ struct ModelsPageView: View {
     .task {
       if store.availableModels.isEmpty { store.send(.fetchModels) }
     }
+    .task(id: store.hexSettings.performance.lowEnergyASRModel) {
+      await LowEnergySpeechModel.refresh(store.hexSettings.performance.lowEnergyASRModel)
+      lowEnergyModelInstalled = store.hexSettings.performance.lowEnergyASRModel.flatMap(LowEnergySpeechModel.isInstalled)
+    }
+    .confirmationDialog(
+      String(localized: "Remove \(removing?.displayName ?? "")?"),
+      isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })
+    ) {
+      Button("Remove", role: .destructive) {
+        if let model = removing { store.send(.deleteModel(model.internalName)) }
+        removing = nil
+      }
+    } message: {
+      Text("Frees \(removing?.storageSize ?? ""). You can reinstall it at any time.")
+    }
+  }
+
+  // MARK: Storage
+
+  /// Installed models with their size, so you can decide which ones to remove.
+  @ViewBuilder
+  private var storageGroup: some View {
+    let installed = LocalASRModelCatalog.bundled.filter(isInstalled)
+    if !installed.isEmpty {
+      FlowGroup("Storage", footer: "Sizes as installed. Removing a model frees its files; you can install it again at any time.") {
+        ForEach(installed) { model in
+          FlowRow(Self.shortName(model), caption: model.storageSize + (isActive(model) ? " · " + "in use".uiLocalized : "")) {
+            Button("Remove…") { removing = model }
+              .buttonStyle(.flowCompact)
+          }
+        }
+        FlowRow("In all") {
+          Text(speechModelsOnDisk.map(StorageUsage.text) ?? "Measuring…".uiLocalized)
+            .flowFont(.callout, monospacedDigit: true)
+            .foregroundStyle(.secondary)
+        }
+      }
+      // Measured once when the page opens and after a model is removed or added.
+      .task(id: installed.map(\.internalName)) {
+        speechModelsOnDisk = await Task.detached(priority: .utility) { StorageUsage.measure().speechModels }.value
+      }
+    }
+  }
+
+  private func isActive(_ model: LocalASRModelDescriptor) -> Bool {
+    let settings = store.hexSettings
+    return [settings.selectedModel, settings.model(for: .literal), settings.model(for: .streaming), settings.performance.lowEnergyASRModel ?? ""]
+      .contains(model.internalName)
   }
 
   @ViewBuilder
@@ -183,18 +223,17 @@ struct ModelsPageView: View {
   // MARK: Active models per mode
 
   private var activeModelsGroup: some View {
-    FlowGroup("Active models", footer: recommendationsSummary) {
+    FlowGroup("Active models", footer: "★ recommended for this mode. One speech model is loaded at a time; a mode with another model swaps it.") {
       FlowRow("Normal", caption: "Natural text for everyday dictation", systemImage: "waveform") {
         if installedBatchModels.isEmpty {
           Text("Install a model below").flowFont(.callout).foregroundStyle(.tertiary)
         } else {
-          FlowPicker(
+          FlowModelMenu(
             selection: Binding(
               get: { store.hexSettings.selectedModel },
               set: { store.send(.selectModel($0)) }
             ),
-            options: modelOptions(for: installedBatchModels, current: store.hexSettings.selectedModel) { $0.recommendedFor.contains(.normal) },
-            fallbackTitle: displaySelectionName(store.hexSettings.selectedModel)
+            items: menuItems(for: installedBatchModels, current: store.hexSettings.selectedModel) { $0.recommendedFor.contains(.normal) }
           )
         }
       }
@@ -204,7 +243,7 @@ struct ModelsPageView: View {
           Text("Install a model below").flowFont(.callout).foregroundStyle(.tertiary)
         } else {
           let activeLiteral = store.hexSettings.model(for: .literal)
-          FlowPicker(
+          FlowModelMenu(
             selection: Binding(
               get: { activeLiteral },
               set: { name in
@@ -213,8 +252,7 @@ struct ModelsPageView: View {
                 }
               }
             ),
-            options: modelOptions(for: installedBatchModels, current: activeLiteral) { $0.recommendedFor.contains(.literal) },
-            fallbackTitle: displaySelectionName(activeLiteral)
+            items: menuItems(for: installedBatchModels, current: activeLiteral) { $0.recommendedFor.contains(.literal) }
           )
         }
       }
@@ -224,7 +262,7 @@ struct ModelsPageView: View {
           Text("Install a streaming model below").flowFont(.callout).foregroundStyle(.tertiary)
         } else {
           let activeStreaming = store.hexSettings.model(for: .streaming)
-          FlowPicker(
+          FlowModelMenu(
             selection: Binding(
               get: { activeStreaming },
               set: { name in
@@ -233,38 +271,66 @@ struct ModelsPageView: View {
                 }
               }
             ),
-            options: modelOptions(for: installedStreamingModels, current: activeStreaming) { $0.recommendedForStreaming },
-            fallbackTitle: displaySelectionName(activeStreaming)
+            items: menuItems(for: installedStreamingModels, current: activeStreaming) { $0.recommendedForStreaming }
           )
         }
+      }
+
+      FlowRow("Low Energy", caption: lowEnergyCaption, systemImage: "leaf") {
+        FlowModelMenu(
+          selection: Binding(
+            get: { store.hexSettings.performance.lowEnergyASRModel ?? "" },
+            set: { name in store.$hexSettings.withLock { $0.performance.lowEnergyASRModel = name.isEmpty ? nil : name } }
+          ),
+          items: [FlowModelMenuItem(id: "", title: "Same as usual", detail: "The Normal and Literal models", section: "Low Energy")]
+            + Self.neuralEngineModels.map { model in
+              FlowModelMenuItem(
+                id: model.internalName,
+                title: Self.shortName(model),
+                detail: "\(model.storageSize) · " + (isInstalled(model) ? "Installed" : "Not installed").uiLocalized,
+                section: "Neural Engine"
+              )
+            }
+        )
       }
     }
   }
 
-  private func modelOptions(
+  private var lowEnergyCaption: String {
+    if store.hexSettings.performance.lowEnergyASRModel != nil, lowEnergyModelInstalled == false {
+      return "Not installed; until then the usual model runs."
+    }
+    return "Used instead of the Normal and Literal model; Neural Engine models need far less energy."
+  }
+
+  /// Models that run on the Neural Engine (offered for Low Energy).
+  private static var neuralEngineModels: [LocalASRModelDescriptor] {
+    LocalASRModelCatalog.bundled.filter {
+      [.parakeetFluidAudioCoreML, .parakeetCoreAI, .appleSpeechAnalyzer].contains($0.backend) && !$0.streamingOnly
+    }
+  }
+
+  /// Installed models for a mode, recommended ones first; a selection that is not installed stays visible.
+  private func menuItems(
     for installed: [LocalASRModelDescriptor],
     current: String,
     isRecommended: (LocalASRModelDescriptor) -> Bool
-  ) -> [FlowOption<String>] {
-    var options: [FlowOption<String>] = []
+  ) -> [FlowModelMenuItem] {
+    var items: [FlowModelMenuItem] = []
     if !installed.contains(where: { $0.internalName == current }) {
-      options.append(FlowOption(current, displaySelectionName(current)))
+      items.append(FlowModelMenuItem(id: current, title: displaySelectionName(current), section: "Selected"))
     }
-    options += installed.map { FlowOption($0.internalName, pickerLabel($0, recommended: isRecommended($0))) }
-    return options
-  }
-
-  private var recommendationsSummary: String {
-    let all = LocalASRModelCatalog.bundled
-    let normal = all.filter { $0.recommendedFor.contains(.normal) }.map(Self.shortName).joined(separator: ", ")
-    let literal = all.filter { $0.recommendedFor.contains(.literal) }.map(Self.shortName).joined(separator: ", ")
-    let streaming = all.filter(\.recommendedForStreaming).map(Self.shortName).joined(separator: ", ")
-    return String(localized: "★ Recommended · Normal: \(normal) · Literal: \(literal) · Streaming: \(streaming).")
-  }
-
-  private func pickerLabel(_ model: LocalASRModelDescriptor, recommended: Bool) -> String {
-    let name = Self.shortName(model)
-    return recommended ? "\(name) ★" : name
+    let sorted = installed.filter(isRecommended) + installed.filter { !isRecommended($0) }
+    items += sorted.map { model in
+      FlowModelMenuItem(
+        id: model.internalName,
+        title: Self.shortName(model),
+        detail: "\(model.storageSize) · \(model.backend.computeUnitName.uiLocalized)",
+        symbols: isRecommended(model) ? ["star.fill"] : [],
+        section: isRecommended(model) ? "Recommended" : "Installed"
+      )
+    }
+    return items
   }
 
   private func displaySelectionName(_ internalName: String) -> String {
@@ -340,25 +406,25 @@ private struct ModelCard: View {
     return roles
   }
 
+  /// One card layout for every model: name with one status, a short description, one line
+  /// of facts, everything else under Details.
   var body: some View {
     FlowBlock(padding: 16) {
       header
-      HStack(alignment: .top, spacing: 12) {
-        if let blurb = model.blurb {
-          Text(blurb.uiLocalized)
-            .flowFont(.callout)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        Spacer(minLength: 0)
-        ModelTraits(items: traits).padding(.top, 2)
+      if let blurb = model.blurb {
+        Text(blurb.uiLocalized)
+          .flowFont(.callout)
+          .foregroundStyle(.secondary)
+          .lineLimit(showDetails ? nil : 2)
+          .fixedSize(horizontal: false, vertical: true)
       }
-      if let benchmark {
-        benchmarkStrip(benchmark)
-      }
-      ModelChips(model: model)
+      facts
       DisclosureGroup(isExpanded: $showDetails) {
-        details.padding(.top, 6)
+        VStack(alignment: .leading, spacing: 10) {
+          ModelChips(model: model)
+          details
+        }
+        .padding(.top, 6)
       } label: {
         Text("Details").flowFont(.caption, weight: .medium).foregroundStyle(.secondary)
       }
@@ -402,24 +468,51 @@ private struct ModelCard: View {
 
   // MARK: Header
 
+  /// Name and actions on one line, the status below it, so the actions never get cut short.
   private var header: some View {
-    HStack(alignment: .center, spacing: 8) {
-      Text(model.displayName)
-        .flowFont(.headline)
-        .lineLimit(2)
-      if isInstalled {
-        Image(systemName: "checkmark.circle.fill")
-          .flowFont(.callout)
-          .foregroundStyle(theme.accent)
-          .help("Installed")
-          .accessibilityLabel("Installed")
+    VStack(alignment: .leading, spacing: 4) {
+      HStack(alignment: .center, spacing: 8) {
+        Text(model.displayName)
+          .flowFont(.headline)
+          .lineLimit(2)
+        Spacer(minLength: 8)
+        trailingAction
+          .fixedSize()
       }
-      ForEach(activeRoles, id: \.self) { role in
-        Badge(text: role, style: .accent)
-      }
-      Spacer(minLength: 8)
-      trailingAction
+      statusBadge
     }
+  }
+
+  /// One status: the modes it is used for, else the modes it is recommended for.
+  @ViewBuilder
+  private var statusBadge: some View {
+    if !activeRoles.isEmpty {
+      Badge(text: String(localized: "In use: \(activeRoles.map { $0.uiLocalized }.joined(separator: ", "))"), style: .accent)
+    } else if !model.bestFor.isEmpty {
+      Badge(text: String(localized: "Recommended for \(model.bestFor.map { $0.uiLocalized }.joined(separator: ", "))"), systemImage: "star.fill")
+    }
+  }
+
+  // MARK: Facts
+
+  /// Speed and accuracy symbols, then size, public word error rates, languages and runtime.
+  private var facts: some View {
+    FlowLayout(spacing: 8) {
+      ModelTraits(items: traits)
+      Text(factsText)
+        .flowFont(.caption)
+        .foregroundStyle(.secondary)
+    }
+  }
+
+  private var factsText: String {
+    var parts = [model.storageSize]
+    // Language code, value and "WER" read the same in English and German.
+    if let de = benchmark?.fleursGermanWER { parts.append("DE " + Self.wer(de) + " % WER") }
+    if let en = benchmark?.openASRLeaderboardEN { parts.append("EN " + Self.wer(en) + " % WER") }
+    parts.append(model.languages.count == 1 ? "1 language".uiLocalized : String(localized: "\(model.languages.count) languages"))
+    parts.append(model.backend.computeUnitName.uiLocalized)
+    return parts.joined(separator: " · ")
   }
 
   @ViewBuilder
@@ -489,37 +582,6 @@ private struct ModelCard: View {
     .help("Assign this model to Normal, Literal or Streaming mode")
   }
 
-  // MARK: Public benchmarks
-
-  private func benchmarkStrip(_ benchmark: PublicModelBenchmark) -> some View {
-    HStack(spacing: 16) {
-      if let de = benchmark.fleursGermanWER {
-        metric("FLEURS German WER", "\(Self.wer(de)) %")
-      }
-      if let en = benchmark.openASRLeaderboardEN {
-        metric("Open ASR English WER", "\(Self.wer(en)) %")
-      }
-      Spacer(minLength: 0)
-      let sourceLabel = benchmarkSourceLabel(benchmark)
-      if !sourceLabel.isEmpty {
-        Text(sourceLabel)
-          .flowFont(.caption2)
-          .foregroundStyle(.tertiary)
-          .lineLimit(1)
-      }
-    }
-    .padding(.horizontal, 12)
-    .padding(.vertical, 8)
-    .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-  }
-
-  private func benchmarkSourceLabel(_ benchmark: PublicModelBenchmark) -> String {
-    let hasDE = benchmark.fleursGermanWER != nil
-    let hasEN = benchmark.openASRLeaderboardEN != nil
-    if hasDE, hasEN { return "Cohere Labs · Open ASR Leaderboard" }
-    return benchmarks?.source(id: benchmark.sourceID)?.name ?? ""
-  }
-
   // MARK: Details
 
   private var details: some View {
@@ -572,11 +634,20 @@ private struct ModelCard: View {
   static func wer(_ value: Double) -> String {
     value.formatted(.number.precision(.fractionLength(2)))
   }
+}
 
-  private func metric(_ title: String, _ value: String) -> some View {
-    VStack(alignment: .leading, spacing: 1) {
-      Text(value).flowFont(.callout, weight: .semibold, monospacedDigit: true)
-      Text(title.uiLocalized).flowFont(.caption2).foregroundStyle(.secondary)
+extension LocalASRBackend {
+  /// Where the model runs, short: Neural Engine, GPU, macOS or Core AI.
+  var computeUnitName: String {
+    switch self {
+    case .whisperKitCoreML, .parakeetFluidAudioCoreML, .canaryFluidAudioCoreML, .omiMedicalParakeetCoreML, .nemotronStreamingCoreML:
+      "Neural Engine"
+    case .qwen3MLX, .cohereMLX, .whisperMLX, .voxtralRealtimeMLX:
+      "GPU"
+    case .appleSpeechAnalyzer:
+      "macOS"
+    case .parakeetCoreAI, .qwen3CoreAI, .cohereCoreAI:
+      "Core AI"
     }
   }
 }
@@ -609,9 +680,6 @@ struct ModelChips: View {
 
   var body: some View {
     FlowLayout {
-      ForEach(model.bestFor, id: \.self) { mode in
-        Badge(text: "Best for \(mode)", systemImage: "star.fill", style: .accent)
-      }
       RuntimeChip(backend: model.backend)
       if model.streaming == .native { Badge(text: "Live streaming", systemImage: "dot.radiowaves.left.and.right") }
       if model.capabilities.wordTimings { Badge(text: "Timestamps", systemImage: "clock") }

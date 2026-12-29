@@ -1,3 +1,4 @@
+import AppKit
 import HexCore
 import SwiftUI
 
@@ -276,7 +277,7 @@ struct FlowSliderRow: View {
           .foregroundStyle(.secondary)
           .frame(width: FlowMetrics.valueWidth * scale, alignment: .trailing)
       }
-      .frame(minWidth: FlowMetrics.controlMinimumWidth * scale, idealWidth: FlowMetrics.controlWidth * scale, maxWidth: FlowMetrics.controlWidth * scale)
+      .flowControlWidth(FlowMetrics.controlWidth * scale)
     }
   }
 }
@@ -289,10 +290,13 @@ struct FlowStepperRow: View {
   @Binding var value: Int
   let range: ClosedRange<Int>
   var step: Int = 1
+  @Environment(\.flowTheme) private var theme
 
   var body: some View {
     FlowRow(title, caption: caption) {
+      // Same control column as pickers and sliders; value and stepper sit at its trailing edge.
       HStack(spacing: 8) {
+        Spacer(minLength: 0)
         Text(valueText)
           .flowFont(.callout, monospacedDigit: true)
           .foregroundStyle(.secondary)
@@ -300,6 +304,7 @@ struct FlowStepperRow: View {
         Stepper("", value: $value, in: range, step: step)
           .labelsHidden()
       }
+      .flowControlWidth(FlowMetrics.controlWidth * max(1, theme.textScale))
     }
   }
 }
@@ -478,10 +483,12 @@ struct FlowOption<Value: Hashable>: Identifiable {
     self.compactSymbol = compactSymbol
   }
 
-  /// The abbreviation to try before truncating, nil if it would not be shorter.
+  /// The abbreviation to try before truncating, in the interface language: the given short
+  /// title, else the first word of the translated title (not of the English one). nil if it
+  /// would not be shorter.
   var abbreviation: String? {
-    if let shortTitle { return shortTitle }
-    let words = title.split(separator: " ")
+    if let shortTitle { return shortTitle.uiLocalized }
+    let words = title.uiLocalized.split(separator: " ")
     guard words.count > 1, let first = words.first else { return nil }
     return String(first)
   }
@@ -515,9 +522,9 @@ struct FlowSegmented<Value: Hashable>: View {
     .frame(height: (compact ? 24 : FlowMetrics.controlHeight) * scale)
 
     if let width {
-      // Full width when the row has room; narrower rows shrink the control and its labels
-      // step down to short forms or symbols.
-      control.frame(minWidth: min(width, FlowMetrics.controlMinimumWidth) * scale, idealWidth: width * scale, maxWidth: width * scale)
+      // Full width when the row has room; narrower rows take the next width step, and the
+      // labels step down to short forms or symbols.
+      control.flowControlWidth(width * scale)
     } else {
       control
     }
@@ -569,11 +576,11 @@ struct FlowSegmented<Value: Hashable>: View {
       }
       .fixedSize()
     case .short:
-      Text((option.abbreviation ?? option.title).uiLocalized).lineLimit(1).fixedSize()
+      Text(option.abbreviation ?? option.title.uiLocalized).lineLimit(1).fixedSize()
     case .symbol:
       Image(systemName: option.compactSymbol ?? option.systemImage ?? "circle").fixedSize()
     case .truncated:
-      Text((option.abbreviation ?? option.title).uiLocalized).lineLimit(1).truncationMode(.tail)
+      Text(option.abbreviation ?? option.title.uiLocalized).lineLimit(1).truncationMode(.tail)
     }
   }
 }
@@ -594,6 +601,12 @@ struct FlowPicker<Value: Hashable>: View {
 
   var body: some View {
     let scale = max(1, theme.textScale)
+    FlowWidthSteps(width: width * scale) { stepWidth in
+      menu(width: stepWidth, scale: scale)
+    }
+  }
+
+  private func menu(width: CGFloat, scale: CGFloat) -> some View {
     Menu {
       ForEach(options) { option in
         Button {
@@ -637,7 +650,7 @@ struct FlowPicker<Value: Hashable>: View {
           .foregroundStyle(.secondary)
       }
       .padding(.horizontal, 12)
-      .frame(minWidth: min(width, FlowMetrics.controlMinimumWidth) * scale, idealWidth: width * scale, maxWidth: width * scale)
+      .frame(width: width)
       .frame(height: FlowMetrics.controlHeight * scale)
       .background(Color.primary.opacity(0.06), in: Capsule())
       .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
@@ -648,6 +661,32 @@ struct FlowPicker<Value: Hashable>: View {
     .menuIndicator(.hidden)
     .fixedSize()
     .opacity(isEnabled ? 1 : 0.5)
+  }
+}
+
+/// Shows a control at its full width, or at the next smaller step that fits the row. Rows in
+/// one group offer the same space, so their controls land on the same step and line up instead
+/// of each shrinking by a different amount.
+struct FlowWidthSteps<Content: View>: View {
+  let width: CGFloat
+  @ViewBuilder let content: (CGFloat) -> Content
+  @Environment(\.flowTheme) private var theme
+
+  var body: some View {
+    let minimum = min(width, FlowMetrics.controlMinimumWidth * max(1, theme.textScale))
+    ViewThatFits(in: .horizontal) {
+      content(width).frame(width: width)
+      content((width * 0.84).rounded()).frame(width: (width * 0.84).rounded())
+      content((width * 0.68).rounded()).frame(width: (width * 0.68).rounded())
+      content(minimum).frame(width: minimum)
+    }
+  }
+}
+
+extension View {
+  /// Fixed control width in steps (see `FlowWidthSteps`).
+  func flowControlWidth(_ width: CGFloat) -> some View {
+    FlowWidthSteps(width: width) { stepWidth in self.frame(width: stepWidth) }
   }
 }
 
@@ -735,5 +774,38 @@ struct FlowEmptyState: View {
     }
     .frame(maxWidth: .infinity)
     .padding(24)
+  }
+}
+
+// MARK: - Accessory buttons
+
+/// Round icon look for the small buttons next to a picker (refresh, add, remove). A picker of
+/// `FlowMetrics.controlWidth - n * FlowAccessory.slot` plus n of these lines up with the other
+/// controls of the group.
+enum FlowAccessory {
+  /// Width one accessory takes in a row: the button and the spacing before it.
+  static let slot: CGFloat = FlowMetrics.controlHeight + 6
+
+  static func icon(_ systemImage: String) -> some View {
+    Image(systemName: systemImage)
+      .flowFont(.caption, weight: .medium)
+      .foregroundStyle(.secondary)
+      .frame(width: FlowMetrics.controlHeight, height: FlowMetrics.controlHeight)
+      .background(Color.primary.opacity(0.06), in: Circle())
+      .overlay(Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+      .contentShape(Circle())
+  }
+}
+
+// MARK: - Sheets
+
+/// Sheet heights that respect the window a sheet opens on.
+enum FlowSheet {
+  /// `ideal`, but never taller than the window the sheet opens on (minus a margin), so the
+  /// buttons at its bottom stay visible in a small window; the middle of the sheet scrolls.
+  /// Without a window (snapshots) the ideal height applies.
+  @MainActor static func height(_ ideal: CGFloat, minimum: CGFloat = 420) -> CGFloat {
+    guard let window = NSApp?.mainWindow else { return ideal }
+    return max(minimum, min(ideal, window.contentLayoutRect.height - 32))
   }
 }

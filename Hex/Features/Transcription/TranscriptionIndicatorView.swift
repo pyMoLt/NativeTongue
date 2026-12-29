@@ -126,7 +126,7 @@ struct TranscriptionIndicatorView: View {
     switch status {
     case .recording: "Recording"
     case .transcribing: "Transcribing"
-    case .polishing: showsWarning ? "AI result not used" : "AI post-processing"
+    case .polishing: showsWarning ? "Post-processing not used" : "Post-processing"
     case .streaming: "Streaming"
     case .prewarming: "Loading model"
     case .hidden, .optionKeyPressed: ""

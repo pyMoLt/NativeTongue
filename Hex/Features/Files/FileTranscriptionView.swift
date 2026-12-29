@@ -198,7 +198,8 @@ struct FileTranscriptionView: View {
         .flowRow("Model")
       FlowPicker(
         selection: $store.languageForFiles,
-        options: FileTranscriptionFeature.FileLanguage.allCases.map { FlowOption($0, $0.title) },
+        // "App" when the full title does not fit the narrow file panel (German "App-Einstellung").
+        options: FileTranscriptionFeature.FileLanguage.allCases.map { FlowOption($0, $0.title, short: $0 == .app ? "App" : nil) },
         width: Self.pickerWidth
       )
       .flowRow("Language")
@@ -241,7 +242,7 @@ struct FileTranscriptionView: View {
       if showsMoreOptions {
         FlowPicker(
           selection: $store.profileForFiles,
-          options: [FlowOption<ASRProfile?>(nil, "App setting")] + ASRProfile.allCases.map { FlowOption(Optional($0), $0.displayName) },
+          options: [FlowOption<ASRProfile?>(nil, "App setting", short: "App")] + ASRProfile.allCases.map { FlowOption(Optional($0), $0.displayName) },
           width: Self.pickerWidth
         )
         .flowRow("Vocabulary")
@@ -250,7 +251,16 @@ struct FileTranscriptionView: View {
           options: [FlowOption<String?>(nil, "Off")] + store.hexSettings.postProcessing.allStyles.map { FlowOption(Optional($0.id), $0.name) },
           width: Self.pickerWidth
         )
-        .flowRow("Auto AI", caption: store.hexSettings.postProcessing.isAIAvailable ? nil : "Needs AI post-processing")
+        .flowRow("Post-process", caption: store.hexSettings.postProcessing.isAIAvailable ? nil : "Needs post-processing")
+        FlowPicker(
+          selection: Binding(
+            get: { store.hexSettings.subtitleLayout },
+            set: { layout in store.$hexSettings.withLock { $0.subtitleLayout = layout } }
+          ),
+          options: SubtitleLayout.presets.map { FlowOption($0, "\($0.charactersPerLine) × \($0.lines)") },
+          width: Self.pickerWidth
+        )
+        .flowRow("Subtitle lines", caption: "Characters per line × lines, for .srt and .vtt.")
       }
     }
   }
@@ -329,94 +339,23 @@ struct FileTranscriptionView: View {
           .accessibilityLabel("Search the transcript")
         }
       }
-      HStack(spacing: 6) {
-        if job.status == .done, !job.segments.isEmpty {
-          FlowSegmented(
-            selection: $viewMode,
-            options: [
-              FlowOption(TranscriptViewMode.segments, "Segments"),
-              FlowOption(TranscriptViewMode.continuous, "Text"),
-            ],
-            compact: true,
-            width: 144
-          )
-          .help("Segments with times and speakers, or continuous text")
+      // Full labels while they fit; then symbols only; in a very narrow column the buttons
+      // go below the view switch, so the editor never grows past the window.
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 6) {
+          viewModeSwitch(job)
+          Spacer(minLength: 6)
+          editorActions(job)
         }
-        Spacer(minLength: 6)
-        if job.canSeparateSpeakers || job.isSeparatingSpeakers {
-          Button {
-            store.send(.separateSpeakers(job.id))
-          } label: {
-            if job.isSeparatingSpeakers {
-              HStack(spacing: 4) { ProgressView().controlSize(.mini); Text("Speakers") }
-            } else {
-              Label("Speakers", systemImage: "person.2.wave.2")
-            }
-          }
-          .disabled(job.isSeparatingSpeakers || !store.isDiarizationInstalled)
-          .help(store.isDiarizationInstalled
-            ? "Find speakers without transcribing again"
-            : "Install speaker separation in the options on the left first")
+        HStack(spacing: 6) {
+          viewModeSwitch(job)
+          Spacer(minLength: 6)
+          editorActions(job).labelStyle(.iconOnly)
         }
-        if job.ai?.isRunning == true {
-          // A second press on AI stops the running job.
-          Button {
-            store.send(.aiCancel(job.id))
-          } label: {
-            Label("Stop", systemImage: "stop.fill")
-          }
-          .fixedSize()
-          .help("Stop the AI")
-        } else {
-          Menu {
-            ForEach(store.hexSettings.postProcessing.allStyles) { style in
-              Button {
-                store.send(.aiRun(job.id, styleID: style.id, instruction: ""))
-              } label: {
-                Label(style.name.uiLocalized, systemImage: style.symbol)
-              }
-            }
-            Divider()
-            Button {
-              customPromptJobID = job.id
-            } label: {
-              Label("Own instruction…", systemImage: "pencil.and.list.clipboard")
-            }
-          } label: {
-            Label("AI", systemImage: "sparkles")
-          }
-          .fixedSize()
-          .disabled(job.segments.isEmpty)
-          .help("Post-process the transcript with the local AI model")
+        VStack(alignment: .leading, spacing: 8) {
+          viewModeSwitch(job)
+          HStack(spacing: 6) { editorActions(job).labelStyle(.iconOnly) }
         }
-        Menu {
-          Section("Copy as") {
-            ForEach(TranscriptExporter.Format.allCases, id: \.self) { format in
-              Button(format.title.uiLocalized) { store.send(.copy(job.id, format)) }
-            }
-          }
-          if let ai = job.ai, !ai.isRunning, !ai.text.isEmpty {
-            Button("AI result (\(ai.styleName))") { store.send(.aiCopy(job.id)) }
-          }
-        } label: {
-          Label("Copy", systemImage: "doc.on.doc")
-        }
-        .fixedSize()
-        .disabled(job.segments.isEmpty)
-        Menu {
-          ForEach(TranscriptExporter.Format.allCases, id: \.self) { format in
-            Button(format.title.uiLocalized) { store.send(.export(job.id, format)) }
-          }
-          if let ai = job.ai, !ai.isRunning, !ai.text.isEmpty {
-            Divider()
-            Button("AI result (.md)") { store.send(.exportAI(job.id, markdown: true)) }
-            Button("AI result (.txt)") { store.send(.exportAI(job.id, markdown: false)) }
-          }
-        } label: {
-          Label("Export", systemImage: "square.and.arrow.up")
-        }
-        .fixedSize()
-        .disabled(job.segments.isEmpty)
       }
     }
     .buttonStyle(.flowCompact)
@@ -424,6 +363,102 @@ struct FileTranscriptionView: View {
     .padding(.horizontal, 18)
     .padding(.top, 16)
     .padding(.bottom, 10)
+  }
+
+  @ViewBuilder
+  private func viewModeSwitch(_ job: FileTranscriptionFeature.Job) -> some View {
+    if job.status == .done, !job.segments.isEmpty {
+      FlowSegmented(
+        selection: $viewMode,
+        options: [
+          FlowOption(TranscriptViewMode.segments, "Segments"),
+          FlowOption(TranscriptViewMode.continuous, "Text"),
+        ],
+        compact: true,
+        width: 144
+      )
+      .help("Segments with times and speakers, or continuous text")
+    }
+  }
+
+  @ViewBuilder
+  private func editorActions(_ job: FileTranscriptionFeature.Job) -> some View {
+    if job.canSeparateSpeakers || job.isSeparatingSpeakers {
+      Button {
+        store.send(.separateSpeakers(job.id))
+      } label: {
+        if job.isSeparatingSpeakers {
+          HStack(spacing: 4) { ProgressView().controlSize(.mini); Text("Speakers") }
+        } else {
+          Label("Speakers", systemImage: "person.2.wave.2")
+        }
+      }
+      .disabled(job.isSeparatingSpeakers || !store.isDiarizationInstalled)
+      .help(store.isDiarizationInstalled
+        ? "Find speakers without transcribing again"
+        : "Install speaker separation in the options on the left first")
+    }
+    if job.ai?.isRunning == true {
+      // A second press on AI stops the running job.
+      Button {
+        store.send(.aiCancel(job.id))
+      } label: {
+        Label("Stop", systemImage: "stop.fill")
+      }
+      .fixedSize()
+      .help("Stop post-processing")
+    } else {
+      Menu {
+        ForEach(store.hexSettings.postProcessing.allStyles) { style in
+          Button {
+            store.send(.aiRun(job.id, styleID: style.id, instruction: ""))
+          } label: {
+            Label(style.name.uiLocalized, systemImage: style.symbol)
+          }
+        }
+        Divider()
+        Button {
+          customPromptJobID = job.id
+        } label: {
+          Label("Own instruction…", systemImage: "pencil.and.list.clipboard")
+        }
+      } label: {
+        Label("Post-process", systemImage: "sparkles")
+      }
+      .fixedSize()
+      .disabled(job.segments.isEmpty)
+      .help("Post-process the transcript with the local text model")
+    }
+    Menu {
+      Section("Copy as") {
+        ForEach(TranscriptExporter.Format.allCases, id: \.self) { format in
+          Button(format.title.uiLocalized) { store.send(.copy(job.id, format)) }
+        }
+      }
+      if let ai = job.ai, !ai.isRunning, !ai.text.isEmpty {
+        Button("Processed (\(ai.styleName))") { store.send(.aiCopy(job.id)) }
+      }
+    } label: {
+      Label("Copy", systemImage: "doc.on.doc")
+    }
+    .fixedSize()
+    .help("Copy")
+    .disabled(job.segments.isEmpty)
+    Menu {
+      ForEach(TranscriptExporter.Format.allCases, id: \.self) { format in
+        Button(format.title.uiLocalized) { store.send(.export(job.id, format)) }
+      }
+      if let ai = job.ai, !ai.isRunning, !ai.text.isEmpty {
+        Divider()
+        Button("Processed (.md)") { store.send(.exportAI(job.id, markdown: true)) }
+        Button("Processed (.txt)") { store.send(.exportAI(job.id, markdown: false)) }
+      }
+    } label: {
+      Label("Export", systemImage: "square.and.arrow.up")
+    }
+    .fixedSize()
+    .help("Export")
+    .disabled(job.segments.isEmpty)
   }
 
   static func details(_ job: FileTranscriptionFeature.Job) -> String {
@@ -610,47 +645,66 @@ struct FileTranscriptionView: View {
 
   // MARK: AI
 
+  private func aiHeader(_ job: FileTranscriptionFeature.Job, _ ai: FileTranscriptionFeature.AIResult, symbolsOnly: Bool) -> some View {
+    HStack(spacing: 8) {
+      Label(ai.styleName.uiLocalized, systemImage: ai.styleSymbol)
+        .flowFont(.subheadline, weight: .semibold, design: .rounded)
+        .foregroundStyle(.tint)
+      if ai.isRunning { ProgressView().controlSize(.small) }
+      if ai.isRunning, let section = ai.section, let sections = ai.sections {
+        Text(String(localized: "Section \(section) of \(sections)"))
+          .flowFont(.caption)
+          .foregroundStyle(.secondary)
+          .monospacedDigit()
+      }
+      Spacer()
+      if ai.isRunning {
+        Button("Stop") { store.send(.aiCancel(job.id)) }
+          .buttonStyle(.flowCompact)
+      } else {
+        Button {
+          store.send(.aiCopy(job.id))
+        } label: {
+          buttonLabel("Copy", systemImage: "doc.on.doc", symbolOnly: symbolsOnly)
+        }
+        .buttonStyle(.flowCompact)
+        .disabled(ai.text.isEmpty)
+        .help("Copy")
+        Button {
+          store.send(.exportAI(job.id, markdown: true))
+        } label: {
+          buttonLabel("Export", systemImage: "square.and.arrow.up", symbolOnly: symbolsOnly)
+        }
+        .buttonStyle(.flowCompact)
+        .disabled(ai.text.isEmpty)
+        .help("Export")
+        Button {
+          store.send(.aiDismiss(job.id))
+        } label: {
+          Image(systemName: "xmark")
+        }
+        .buttonStyle(.flowQuiet)
+        .help("Close the processed text")
+        .accessibilityLabel("Close the processed text")
+      }
+    }
+  }
+
+  @ViewBuilder
+  private func buttonLabel(_ title: String, systemImage: String, symbolOnly: Bool) -> some View {
+    if symbolOnly {
+      Label(title.uiLocalized, systemImage: systemImage).labelStyle(.iconOnly)
+    } else {
+      Label(title.uiLocalized, systemImage: systemImage)
+    }
+  }
+
   private func aiPanel(_ job: FileTranscriptionFeature.Job, _ ai: FileTranscriptionFeature.AIResult) -> some View {
     VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 8) {
-        Label(ai.styleName.uiLocalized, systemImage: ai.styleSymbol)
-          .flowFont(.subheadline, weight: .semibold, design: .rounded)
-          .foregroundStyle(.tint)
-        if ai.isRunning { ProgressView().controlSize(.small) }
-        if ai.isRunning, let section = ai.section, let sections = ai.sections {
-          Text(String(localized: "Section \(section) of \(sections)"))
-            .flowFont(.caption)
-            .foregroundStyle(.secondary)
-            .monospacedDigit()
-        }
-        Spacer()
-        if ai.isRunning {
-          Button("Stop") { store.send(.aiCancel(job.id)) }
-            .buttonStyle(.flowCompact)
-        } else {
-          Button {
-            store.send(.aiCopy(job.id))
-          } label: {
-            Label("Copy", systemImage: "doc.on.doc")
-          }
-          .buttonStyle(.flowCompact)
-          .disabled(ai.text.isEmpty)
-          Button {
-            store.send(.exportAI(job.id, markdown: true))
-          } label: {
-            Label("Export", systemImage: "square.and.arrow.up")
-          }
-          .buttonStyle(.flowCompact)
-          .disabled(ai.text.isEmpty)
-          Button {
-            store.send(.aiDismiss(job.id))
-          } label: {
-            Image(systemName: "xmark")
-          }
-          .buttonStyle(.flowQuiet)
-          .help("Close the AI result")
-          .accessibilityLabel("Close the AI result")
-        }
+      // The style name keeps its text; Copy and Export fall back to symbols in a narrow editor.
+      ViewThatFits(in: .horizontal) {
+        aiHeader(job, ai, symbolsOnly: false)
+        aiHeader(job, ai, symbolsOnly: true)
       }
       let aiText = Text(ai.text.isEmpty ? "Working on it …" : ai.text)
         .flowFont(.callout)
@@ -667,6 +721,7 @@ struct FileTranscriptionView: View {
       Text("The transcript and its timings stay unchanged.")
         .flowFont(.caption)
         .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
     }
     .padding(14)
     .flowSurface(RoundedRectangle(cornerRadius: 18, style: .continuous), highlighted: true)
@@ -676,7 +731,7 @@ struct FileTranscriptionView: View {
 
   private var customPromptSheet: some View {
     VStack(alignment: .leading, spacing: 14) {
-      PageHeader(title: "Own instruction", subtitle: "Tell the local AI what to do with this transcript", symbol: "pencil.and.list.clipboard")
+      PageHeader(title: "Own instruction", subtitle: "Tell the text model what to do with this transcript", symbol: "pencil.and.list.clipboard")
       TextEditor(text: $customPrompt)
         .flowFont(.callout)
         .scrollContentBackground(.hidden)
