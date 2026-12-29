@@ -11,6 +11,7 @@ All notable NativeTongue changes. The app version is set in the Xcode project.
 - In a small window, the Files editor no longer runs past the window edge: its buttons turn into symbols or move to a second line, also in the post-processing result.
 - The profile and style editors fit the window, so *Save* stays reachable in the smallest window.
 - Vocabulary shows *Loading…* while terms and word packs are read, instead of briefly showing none.
+- The menu bar panel fills the whole popover; no light rim above and below it.
 - Command reference, file language and a few labels show in German where they were still English.
 
 ### Changed
