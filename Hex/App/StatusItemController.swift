@@ -33,6 +33,9 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     popover.behavior = .transient
     popover.animates = true
     popover.delegate = self
+    // The panel's own backdrop fills the whole popover, arrow and edges included; otherwise the
+    // system popover shows as a light rim above and below it.
+    popover.hasFullSizeContent = true
 
     if let button = statusItem.button {
       button.imagePosition = .imageOnly
