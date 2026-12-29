@@ -124,7 +124,7 @@ final class EngineSmokeTests: XCTestCase {
 		guard await client.isModelDownloaded(turbo) else { throw XCTSkip("Whisper Turbo not installed") }
 		let packsDirectory = URL(fileURLWithPath: #filePath)
 			.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-			.appendingPathComponent("dev-docs/06-wortlisten/packs", isDirectory: true)
+			.appendingPathComponent("dev-docs/archiv/06-wortlisten/packs", isDirectory: true)
 		let fixturePacks = URL(fileURLWithPath: "/private/tmp/LocalASR-Phase2Fixtures/packs", isDirectory: true)
 		let source = FileManager.default.fileExists(atPath: fixturePacks.path) ? fixturePacks : packsDirectory
 		let store = LexiconStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("lexicon-\(UUID().uuidString)"))
@@ -161,7 +161,7 @@ final class EngineSmokeTests: XCTestCase {
 		let samples = try loadFixture("Terminology-de-en.m4a")
 		let client = TranscriptionClient.liveValue
 		let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-		let packSource = root.appendingPathComponent("dev-docs/06-wortlisten/packs", isDirectory: true)
+		let packSource = root.appendingPathComponent("dev-docs/archiv/06-wortlisten/packs", isDirectory: true)
 		let store = LexiconStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("accuracy-lexicon-\(UUID().uuidString)"))
 		defer { try? FileManager.default.removeItem(at: store.directory) }
 		var packs: [String] = []
@@ -213,7 +213,7 @@ final class EngineSmokeTests: XCTestCase {
 		guard await client.isModelDownloaded(turbo) else { throw XCTSkip("Whisper Turbo not installed") }
 		guard let ai = LLMModelCatalog.preferredInstalledForTests() else { throw XCTSkip("No AI model installed") }
 		let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-		let packRoot = root.appendingPathComponent("dev-docs/06-wortlisten/packs", isDirectory: true)
+		let packRoot = root.appendingPathComponent("dev-docs/archiv/06-wortlisten/packs", isDirectory: true)
 		let packs = try ["technical", "medical-de", "anatomy-la"].map { id in
 			try JSONDecoder().decode(LexiconPack.self, from: Data(contentsOf: packRoot.appendingPathComponent("\(id).json")))
 		}
@@ -879,7 +879,7 @@ final class EngineSmokeTests: XCTestCase {
 				.deletingLastPathComponent() // HexTests
 				.deletingLastPathComponent() // repository root
 				.deletingLastPathComponent() // Local_ASR
-			fixtureDirectory = root.appendingPathComponent("dev-docs/04-tests/audio", isDirectory: true)
+			fixtureDirectory = root.appendingPathComponent("dev-docs/archiv/04-tests/audio", isDirectory: true)
 		}
 		let url = fixtureDirectory.appendingPathComponent(name)
 		guard FileManager.default.fileExists(atPath: url.path) else { throw XCTSkip("Private audio fixture missing") }

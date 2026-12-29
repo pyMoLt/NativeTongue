@@ -2,6 +2,16 @@
 
 All notable NativeTongue changes. The app version is set in the Xcode project.
 
+## 3.6.1
+
+### Fixed
+
+- Gemma and MedGemma models with their drafter switched on no longer fail every request: the drafter runs on the vision-language build, whose processor file was not part of the download. Installs now include it; for models installed before, the drafter shows as off until it is switched on again, which fetches the file; without it the model runs without its drafter instead of failing.
+
+### Removed
+
+- The "Get word packs" link on the Vocabulary page: the app opens no web pages. The word packs are a separate download on the releases page.
+
 ## 3.6.0
 
 ### Added

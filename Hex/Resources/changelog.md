@@ -1,3 +1,10 @@
+# NativeTongue 3.6.1
+
+## Fixed in 3.6.1
+
+- **Gemma drafters work** — with Acceleration switched on, Gemma and MedGemma models no longer fall back to your original text on every dictation. For models installed earlier, switch the drafter on once more; the app then downloads the small missing file.
+- **No web links in the app** — the word packs are a separate download on the releases page.
+
 # NativeTongue 3.6.0
 
 ## New in 3.6

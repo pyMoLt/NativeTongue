@@ -204,12 +204,6 @@ struct LexiconView: View {
         }
       }
       HStack {
-        // Opens the release page in the browser; the app itself downloads nothing.
-        Link(destination: URL(string: "https://github.com/pyMoLt/NativeTongue/releases/latest")!) {
-          Label("Get word packs", systemImage: "arrow.up.right.square")
-        }
-        .flowFont(.callout)
-        .help("Opens the release page with the word packs.")
         Spacer()
         if store.isImporting { ProgressView().controlSize(.small) }
         Button {

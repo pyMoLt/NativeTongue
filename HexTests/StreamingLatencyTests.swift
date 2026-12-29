@@ -22,7 +22,7 @@ final class StreamingLatencyTests: XCTestCase {
 
   private func fixture(_ name: String) throws -> [Float] {
     let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    let url = root.appendingPathComponent("dev-docs/04-tests/audio/\(name)")
+    let url = root.appendingPathComponent("dev-docs/archiv/04-tests/audio/\(name)")
     guard FileManager.default.fileExists(atPath: url.path) else { throw XCTSkip("Private audio fixture missing") }
     return try AudioFileLoader.load(url: url, targetSampleRate: 16_000)
   }
