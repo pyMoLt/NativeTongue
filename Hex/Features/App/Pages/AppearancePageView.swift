@@ -2,8 +2,8 @@ import ComposableArchitecture
 import HexCore
 import SwiftUI
 
-/// Appearance: light/dark mode, text size, compact circular Accent colour popover,
-/// surfaces and Dictation Box style — every trailing control aligned to `FlowMetrics.controlWidth`.
+/// Appearance: light/dark mode, text size, compact circular Accent colour popover, surfaces and
+/// the Dictation Box's look (style, font, size, scale; colours under Advanced).
 struct AppearancePageView: View {
   @Bindable var store: StoreOf<SettingsFeature>
   @Environment(\.flowTheme) private var theme
@@ -60,7 +60,34 @@ struct AppearancePageView: View {
           FlowOption(.tape, "Tape"),
         ], width: 316)
         .flowRow("Style", caption: styleCaption)
+
+        FlowPicker(
+          selection: Binding(
+            get: { store.hexSettings.boxFontName },
+            set: { value in store.$hexSettings.withLock { $0.boxFontName = value } }
+          ),
+          options: BoxTextStyle.fontChoices.map { FlowOption($0.name, $0.title) }
+        )
+        .flowRow("Font")
+
+        FlowSliderRow(
+          title: "Font size",
+          valueText: "\(Int(store.hexSettings.boxFontSize)) pt",
+          value: Binding(
+            get: { store.hexSettings.boxFontSize },
+            set: { value in store.$hexSettings.withLock { $0.boxFontSize = value.rounded() } }
+          ),
+          range: 11 ... 28,
+          step: 1
+        )
+
+        boxScaleRow
       }
+
+      IconChoiceGroup(
+        appIcon: binding(\.appIcon),
+        menuBarIcon: binding(\.menuBarIcon)
+      )
 
       FlowAdvancedSection("Advanced", subtitle: "Motion and dictation box fine-tuning") {
         FlowGroup("Motion", footer: reduceMotion ? "“Reduce motion” is on, so transitions are reduced." : nil) {
@@ -91,16 +118,6 @@ struct AppearancePageView: View {
 
   private var dictationBoxAdvancedGroup: some View {
     FlowGroup("Dictation Box fine-tuning") {
-      FlowSliderRow(
-        title: "Box scale",
-        caption: "Scales the box's text and controls on top of the app text size.",
-        valueText: "\(Int((box.clampedScale * 100).rounded())) %",
-        value: Binding(
-          get: { box.clampedScale },
-          set: { value in binding(\.dictationBox.scale).wrappedValue = (value * 20).rounded() / 20 }
-        ),
-        range: 0.8 ... 1.5
-      )
 
       FlowSliderRow(
         title: "Opacity in the background",
@@ -146,6 +163,19 @@ struct AppearancePageView: View {
         colorRow("Minimal text", \.dictationBox.minimalText, fallback: .textColor)
       }
     }
+  }
+
+  private var boxScaleRow: some View {
+    FlowSliderRow(
+      title: "Box scale",
+      caption: "Scales the box's text and controls on top of the app text size.",
+      valueText: "\(Int((box.clampedScale * 100).rounded())) %",
+      value: Binding(
+        get: { box.clampedScale },
+        set: { value in binding(\.dictationBox.scale).wrappedValue = (value * 20).rounded() / 20 }
+      ),
+      range: 0.8 ... 1.5
+    )
   }
 
   private var styleCaption: String {
@@ -230,7 +260,7 @@ private struct AppearanceLiveAppPreview: View {
           VStack(alignment: .leading, spacing: 4) {
             sidebarRow("Overview", symbol: "mic.fill", active: true)
             sidebarRow("Models", symbol: "square.stack.3d.up", active: false)
-            sidebarRow("AI", symbol: "sparkles", active: false)
+            sidebarRow("Post-Processing", symbol: "sparkles", active: false)
             sidebarRow("Files", symbol: "doc.text", active: false)
           }
           .padding(6)
@@ -612,5 +642,107 @@ private struct PreviewScheme: ViewModifier {
 
   func body(content: Content) -> some View {
     if let scheme { content.environment(\.colorScheme, scheme) } else { content }
+  }
+}
+
+// MARK: - Icons
+
+/// App icon and menu bar symbol, each chosen from tiles with a preview; independent of each other.
+private struct IconChoiceGroup: View {
+  @Binding var appIcon: AppIconChoice
+  @Binding var menuBarIcon: MenuBarIconChoice
+  @Environment(\.flowTheme) private var theme
+
+  var body: some View {
+    FlowGroup("Icons", footer: "The app icon changes in the Dock, the app switcher and About; Finder and Launchpad keep the standard icon.") {
+      FlowBlock {
+        VStack(alignment: .leading, spacing: 10) {
+          Text("App icon").flowFont(.callout, weight: .medium)
+          HStack(spacing: 10) {
+            ForEach(AppIconChoice.allCases, id: \.self) { choice in
+              tile(selected: appIcon == choice, title: Self.title(choice)) {
+                appIconImage(choice)
+                  .resizable()
+                  .interpolation(.high)
+                  .frame(width: 52 * theme.textScale, height: 52 * theme.textScale)
+              } action: { appIcon = choice }
+            }
+          }
+        }
+      }
+      FlowBlock {
+        VStack(alignment: .leading, spacing: 10) {
+          Text("Menu bar icon").flowFont(.callout, weight: .medium)
+          HStack(spacing: 10) {
+            ForEach(MenuBarIconChoice.allCases, id: \.self) { choice in
+              tile(selected: menuBarIcon == choice, title: Self.title(choice)) {
+                HStack(spacing: 4 * theme.textScale) {
+                  ForEach(MenuBarIconChoice.State.allCases, id: \.self) { state in
+                    Image(choice.assetName(state))
+                      .renderingMode(.template)
+                      .resizable()
+                      .frame(width: 16 * theme.textScale, height: 16 * theme.textScale)
+                  }
+                }
+                .foregroundStyle(.primary)
+                .frame(height: 52 * theme.textScale)
+              } action: { menuBarIcon = choice }
+            }
+          }
+          Text("Rest, Literal, recording and processing.").flowFont(.caption).foregroundStyle(.secondary)
+        }
+      }
+    }
+  }
+
+  private func appIconImage(_ choice: AppIconChoice) -> Image {
+    if let name = choice.assetName { return Image(name) }
+    // The bundle's own icon, also while another icon is shown in the Dock.
+    return Image(nsImage: NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath))
+  }
+
+  private func tile(selected: Bool, title: String, @ViewBuilder preview: () -> some View, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      VStack(spacing: 6) {
+        preview()
+        Text(title.uiLocalized)
+          .flowFont(.caption, weight: selected ? .semibold : .regular)
+          .foregroundStyle(selected ? .primary : .secondary)
+          .lineLimit(1)
+          .minimumScaleFactor(0.8)
+      }
+      .padding(8)
+      .frame(maxWidth: .infinity)
+      .background(
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+          .fill(selected ? theme.accent.opacity(0.12) : Color.primary.opacity(0.04))
+      )
+      .overlay(
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+          .strokeBorder(selected ? theme.accent : Color.clear, lineWidth: 2)
+      )
+      .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(title.uiLocalized)
+    .accessibilityAddTraits(selected ? .isSelected : [])
+  }
+
+  static func title(_ choice: AppIconChoice) -> String {
+    switch choice {
+    case .standard: "Standard"
+    case .wave: "Wave"
+    case .bubble: "Speech bubble"
+    case .speechToText: "Speech to text"
+    }
+  }
+
+  static func title(_ choice: MenuBarIconChoice) -> String {
+    switch choice {
+    case .standard: "Standard"
+    case .wave: "Wave"
+    case .bubble: "Bubble"
+    case .monogram: "Monogram"
+    }
   }
 }

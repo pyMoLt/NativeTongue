@@ -2,6 +2,37 @@
 
 All notable NativeTongue changes. The app version is set in the Xcode project.
 
+## 3.6.2
+
+### Fixed
+
+- The speech model no longer unloads after 10 minutes when it is set to stay loaded: the stored unload time now applies from launch and after a settings import, not only after General or Recording was opened.
+- The text model no longer unloads in Low Energy while it is set to stay loaded without saying so: *Unload the text model sooner in Low Energy* (Performance → Memory) is now a visible switch; it shortens the memory setting to at most 2 minutes and never lengthens it.
+- In a small window, the Files editor no longer runs past the window edge: its buttons turn into symbols or move to a second line, also in the post-processing result.
+- The profile and style editors fit the window, so *Save* stays reachable in the smallest window.
+- Vocabulary shows *Loading…* while terms and word packs are read, instead of briefly showing none.
+- Command reference, file language and a few labels show in German where they were still English.
+
+### Changed
+
+- **Settings reorganised**: every setting has one home page; the few that also appear elsewhere (Overview, Models, Post-Processing, menu bar panel) are the same setting with the same name. Sidebar: Overview · Dictation (Recording, Dictation Box, Streaming, Profiles) · Processing (Models, Post-Processing) · Text (Commands, Vocabulary, Formatting) · Library · App.
+- **Memory** in one group (Performance → Memory): unload and prepare the speech model and the text model, and *Free memory now*. The same rows appear on Models and Post-Processing. Text model rows show only when post-processing runs on a model in the app.
+- **Overview**: the loaded speech model and, in the same card, the text model in use (app model with unload, Apple Intelligence, or a server with its address and the last request). The activity card shows the last dictation (audio length, time, real-time factor, post-processing words and time) or the last streaming session (words, duration).
+- **Models and Post-Processing**: one card layout for all models (one status, a short description, one line of facts, details on demand); a model menu of its own for the models in use; Low Energy model with the other mode assignments; installed models with their size and *Remove*. Drafter and Prompt Lookup are symbols on the card and switches in its ⋯ menu.
+- **AI Post-Processing is now Post-Processing**, and the model is called the text model; *AI* no longer names the feature.
+- **Formatting** (was Word Rules): number, code and cursor-spacing rules for dictation and Streaming side by side; the two cursor-spacing switches are one.
+- **Recording**: one *Hands-free* choice instead of three switches, *Double-tap speed*, chime volume next to the chimes.
+- **Controls in a group line up** at the same width at every text and window size.
+- **Sidebar** follows the drag without steps: labels fade, then only icons show, and released at the edge it closes.
+- **Performance → Advanced** keeps only what differs per mode (fast decode, file overlap, MLX cache) and the text model's prefill step, KV cache and, for servers, batching. Workers follow the mode; the GPU target and AI unload per mode, the Whisper GPU switch and the prompt-cache switch are gone (earlier values are carried over).
+
+### Added
+
+- **Storage** (General): size of models, history recordings and caches; *Clear caches* (never models, settings, vocabulary or history); *Delete history…* by time range, recordings only or text and recordings, with the number of entries it affects. Models and Post-Processing list installed models with their total.
+- **History**: keep recordings or text only, export a recording, search; the settings are above the list.
+- **Files**: subtitle line length and line count for SRT and VTT.
+- **Icons** (Appearance → Icons): three more app icons (Wave, Speech bubble, Speech to text) and three more menu bar symbols (Wave, Bubble, Monogram), each in all four states; chosen independently. The app icon changes in the Dock, the app switcher and About; Finder and Launchpad keep the standard icon.
+
 ## 3.6.1
 
 ### Fixed

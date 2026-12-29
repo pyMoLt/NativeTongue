@@ -492,7 +492,7 @@ struct DictationBoxFeature {
       case .aiCancelTapped:
         guard case .running = state.aiPhase else { return .none }
         let effect = abortRunningAI(&state)
-        state.lastAction = "AI cancelled"
+        state.lastAction = "Post-processing cancelled"
         return effect
 
       case .diffToggled:
@@ -1439,6 +1439,7 @@ struct DictationBoxFeature {
     }
     let saveHistory = state.hexSettings.saveTranscriptionHistory
     let maxHistoryEntries = state.hexSettings.maxHistoryEntries
+    let keepRecordings = state.hexSettings.historyKeepsRecordings
     let history = state.$transcriptionHistory
     let historyText = boxHistoryText(state)
     let isTape = state.isTapeStyle
@@ -1461,7 +1462,7 @@ struct DictationBoxFeature {
             let transcript = Transcript(
               timestamp: Date(),
               text: historyText,
-              audioPath: URL(fileURLWithPath: ""),
+              audioPath: Transcript.noRecording,
               duration: tapeDuration,
               sourceAppBundleID: target.0,
               sourceAppName: target.1
@@ -1473,7 +1474,9 @@ struct DictationBoxFeature {
               guard let file = try? AVAudioFile(forReading: url), file.processingFormat.sampleRate > 0 else { return total }
               return total + Double(file.length) / file.processingFormat.sampleRate
             }
-            if let transcript = try? await transcriptPersistence.save(historyText, firstAudio, duration, target.0, target.1) {
+            if let transcript = try? await transcriptPersistence.save(
+              historyText, firstAudio, duration, target.0, target.1, keepRecording: keepRecordings
+            ) {
               let removed = history.withLock { $0.insertNewest(transcript, limit: maxHistoryEntries) }
               // Trimmed entries take their recordings along.
               for entry in removed { try? await transcriptPersistence.deleteAudio(entry) }
@@ -1702,7 +1705,7 @@ struct DictationBoxFeature {
     state.selection = NSRange(location: attributed.length, length: 0)
     state.revision += 1
     let kept = state.aiKeptOriginal.count
-    state.lastAction = kept == 0 ? String(localized: "AI version restored")
+    state.lastAction = kept == 0 ? String(localized: "Processed version restored")
       : kept == 1 ? String(localized: "1 change keeps the original") : String(localized: "\(kept) changes keep the original")
     return saveDraft(state)
   }
@@ -1715,8 +1718,8 @@ struct DictationBoxFeature {
     let modelID = settings.effectiveBoxModel
     guard let model = LLMModelCatalog.descriptor(id: modelID, settings: settings), llm.isInstalled(model) else {
       state.lastAction = modelID.isEmpty
-        ? "⚠︎ No AI model selected"
-        : "⚠︎ AI model not installed"
+        ? "⚠︎ No text model selected"
+        : "⚠︎ Text model not installed"
       return .none
     }
     state.snapshots.append(state.text)
@@ -1757,7 +1760,7 @@ struct DictationBoxFeature {
       if let previous = state.snapshots.popLast() { state.text = previous }
       state.revision += 1
       resetAI(&state)
-      state.lastAction = outcome.notice.map { "⚠︎ " + $0 } ?? "⚠︎ AI post-processing failed — text unchanged"
+      state.lastAction = outcome.notice.map { "⚠︎ " + $0 } ?? "⚠︎ Post-processing failed — text unchanged"
       return .none
     }
     let attributed = NSMutableAttributedString(attributedString: BoxTextConverter.attributed(fromMarkdown: aiText, baseFont: state.baseFont))
@@ -1773,7 +1776,7 @@ struct DictationBoxFeature {
     state.isShowingDiff = state.hexSettings.postProcessing.boxShowsDiffAutomatically
     // Which check failed is not shown; uncertain numbers and terms stay marked in the text.
     state.lastAction = outcome.issues.isEmpty
-      ? String(localized: "AI done — ⇄ shows the changes") : String(localized: "⚠︎ AI check failed — ⇄ shows the changes")
+      ? String(localized: "Post-processing done — ⇄ shows the changes") : String(localized: "⚠︎ Check failed — ⇄ shows the changes")
     return saveDraft(state)
   }
 

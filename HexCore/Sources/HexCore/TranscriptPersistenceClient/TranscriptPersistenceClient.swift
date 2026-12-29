@@ -50,6 +50,21 @@ extension TranscriptPersistenceClient: DependencyKey {
 }
 
 extension TranscriptPersistenceClient {
+    /// Saves a history entry. Without `keepRecording` (History → Keep recordings: Text only)
+    /// only the text is kept and no audio is copied.
+    public func save(
+        _ result: String, _ audioURL: URL, _ duration: TimeInterval, _ sourceAppBundleID: String?, _ sourceAppName: String?,
+        keepRecording: Bool
+    ) async throws -> Transcript {
+        guard keepRecording else {
+            return Transcript(
+                timestamp: Date(), text: result, audioPath: Transcript.noRecording, duration: duration,
+                sourceAppBundleID: sourceAppBundleID, sourceAppName: sourceAppName
+            )
+        }
+        return try await save(result, audioURL, duration, sourceAppBundleID, sourceAppName)
+    }
+
     /// Owner-only folder like `recovery/`.
     public static func prepareRecordingsFolder(_ folder: URL) throws {
         let fm = FileManager.default

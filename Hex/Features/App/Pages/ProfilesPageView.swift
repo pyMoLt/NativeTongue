@@ -13,7 +13,7 @@ struct ProfilesPageView: View {
   private var profiles: ProfileSettings { store.hexSettings.profiles }
 
   var body: some View {
-    FlowPage("Profiles", subtitle: "Mode, vocabulary and AI style per app", symbol: "person.2.crop.square.stack") {
+    FlowPage("Profiles", subtitle: "Mode, vocabulary and style per app", symbol: "person.2.crop.square.stack") {
       FlowGroup("Choosing a profile", footer: profiles.switchByApp
         ? "Apps listed in a profile use it; all others use the profile above."
         : "Every dictation uses the profile chosen above.") {
@@ -73,8 +73,8 @@ struct ProfilesPageView: View {
   private func summary(_ profile: DictationProfile) -> String {
     var parts: [String] = [profile.domain.displayName.uiLocalized]
     if let mode = profile.mode { parts.append(mode.title) }
-    if let style = profile.aiStyleID { parts.append("AI: ".uiLocalized + store.hexSettings.postProcessing.style(id: style).name.uiLocalized) }
-    if profile.aiAutomatic == false { parts.append("AI off".uiLocalized) }
+    if let style = profile.aiStyleID { parts.append("Style: ".uiLocalized + store.hexSettings.postProcessing.style(id: style).name.uiLocalized) }
+    if profile.aiAutomatic == false { parts.append("Post-processing off".uiLocalized) }
     let apps = profile.apps.map(\.name)
     parts.append(apps.isEmpty ? "no apps".uiLocalized : apps.prefix(3).joined(separator: ", ") + (apps.count > 3 ? " +\(apps.count - 3)" : ""))
     return parts.joined(separator: " · ")
@@ -153,24 +153,27 @@ private struct ProfileEditor: View {
               width: 220
             )
             .flowRow("Word packs")
+          }
+
+          FlowGroup("Formatting", footer: "“Global” uses Commands and Formatting.") {
             triState("Spoken punctuation in Normal", $profile.spokenPunctuationInNormal)
             triState("Code formatting", $profile.codeFormatting)
           }
 
-          FlowGroup("AI") {
-            triState("Automatic AI step", $profile.aiAutomatic)
+          FlowGroup("Post-processing") {
+            triState("Automatic post-processing", $profile.aiAutomatic)
             FlowPicker(
               selection: $profile.aiStyleID,
               options: [FlowOption(String?.none, "Global")] + styles.map { FlowOption(Optional($0.id), $0.name, systemImage: $0.symbol) },
               width: 220
             )
-            .flowRow("AI style", caption: "Used for automatic polish and the Dictation Box.")
+            .flowRow("Style", caption: "Used for automatic post-processing and the Dictation Box.")
             FlowPicker(
               selection: $profile.contextUse,
               options: [FlowOption(ContextUse?.none, "Global")] + ContextUse.allCases.map { FlowOption(Optional($0), $0.displayName) },
               width: 220
             )
-            .flowRow("Context from the text field", caption: "What is used is set on the AI Post-Processing page.")
+            .flowRow("Context from the text field", caption: "What is used is set on the Post-Processing page.")
           }
 
           VStack(alignment: .leading, spacing: 8) {
@@ -229,7 +232,7 @@ private struct ProfileEditor: View {
       }
     }
     .padding(24)
-    .frame(width: 640, height: 720)
+    .frame(width: 640, height: FlowSheet.height(720))
     .background(FlowBackdrop())
     .confirmationDialog("Delete \(profile.name)?", isPresented: $confirmDelete) {
       Button("Delete", role: .destructive) { onDelete(); dismiss() }

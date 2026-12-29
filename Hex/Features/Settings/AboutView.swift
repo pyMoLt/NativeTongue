@@ -3,7 +3,8 @@ import ComposableArchitecture
 import HexCore
 import SwiftUI
 
-/// About: version, privacy, settings export/import, diagnostics, licenses.
+/// About: version, privacy, changes and open-source credits. Settings transfer and
+/// diagnostics are on General.
 struct AboutView: View {
   @Bindable var store: StoreOf<AppFeature>
   @State private var showingChangelog = false
@@ -34,31 +35,7 @@ struct AboutView: View {
         }
       }
 
-      FlowGroup("Settings and vocabulary") {
-        FlowRow("Move to another Mac", caption: "All settings and your vocabulary in one file. Word packs: only which are active.") {
-          HStack(spacing: 6) {
-            Button("Export…") { store.send(.exportSettings) }
-            Button("Import…") { store.send(.importSettings) }
-          }
-          .buttonStyle(.flow)
-        }
-      }
-
-      FlowAdvancedSection("Diagnostics & Acknowledgements", subtitle: "Local metrics and open-source credits") {
-        FlowGroup("Diagnostics") {
-          Toggle(isOn: Binding(
-            get: { store.hexSettings.diagnosticsEnabled },
-            set: { value in store.$hexSettings.withLock { $0.diagnosticsEnabled = value } }
-          )) {
-            FlowLabel("Record local diagnostics", caption: "Only metrics in a local file – never text, audio or file names.")
-          }
-          FlowRow("Diagnostics file") {
-            Button("Show in Finder") { DiagnosticsStore.revealInFinder() }
-              .buttonStyle(.flow)
-              .disabled(!DiagnosticsStore.exists)
-          }
-        }
-
+      FlowAdvancedSection("Acknowledgements", subtitle: "Open-source credits") {
         FlowGroup("Acknowledgements", grouped: false) {
           FlowBlock {
             credit("Hex", "Kit Langton · MIT – the app this project started from")

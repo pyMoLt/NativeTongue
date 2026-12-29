@@ -128,6 +128,13 @@ public struct PostProcessingSettings: Codable, Equatable, Sendable {
 	public var acceleratedModels: [String] = []
 	/// Where post-processing runs (AI Post-Processing → Source).
 	public var source: AISource = .app
+
+	/// Post-processing is on and runs on a model inside the app, so the app loads and unloads it
+	/// (Apple Intelligence and servers manage their own memory).
+	/// Performance → Text model shows the server's Batching switch only while a server is the source.
+	public var showsServerBatching: Bool { enabled && source == .server }
+
+	public var usesAppTextModel: Bool { enabled && source == .app }
 	/// Sampling, thinking and template values per model (AI Post-Processing → Sampling parameters),
 	/// keyed by `generationKey(modelID:)` or `generationKey(server:model:)`.
 	public var modelSettings: [String: ModelGenerationSettings] = [:]

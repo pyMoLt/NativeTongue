@@ -218,6 +218,51 @@ public struct DictationBoxAppearance: Codable, Equatable, Sendable {
 	}
 }
 
+/// App icon in the Dock, the app switcher and About (Appearance → Icons). Finder and Launchpad
+/// keep the bundle's icon: changing the app bundle would break its signature.
+public enum AppIconChoice: String, Codable, CaseIterable, Equatable, Sendable {
+	case standard
+	case wave
+	case bubble
+	case speechToText
+
+	/// Asset name of the icon image; nil = the bundle's own icon.
+	public var assetName: String? {
+		switch self {
+		case .standard: nil
+		case .wave: "AppIconWave"
+		case .bubble: "AppIconBubble"
+		case .speechToText: "AppIconSpeechToText"
+		}
+	}
+}
+
+/// Menu bar symbol (Appearance → Icons); each set has all four states.
+public enum MenuBarIconChoice: String, Codable, CaseIterable, Equatable, Sendable {
+	case standard
+	case wave
+	case bubble
+	case monogram
+
+	public enum State: String, CaseIterable, Sendable {
+		case idle = "Idle"
+		case literal = "Literal"
+		case recording = "Recording"
+		case processing = "Processing"
+	}
+
+	/// Asset name for a state, e.g. "MenuBarIdle" or "MenuBarWaveRecording".
+	public func assetName(_ state: State) -> String {
+		let set = switch self {
+		case .standard: ""
+		case .wave: "Wave"
+		case .bubble: "Bubble"
+		case .monogram: "Monogram"
+		}
+		return "MenuBar\(set)\(state.rawValue)"
+	}
+}
+
 /// Look of the app: accent colour, glass strength, background and motion.
 public struct AppearanceSettings: Codable, Equatable, Sendable {
 	public var colorScheme: AppearanceColorScheme = .system
@@ -227,6 +272,8 @@ public struct AppearanceSettings: Codable, Equatable, Sendable {
 	public var background: AppearanceBackground = .subtle
 	public var motion: AppearanceMotion = .fluid
 	public var dictationBox = DictationBoxAppearance()
+	public var appIcon: AppIconChoice = .standard
+	public var menuBarIcon: MenuBarIconChoice = .standard
 
 	public init(
 		colorScheme: AppearanceColorScheme = .system,
@@ -245,7 +292,7 @@ public struct AppearanceSettings: Codable, Equatable, Sendable {
 	}
 
 	private enum CodingKeys: String, CodingKey {
-		case colorScheme, textSize, accent, glass, background, motion, dictationBox
+		case colorScheme, textSize, accent, glass, background, motion, dictationBox, appIcon, menuBarIcon
 	}
 
 	/// Missing or unknown values fall back to the defaults.
@@ -259,5 +306,7 @@ public struct AppearanceSettings: Codable, Equatable, Sendable {
 		background = (try? c.decodeIfPresent(AppearanceBackground.self, forKey: .background)) ?? d.background
 		motion = (try? c.decodeIfPresent(AppearanceMotion.self, forKey: .motion)) ?? d.motion
 		dictationBox = (try? c.decodeIfPresent(DictationBoxAppearance.self, forKey: .dictationBox)) ?? d.dictationBox
+		appIcon = (try? c.decodeIfPresent(AppIconChoice.self, forKey: .appIcon)) ?? d.appIcon
+		menuBarIcon = (try? c.decodeIfPresent(MenuBarIconChoice.self, forKey: .menuBarIcon)) ?? d.menuBarIcon
 	}
 }

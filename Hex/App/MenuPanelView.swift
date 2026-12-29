@@ -13,9 +13,10 @@ struct MenuBarIcon: View {
   }
 
   private var imageName: String {
-    if store.transcription.isRecording || store.transcription.isStreaming { return "MenuBarRecording" }
-    if store.transcription.isTranscribing { return "MenuBarProcessing" }
-    return store.hexSettings.dictationMode == .literal ? "MenuBarLiteral" : "MenuBarIdle"
+    let icon = store.hexSettings.appearance.menuBarIcon
+    if store.transcription.isRecording || store.transcription.isStreaming { return icon.assetName(.recording) }
+    if store.transcription.isTranscribing { return icon.assetName(.processing) }
+    return icon.assetName(store.hexSettings.dictationMode == .literal ? .literal : .idle)
   }
 }
 
@@ -87,8 +88,13 @@ private struct MenuPanelContent: View {
     }
     .padding(14)
     .frame(width: 320)
-    .background(FlowBackdrop(variant: settings.dictationMode == .literal ? 1 : settings.dictationMode == .streaming ? 2 : 0))
-    .task { store.send(.refreshModelStatus) }
+    // The backdrop also fills the popover's arrow and edge, so no white rim of the system
+    // popover shows around the panel.
+    .background(FlowBackdrop(variant: settings.dictationMode == .literal ? 1 : settings.dictationMode == .streaming ? 2 : 0).ignoresSafeArea())
+    .task {
+      store.send(.refreshModelStatus)
+      store.send(.refreshActivity)
+    }
   }
 
   // MARK: Header
@@ -238,6 +244,13 @@ private struct MenuPanelContent: View {
 
   // MARK: Profile · language · model
 
+  private var loadedTextModelName: String? {
+    store.activity.llm.modelID.map { id in
+      (LLMModelCatalog.descriptor(id: id, settings: settings.postProcessing)?.displayName ?? id)
+        .components(separatedBy: " · ").first ?? id
+    }
+  }
+
   private var chips: some View {
     let descriptor = try? LocalASRModelCatalog.descriptor(named: settings.activeModel)
     return HStack(spacing: 6) {
@@ -271,16 +284,25 @@ private struct MenuPanelContent: View {
         .flowFont(.caption)
         .foregroundStyle(.secondary)
         .lineLimit(1)
-      if store.modelStatus.loadedModel != nil {
+      // The loaded text model, when post-processing runs on a model inside the app.
+      if settings.postProcessing.usesAppTextModel, let textModel = loadedTextModelName {
+        Label(textModel, systemImage: "sparkles")
+          .labelStyle(.titleAndIcon)
+          .flowFont(.caption)
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+          .help("Text model")
+      }
+      if store.modelStatus.loadedModel != nil || (settings.postProcessing.usesAppTextModel && store.activity.llm.modelID != nil) {
         Button {
-          store.send(.unloadModel)
+          store.send(.unloadAllModels)
         } label: {
           Image(systemName: "eject")
         }
         .buttonStyle(.flowQuiet)
         .keyboardShortcut("e", modifiers: .command)
-        .help("Unload model (frees memory, ⌘E)")
-        .accessibilityLabel("Unload model")
+        .help("Unload models (frees memory, ⌘E)")
+        .accessibilityLabel("Unload models")
       }
     }
     .menuStyle(.button)

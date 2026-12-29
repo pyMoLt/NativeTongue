@@ -24,6 +24,16 @@
         }
       }
     },
+    " Speech workers: %lld in Balanced, %lld in Max." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " Parallel: %lld bei Ausgewogen, %lld bei Maximal."
+          }
+        }
+      }
+    },
     " The large 26B models fit." : {
       "localizations" : {
         "de" : {
@@ -70,6 +80,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%.1fB Parameter"
+          }
+        }
+      }
+    },
+    "%.1f× · +%.0f MB" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%.1f× · +%.0f MB"
           }
         }
       }
@@ -214,6 +234,16 @@
         }
       }
     },
+    "%@ model loaded: %@ — swaps on the next dictation in this mode" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@-Modell geladen: %@ – wechselt beim nächsten Diktat in diesem Modus"
+          }
+        }
+      }
+    },
     "%@ needs a language selection (%@). Set German or English under Language settings, or select Whisper/Qwen for automatic language detection." : {
       "localizations" : {
         "de" : {
@@ -304,6 +334,16 @@
         }
       }
     },
+    "%@ with %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ mit %@."
+          }
+        }
+      }
+    },
     "%@ works in Streaming mode only. Choose another model for Normal or Literal." : {
       "localizations" : {
         "de" : {
@@ -347,12 +387,42 @@
         }
       }
     },
+    "%@ · compiled Neural Engine models, network cache, temporary audio" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · übersetzte Neural-Engine-Modelle, Netz-Cache, temporäres Audio"
+          }
+        }
+      }
+    },
     "%@ …" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ …"
+          }
+        }
+      }
+    },
+    "%@, Streaming" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, Streaming"
+          }
+        }
+      }
+    },
+    "%@, dictation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, Diktat"
           }
         }
       }
@@ -422,6 +492,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld unterbrochene Aufnahmen sind noch auf deinem Mac."
+          }
+        }
+      }
+    },
+    "%lld languages" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Sprachen"
           }
         }
       }
@@ -651,6 +731,16 @@
         }
       }
     },
+    "1 language" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Sprache"
+          }
+        }
+      }
+    },
     "1 model in the saved list." : {
       "localizations" : {
         "de" : {
@@ -786,26 +876,6 @@
         }
       }
     },
-    "; both stay loaded in Max." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "; bei Maximal bleiben beide geladen."
-          }
-        }
-      }
-    },
-    "; the AI model unloads after use." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "; das KI-Modell wird danach entladen."
-          }
-        }
-      }
-    },
     "A clear, structured prompt for an AI assistant." : {
       "localizations" : {
         "de" : {
@@ -866,12 +936,12 @@
         }
       }
     },
-    "A press stops the AI; a second one right after stops the dictation." : {
+    "A press stops post-processing; a second one right after stops the dictation." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ein Druck stoppt die KI; ein zweiter direkt danach das Diktat."
+            "value" : "Ein Druck stoppt die Nachbearbeitung; ein zweiter direkt danach das Diktat."
           }
         }
       }
@@ -916,16 +986,6 @@
         }
       }
     },
-    "A small helper model drafts words: same quality, faster. Extra download and memory." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ein kleines Hilfsmodell entwirft Wörter: gleiche Qualität, schneller. Braucht Download und Speicher."
-          }
-        }
-      }
-    },
     "A subtle sound at the start and end." : {
       "localizations" : {
         "de" : {
@@ -956,66 +1016,6 @@
         }
       }
     },
-    "AI" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI"
-          }
-        }
-      }
-    },
-    "AI Post-Processing" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI-Nachbearbeitung"
-          }
-        }
-      }
-    },
-    "AI cancelled" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI abgebrochen"
-          }
-        }
-      }
-    },
-    "AI changes" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI-Änderungen"
-          }
-        }
-      }
-    },
-    "AI check failed" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI-Prüfung fehlgeschlagen"
-          }
-        }
-      }
-    },
-    "AI done — ⇄ shows the changes" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI fertig – ⇄ zeigt Änderungen"
-          }
-        }
-      }
-    },
     "AI first" : {
       "localizations" : {
         "de" : {
@@ -1026,142 +1026,12 @@
         }
       }
     },
-    "AI model" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI-Modell"
-          }
-        }
-      }
-    },
-    "AI model: %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI-Modell: %@"
-          }
-        }
-      }
-    },
-    "AI off" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI aus"
-          }
-        }
-      }
-    },
     "AI only" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nur KI"
-          }
-        }
-      }
-    },
-    "AI performance" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI-Leistung"
-          }
-        }
-      }
-    },
-    "AI post-processing" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI-Nachbearbeitung"
-          }
-        }
-      }
-    },
-    "AI result (%@)" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI-Ergebnis (%@)"
-          }
-        }
-      }
-    },
-    "AI result (.md)" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI-Ergebnis (.md)"
-          }
-        }
-      }
-    },
-    "AI result (.txt)" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI-Ergebnis (.txt)"
-          }
-        }
-      }
-    },
-    "AI result not used" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI-Ergebnis verworfen"
-          }
-        }
-      }
-    },
-    "AI style" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI-Stil"
-          }
-        }
-      }
-    },
-    "AI version restored" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI-Fassung zurück"
-          }
-        }
-      }
-    },
-    "AI: " : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI: "
-          }
-        }
-      }
-    },
-    "AI: %@ (click or ⌘⇧A) or choose a style" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI: %@ (Klick oder ⌘⇧A) oder Stil wählen"
           }
         }
       }
@@ -1183,6 +1053,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Etwa 611 MB, wird einmal geladen."
+          }
+        }
+      }
+    },
+    "Accelerated" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beschleunigt"
           }
         }
       }
@@ -1354,6 +1234,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abstände und Großschreibung"
+          }
+        }
+      }
+    },
+    "Adapt spacing and capitals at the cursor" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abstände und Großschreibung am Cursor anpassen"
           }
         }
       }
@@ -1718,16 +1608,6 @@
         }
       }
     },
-    "All modes" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle Modi"
-          }
-        }
-      }
-    },
     "All profiles" : {
       "localizations" : {
         "de" : {
@@ -1818,22 +1698,42 @@
         }
       }
     },
-    "Also in the box: ⌘⇧C copy, ⌘⇧A AI, ⌘T target, ⌘P pin, ⌘Z / ⌘⇧Z undo and redo." : {
+    "Also in the box: ⌘⇧C copy, ⌘⇧A post-process, ⌘T target, ⌘P pin, ⌘Z / ⌘⇧Z undo and redo." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Auch in der Box: ⌘⇧C Kopieren, ⌘⇧A KI, ⌘T Ziel, ⌘P Anheften, ⌘Z / ⌘⇧Z Rückgängig und Wiederholen."
+            "value" : "Auch in der Box: ⌘⇧C Kopieren, ⌘⇧A Nachbearbeiten, ⌘T Ziel, ⌘P Anheften, ⌘Z / ⌘⇧Z Rückgängig und Wiederholen."
           }
         }
       }
     },
-    "Also send nearby text to AI (experimental)" : {
+    "Also send nearby text to the text model (experimental)" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Auch umgebenden Text an die KI geben (experimentell)"
+            "value" : "Auch umgebenden Text an das Textmodell geben (experimentell)"
+          }
+        }
+      }
+    },
+    "Also under Performance → Memory. One speech model and one text model can stay loaded side by side." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auch unter Leistung → Speicher. Ein Sprachmodell und ein Textmodell können nebeneinander geladen bleiben."
+          }
+        }
+      }
+    },
+    "Also under Performance → Memory. Unloading frees memory; the model loads again when needed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auch unter Leistung → Speicher. Entladen gibt Speicher frei; das Modell lädt bei Bedarf neu."
           }
         }
       }
@@ -1914,6 +1814,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bernstein"
+          }
+        }
+      }
+    },
+    "Ampersand" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Und-Zeichen"
           }
         }
       }
@@ -2034,6 +1944,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "App-Standard"
+          }
+        }
+      }
+    },
+    "App icon" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App-Symbol"
           }
         }
       }
@@ -2278,16 +2198,6 @@
         }
       }
     },
-    "Applies misrecognition replacements from Vocabulary." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wendet die Ersetzungen aus dem Vokabular an."
-          }
-        }
-      }
-    },
     "Applies to" : {
       "localizations" : {
         "de" : {
@@ -2314,6 +2224,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gilt für die nächsten Dateien · Aktiv: %@"
+          }
+        }
+      }
+    },
+    "Apply corrections while streaming" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beim Streaming korrigieren"
           }
         }
       }
@@ -2398,6 +2318,36 @@
         }
       }
     },
+    "At most 2 minutes after the last task while Low Energy is in effect." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Höchstens 2 Minuten nach der letzten Aufgabe, solange Energiesparen gilt."
+          }
+        }
+      }
+    },
+    "At sign" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At-Zeichen"
+          }
+        }
+      }
+    },
+    "Audio" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio"
+          }
+        }
+      }
+    },
     "Audio & power" : {
       "localizations" : {
         "de" : {
@@ -2421,16 +2371,6 @@
     "Auto" : {
       "shouldTranslate" : false
     },
-    "Auto AI" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Auto-KI"
-          }
-        }
-      }
-    },
     "Auto follows the mode and this Mac." : {
       "localizations" : {
         "de" : {
@@ -2441,22 +2381,22 @@
         }
       }
     },
+    "Auto follows the power source; Low Power Mode and heat switch down." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto folgt der Stromquelle; Stromsparmodus und Hitze schalten herunter."
+          }
+        }
+      }
+    },
     "Auto keeps full precision. 8-bit only saves memory on very long texts." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Auto behält volle Genauigkeit. 8 Bit spart nur bei sehr langen Texten Speicher."
-          }
-        }
-      }
-    },
-    "Auto keeps them on the CPU; the GPU is rarely faster." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Auto lässt sie auf der CPU; die GPU ist selten schneller."
           }
         }
       }
@@ -2481,16 +2421,6 @@
         }
       }
     },
-    "Auto: 2 min in Low Energy, else the AI memory setting." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Auto: bei Energiesparen 2 min, sonst wie die KI-Speichereinstellung."
-          }
-        }
-      }
-    },
     "Automatic" : {
       "localizations" : {
         "de" : {
@@ -2511,22 +2441,22 @@
         }
       }
     },
-    "Automatic AI step" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI-Schritt"
-          }
-        }
-      }
-    },
     "Automatic follows the length of the text." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Automatisch richtet sich nach der Länge des Texts."
+          }
+        }
+      }
+    },
+    "Automatic post-processing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatische Nachbearbeitung"
           }
         }
       }
@@ -2631,6 +2561,16 @@
         }
       }
     },
+    "Backslash" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backslash"
+          }
+        }
+      }
+    },
     "Balanced" : {
       "localizations" : {
         "de" : {
@@ -2691,12 +2631,12 @@
         }
       }
     },
-    "Before AI" : {
+    "Before post-processing" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vor der KI"
+            "value" : "Vor der Nachbearbeitung"
           }
         }
       }
@@ -2761,26 +2701,6 @@
         }
       }
     },
-    "Best for automatic" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Am besten für Automatik"
-          }
-        }
-      }
-    },
-    "Best for the box" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Am besten für die Box"
-          }
-        }
-      }
-    },
     "Better for Normal or Streaming mode" : {
       "localizations" : {
         "de" : {
@@ -2791,12 +2711,12 @@
         }
       }
     },
-    "Biggest saving: a Neural Engine model or Low Power Mode." : {
+    "Biggest saving: a Neural Engine model for Low Energy (Models → Active models) or Low Power Mode." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Am meisten spart ein Neural-Engine-Modell oder der Stromsparmodus."
+            "value" : "Am meisten spart ein Neural-Engine-Modell für Energiesparen (Modelle → Aktive Modelle) oder der Stromsparmodus."
           }
         }
       }
@@ -2811,12 +2731,42 @@
         }
       }
     },
+    "Bold off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fett aus"
+          }
+        }
+      }
+    },
+    "Bold on" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fett an"
+          }
+        }
+      }
+    },
     "Bold, italic, heading, bullets, quotes and case." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fett, kursiv, Überschrift, Aufzählung, Zitat, Schreibung."
+          }
+        }
+      }
+    },
+    "Both" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beide"
           }
         }
       }
@@ -2911,6 +2861,16 @@
         }
       }
     },
+    "Bubble" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blase"
+          }
+        }
+      }
+    },
     "Built for live dictation: words appear while you speak and are never rewritten afterwards, so they can be typed straight into any app. Runs on the Neural Engine and handles German well." : {
       "localizations" : {
         "de" : {
@@ -2941,6 +2901,16 @@
         }
       }
     },
+    "Bullet point" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufzählungspunkt"
+          }
+        }
+      }
+    },
     "Bullets" : {
       "localizations" : {
         "de" : {
@@ -2967,6 +2937,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Knopfbeschriftungen"
+          }
+        }
+      }
+    },
+    "Caches" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caches"
           }
         }
       }
@@ -3002,22 +2982,22 @@
         }
       }
     },
-    "Cancel AI post-processing" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI abbrechen"
-          }
-        }
-      }
-    },
     "Cancel Download" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abbrechen"
+          }
+        }
+      }
+    },
+    "Cancel post-processing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachbearbeitung abbrechen"
           }
         }
       }
@@ -3038,6 +3018,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Modell kann nicht geladen werden: Name fehlt"
+          }
+        }
+      }
+    },
+    "Capitalize next word" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nächstes Wort groß"
           }
         }
       }
@@ -3072,6 +3062,16 @@
         }
       }
     },
+    "Change in Models" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Modelle ändern"
+          }
+        }
+      }
+    },
     "Changelog" : {
       "localizations" : {
         "de" : {
@@ -3098,6 +3098,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Änderungen"
+          }
+        }
+      }
+    },
+    "Characters per line × lines, for .srt and .vtt." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeichen pro Zeile × Zeilen, für .srt und .vtt."
           }
         }
       }
@@ -3138,6 +3148,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Erneut prüfen"
+          }
+        }
+      }
+    },
+    "Check failed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prüfung fehlgeschlagen"
           }
         }
       }
@@ -3274,12 +3294,12 @@
         }
       }
     },
-    "Choose an installed model under AI Post-Processing → Dictation Box." : {
+    "Choose an installed model under Post-Processing → Active models." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wähle ein installiertes Modell unter „KI-Nachbearbeitung“ → Diktierbox."
+            "value" : "Wähle ein installiertes Modell unter „Nachbearbeitung“ → Aktive Modelle."
           }
         }
       }
@@ -3404,6 +3424,16 @@
         }
       }
     },
+    "Clear caches" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caches löschen"
+          }
+        }
+      }
+    },
     "Clear completed" : {
       "localizations" : {
         "de" : {
@@ -3454,6 +3484,16 @@
         }
       }
     },
+    "Clearing caches keeps models, settings, vocabulary and history. A Neural Engine model takes a little longer to load once afterwards." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caches löschen behält Modelle, Einstellungen, Vokabular und Verlauf. Ein Neural-Engine-Modell lädt danach einmal etwas länger."
+          }
+        }
+      }
+    },
     "Click a change to keep the original." : {
       "localizations" : {
         "de" : {
@@ -3494,12 +3534,12 @@
         }
       }
     },
-    "Clipboard and insertion behaviour" : {
+    "Clipboard, insertion and local diagnostics" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zwischenablage und Einfügen"
+            "value" : "Zwischenablage, Einfügen und lokale Diagnose"
           }
         }
       }
@@ -3594,7 +3634,7 @@
         }
       }
     },
-    "Close the AI result" : {
+    "Close the processed text" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3634,22 +3674,12 @@
         }
       }
     },
-    "Code & AI agent formatting" : {
+    "Code & file names" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Code & KI-Agenten"
-          }
-        }
-      }
-    },
-    "Code and file names" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Code und Dateinamen"
+            "value" : "Code & Dateinamen"
           }
         }
       }
@@ -3784,16 +3814,6 @@
         }
       }
     },
-    "Command pause, spoken punctuation, self-corrections" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Befehlspause, gesprochene Satzzeichen, Selbstkorrekturen"
-          }
-        }
-      }
-    },
     "Command recognition" : {
       "localizations" : {
         "de" : {
@@ -3924,6 +3944,16 @@
         }
       }
     },
+    "Context" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontext"
+          }
+        }
+      }
+    },
     "Context analysis" : {
       "localizations" : {
         "de" : {
@@ -3984,32 +4014,12 @@
         }
       }
     },
-    "Continue the text" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Text fortsetzen"
-          }
-        }
-      }
-    },
     "Control" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Control"
-          }
-        }
-      }
-    },
-    "Converts spoken punctuation live in the box." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wandelt gesprochene Satzzeichen live in der Box um."
           }
         }
       }
@@ -4289,22 +4299,22 @@
         }
       }
     },
-    "Dates, percentages and units as digits." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Datum, Prozent und Einheiten als Ziffern."
-          }
-        }
-      }
-    },
     "Day" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tag"
+          }
+        }
+      }
+    },
+    "Decode skipped passages again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgelassenes neu dekodieren"
           }
         }
       }
@@ -4398,6 +4408,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alle Transkripte löschen? Das lässt sich nicht rückgängig machen."
+          }
+        }
+      }
+    },
+    "Delete history" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verlauf löschen"
+          }
+        }
+      }
+    },
+    "Delete history…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verlauf löschen …"
           }
         }
       }
@@ -4593,16 +4623,6 @@
         }
       }
     },
-    "Diagnostics & Acknowledgements" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diagnose & Danksagungen"
-          }
-        }
-      }
-    },
     "Diagnostics file" : {
       "localizations" : {
         "de" : {
@@ -4633,22 +4653,22 @@
         }
       }
     },
+    "Dictation = Normal and Literal. Profiles can override “Code & file names”." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diktat = Normal und Literal. Profile können „Code & Dateinamen“ überschreiben."
+          }
+        }
+      }
+    },
     "Dictation Box" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diktierbox"
-          }
-        }
-      }
-    },
-    "Dictation Box (Literal mode)" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diktierbox (Literal)"
           }
         }
       }
@@ -4893,12 +4913,32 @@
         }
       }
     },
+    "Double-tap speed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doppeltipp-Tempo"
+          }
+        }
+      }
+    },
     "Double-tap starts and stops recording" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Doppeltippen startet und stoppt die Aufnahme"
+          }
+        }
+      }
+    },
+    "Double-tap starts and stops recording." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doppeltippen startet und stoppt die Aufnahme."
           }
         }
       }
@@ -5003,12 +5043,52 @@
         }
       }
     },
-    "Drag to resize; narrow it to icons or close it. Double-click: standard width. ⌃⌘S: close or open." : {
+    "Drafter available (⋯ menu)." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ziehen ändert die Breite, schmal nur Symbole, ganz links zu. Doppelklick: Standardbreite. ⌃⌘S: zu oder auf."
+            "value" : "Drafter verfügbar (⋯-Menü)."
+          }
+        }
+      }
+    },
+    "Drafter off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drafter aus"
+          }
+        }
+      }
+    },
+    "Drafter on" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drafter an"
+          }
+        }
+      }
+    },
+    "Drafter on: a small helper model drafts words, same quality, faster." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drafter an: Ein kleines Hilfsmodell entwirft Wörter – gleiche Qualität, schneller."
+          }
+        }
+      }
+    },
+    "Drag to resize; narrower shows icons only, released at the edge it closes. Double-click: standard width. ⌃⌘S: close or open." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziehen ändert die Breite; schmaler nur Symbole, am Rand losgelassen schließt sie. Doppelklick: Standardbreite. ⌃⌘S: schließen oder öffnen."
           }
         }
       }
@@ -5029,6 +5109,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Doppeltes Tastenkürzel: %@."
+          }
+        }
+      }
+    },
+    "Duration" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dauer"
           }
         }
       }
@@ -5153,16 +5243,6 @@
         }
       }
     },
-    "Enable AI post-processing" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI-Nachbearbeitung"
-          }
-        }
-      }
-    },
     "Enable Command Mode" : {
       "localizations" : {
         "de" : {
@@ -5189,6 +5269,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "In Einstellungen aktivieren"
+          }
+        }
+      }
+    },
+    "Enable post-processing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachbearbeitung einschalten"
           }
         }
       }
@@ -5230,6 +5320,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tasten drücken"
+          }
+        }
+      }
+    },
+    "Entries are removed completely." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einträge werden ganz entfernt."
           }
         }
       }
@@ -5474,6 +5574,16 @@
         }
       }
     },
+    "Export audio…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio exportieren …"
+          }
+        }
+      }
+    },
     "Export…" : {
       "localizations" : {
         "de" : {
@@ -5530,16 +5640,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Anfragefelder"
-          }
-        }
-      }
-    },
-    "FLEURS German WER" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "FLEURS-WER Deutsch"
           }
         }
       }
@@ -5674,22 +5774,12 @@
         }
       }
     },
-    "Fastest dictation and AI; more memory and power." : {
+    "Fastest dictation and post-processing; more memory and power." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Schnellstes Diktat und schnellste KI; mehr Speicher und Strom."
-          }
-        }
-      }
-    },
-    "File names and backticks for coding workflows." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dateinamen und Backticks für das Programmieren."
+            "value" : "Schnellstes Diktat und schnellste Nachbearbeitung; mehr Speicher und Strom."
           }
         }
       }
@@ -5720,16 +5810,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sprecher finden, ohne neu zu transkribieren"
-          }
-        }
-      }
-    },
-    "Fits spaces and case to what you already typed." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Passt Leerzeichen und Großschreibung an das bereits Getippte an."
           }
         }
       }
@@ -5874,6 +5954,16 @@
         }
       }
     },
+    "For all modes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für alle Modi."
+          }
+        }
+      }
+    },
     "For apps without their own profile." : {
       "localizations" : {
         "de" : {
@@ -5890,16 +5980,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zum Beispiel „Liste alle offenen Fragen auf“ oder „Übersetze ins Englische“."
-          }
-        }
-      }
-    },
-    "For long recordings and files." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Für lange Aufnahmen und Dateien."
           }
         }
       }
@@ -5934,12 +6014,12 @@
         }
       }
     },
-    "For the history and Copy last transcript. Streaming has no AI." : {
+    "For the history and Copy last transcript. Streaming has no post-processing." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Für den Verlauf und „Letztes Transkript kopieren“. Streaming hat keine KI."
+            "value" : "Für den Verlauf und „Letztes Transkript kopieren“. Streaming hat keine Nachbearbeitung."
           }
         }
       }
@@ -6024,22 +6104,22 @@
         }
       }
     },
-    "Formatting & language" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Formatierung & Sprache"
-          }
-        }
-      }
-    },
     "Formatting bar" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Formatierungsleiste"
+          }
+        }
+      }
+    },
+    "Formatting rules" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Formatierungsregeln"
           }
         }
       }
@@ -6054,22 +6134,32 @@
         }
       }
     },
+    "Free memory now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speicher jetzt freigeben"
+          }
+        }
+      }
+    },
+    "Free memory; it loads again with the next post-processing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speicher freigeben; es lädt bei der nächsten Nachbearbeitung neu"
+          }
+        }
+      }
+    },
     "Free memory; it reloads on the next dictation" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Speicher freigeben; lädt beim nächsten Diktat neu"
-          }
-        }
-      }
-    },
-    "Free the memory now; the model reloads when needed" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Speicher jetzt freigeben; das Modell lädt bei Bedarf neu"
           }
         }
       }
@@ -6315,12 +6405,12 @@
         }
       }
     },
-    "Gives the AI direct access to text before the cursor." : {
+    "Gives the text model direct access to text before the cursor." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gibt der KI direkten Zugriff auf den Text vor dem Cursor."
+            "value" : "Gibt dem Textmodell direkten Zugriff auf den Text vor dem Cursor."
           }
         }
       }
@@ -6416,7 +6506,7 @@
         }
       }
     },
-    "Hands-free mode" : {
+    "Hands-free" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -6547,6 +6637,16 @@
         }
       }
     },
+    "History recordings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufnahmen im Verlauf"
+          }
+        }
+      }
+    },
     "Hold to dictate · double-tap to lock recording" : {
       "localizations" : {
         "de" : {
@@ -6573,6 +6673,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Halten zum Sprechen oder einmal tippen zum Starten und erneut zum Stoppen."
+          }
+        }
+      }
+    },
+    "Hold to speak; release to stop." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halten zum Sprechen; loslassen zum Stoppen."
           }
         }
       }
@@ -6614,6 +6724,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wie viele erzeugte Tokens die Penalties prüfen."
+          }
+        }
+      }
+    },
+    "How short a press counts as a tap." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie kurz ein Druck als Tippen zählt."
           }
         }
       }
@@ -6688,22 +6808,12 @@
         }
       }
     },
-    "Idle time" : {
+    "If a result fails the check or loops, the text model tries once more and keeps the better one." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Leerlaufzeit"
-          }
-        }
-      }
-    },
-    "If a result fails the check or loops, the AI tries once more and keeps the better one." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fällt ein Ergebnis durch oder wiederholt sich, versucht es die KI noch einmal und nimmt das bessere."
+            "value" : "Fällt ein Ergebnis durch oder wiederholt sich, versucht es das Textmodell noch einmal und nimmt das bessere."
           }
         }
       }
@@ -6828,6 +6938,16 @@
         }
       }
     },
+    "In all" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zusammen"
+          }
+        }
+      }
+    },
     "In effect: %@." : {
       "localizations" : {
         "de" : {
@@ -6844,6 +6964,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aktiv"
+          }
+        }
+      }
+    },
+    "In use: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiv: %@"
           }
         }
       }
@@ -7218,6 +7348,26 @@
         }
       }
     },
+    "Italic off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kursiv aus"
+          }
+        }
+      }
+    },
+    "Italic on" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kursiv an"
+          }
+        }
+      }
+    },
     "Its apps use the default profile again." : {
       "localizations" : {
         "de" : {
@@ -7348,6 +7498,16 @@
         }
       }
     },
+    "Keep recordings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufnahmen behalten"
+          }
+        }
+      }
+    },
     "Keep the microphone warm and prepend a short in-memory buffer for near-instant capture. macOS will keep showing the microphone indicator while this mode is armed." : {
       "localizations" : {
         "de" : {
@@ -7398,22 +7558,12 @@
         }
       }
     },
-    "Keeps the style prepared for a faster first word." : {
+    "Keeps your dictations for later." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hält den Stil bereit für ein schnelleres erstes Wort."
-          }
-        }
-      }
-    },
-    "Keeps transcripts and recordings for later." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hebt Transkripte und Aufnahmen auf."
+            "value" : "Hebt deine Diktate auf."
           }
         }
       }
@@ -7458,12 +7608,12 @@
         }
       }
     },
-    "Key timing, instant start, audio, more shortcuts" : {
+    "Key timing, instant start, audio, global shortcuts" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tastentiming, Sofortstart, Audio, weitere Kurzbefehle"
+            "value" : "Tastentiming, Sofortstart, Audio, globale Tastenkürzel"
           }
         }
       }
@@ -7618,12 +7768,92 @@
         }
       }
     },
+    "Last 30 days" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzte 30 Tage"
+          }
+        }
+      }
+    },
+    "Last 7 days" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzte 7 Tage"
+          }
+        }
+      }
+    },
+    "Last day" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzter Tag"
+          }
+        }
+      }
+    },
+    "Last dictation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letztes Diktat"
+          }
+        }
+      }
+    },
     "Last dictation: %@ · %@ · %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Letztes Diktat: %@ · %@ · %@"
+          }
+        }
+      }
+    },
+    "Last hour" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzte Stunde"
+          }
+        }
+      }
+    },
+    "Last request OK · %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzte Anfrage ok · %@"
+          }
+        }
+      }
+    },
+    "Last request failed · %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzte Anfrage fehlgeschlagen · %@"
+          }
+        }
+      }
+    },
+    "Last streaming" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letztes Streaming"
           }
         }
       }
@@ -7748,16 +7978,6 @@
         }
       }
     },
-    "Lets Cohere and Whisper MLX prepare the next word early." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lässt Cohere und Whisper MLX das nächste Wort vorbereiten."
-          }
-        }
-      }
-    },
     "Library" : {
       "localizations" : {
         "de" : {
@@ -7818,12 +8038,12 @@
         }
       }
     },
-    "Limits, check, context, memory, Command Mode, styles" : {
+    "Limits, second attempt, context details, sampling" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Grenzen, Prüfung, Kontext, Speicher, Command Mode, Stile"
+            "value" : "Grenzen, zweiter Versuch, Kontext, Sampling"
           }
         }
       }
@@ -7961,6 +8181,16 @@
         }
       }
     },
+    "Literal: live typing in the box" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Literal: live in die Box schreiben"
+          }
+        }
+      }
+    },
     "Literal: reliable" : {
       "localizations" : {
         "de" : {
@@ -7987,16 +8217,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Literal: ungeprüft"
-          }
-        }
-      }
-    },
-    "Live dictation (Streaming in the menu bar)." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Live-Diktat (Streaming in der Menüleiste)."
           }
         }
       }
@@ -8151,6 +8371,16 @@
         }
       }
     },
+    "Loaded models" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geladene Modelle"
+          }
+        }
+      }
+    },
     "Loaded: %@" : {
       "localizations" : {
         "de" : {
@@ -8181,6 +8411,26 @@
         }
       }
     },
+    "Loading…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird geladen …"
+          }
+        }
+      }
+    },
+    "Loads it while you speak, so post-processing starts at once." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lädt es, während du sprichst, damit die Nachbearbeitung sofort startet."
+          }
+        }
+      }
+    },
     "Loads the Normal or Literal model when you switch modes." : {
       "localizations" : {
         "de" : {
@@ -8191,22 +8441,22 @@
         }
       }
     },
+    "Loads when post-processing starts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lädt, wenn die Nachbearbeitung startet"
+          }
+        }
+      }
+    },
     "Loads when you press the dictation key" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lädt, wenn du die Diktiertaste drückst"
-          }
-        }
-      }
-    },
-    "Local metrics and open-source credits" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lokale Messwerte und Open-Source-Nachweise"
           }
         }
       }
@@ -8384,16 +8634,6 @@
         }
       }
     },
-    "Matches capitalisation and spacing at the cursor." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Passt Großschreibung und Leerzeichen an der Cursorposition an."
-          }
-        }
-      }
-    },
     "Matches formal (Sie) or informal (du) tone." : {
       "localizations" : {
         "de" : {
@@ -8514,16 +8754,6 @@
         }
       }
     },
-    "Memory & decoding" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Speicher & Dekodieren"
-          }
-        }
-      }
-    },
     "Memory class" : {
       "localizations" : {
         "de" : {
@@ -8540,6 +8770,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Speicher, Whisper-Dekodierung, Vokabular-Gewichtung"
+          }
+        }
+      }
+    },
+    "Memory, limits, second attempt, context details, sampling" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speicher, Grenzen, zweiter Versuch, Kontext, Sampling"
+          }
+        }
+      }
+    },
+    "Menu bar icon" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menüleisten-Symbol"
           }
         }
       }
@@ -8635,7 +8885,7 @@
         }
       }
     },
-    "Minimum length for auto-polish" : {
+    "Minimum length for automatic post-processing" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -8681,6 +8931,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Verhört als (optional)"
+          }
+        }
+      }
+    },
+    "Misrecognition replacements from your terms, live." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ersetzt Verhörer aus deinen Begriffen, live."
           }
         }
       }
@@ -8755,12 +9015,12 @@
         }
       }
     },
-    "Mode, model, performance and activity" : {
+    "Mode, loaded models, performance and activity" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Modus, Modell, Leistung und Aktivität"
+            "value" : "Modus, geladene Modelle, Leistung und Aktivität"
           }
         }
       }
@@ -8775,22 +9035,22 @@
         }
       }
     },
-    "Mode, vocabulary and AI style for every dictation." : {
+    "Mode, vocabulary and style for every dictation." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Modus, Vokabular und KI-Stil für jedes Diktat."
+            "value" : "Modus, Vokabular und Stil für jedes Diktat."
           }
         }
       }
     },
-    "Mode, vocabulary and AI style per app" : {
+    "Mode, vocabulary and style per app" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Modus, Vokabular und KI-Stil je App"
+            "value" : "Modus, Vokabular und Stil je App"
           }
         }
       }
@@ -8911,6 +9171,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Seite der Sondertaste"
+          }
+        }
+      }
+    },
+    "Monogram" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monogramm"
           }
         }
       }
@@ -9115,12 +9385,12 @@
         }
       }
     },
-    "Names and capitals help without AI too." : {
+    "Names and capitals help without post-processing too. Spacing and capitals at the cursor: Formatting." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Namen und Großschreibung helfen auch ohne KI."
+            "value" : "Namen und Großschreibung helfen auch ohne Nachbearbeitung. Abstände und Großschreibung am Cursor: Formatierung."
           }
         }
       }
@@ -9168,16 +9438,6 @@
         }
       }
     },
-    "Needs AI post-processing" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Braucht KI"
-          }
-        }
-      }
-    },
     "Needs Microphone to hear you, Accessibility to insert and Input Monitoring for the key." : {
       "localizations" : {
         "de" : {
@@ -9194,6 +9454,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Braucht macOS %@"
+          }
+        }
+      }
+    },
+    "Needs post-processing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Braucht Nachbearbeitung"
           }
         }
       }
@@ -9369,6 +9639,16 @@
         }
       }
     },
+    "No double spaces, matching capitals mid-sentence. Uses context analysis when it is on." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine doppelten Leerzeichen, passende Großschreibung mitten im Satz. Nutzt die Kontextanalyse, wenn sie an ist."
+          }
+        }
+      }
+    },
     "No files yet" : {
       "localizations" : {
         "de" : {
@@ -9385,6 +9665,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Noch kein Sprachmodell – installiere unten eines."
+          }
+        }
+      }
+    },
+    "No match" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Treffer"
           }
         }
       }
@@ -9419,12 +9709,12 @@
         }
       }
     },
-    "No model installed yet; install one above." : {
+    "No model installed yet; install one below." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Noch kein Modell; installiere oben eines."
+            "value" : "Noch kein Modell installiert; installiere unten eins."
           }
         }
       }
@@ -9509,6 +9799,26 @@
         }
       }
     },
+    "No streaming model" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Streaming-Modell"
+          }
+        }
+      }
+    },
+    "No text model chosen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Textmodell gewählt"
+          }
+        }
+      }
+    },
     "No text was recovered. The audio remains available to retry." : {
       "localizations" : {
         "de" : {
@@ -9525,6 +9835,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Noch kein Text"
+          }
+        }
+      }
+    },
+    "No transcript contains this text." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Transkript enthält diesen Text."
           }
         }
       }
@@ -9732,12 +10052,22 @@
         }
       }
     },
-    "Not installed; install it above or choose another." : {
+    "Not installed" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nicht installiert; oben installieren oder ein anderes wählen."
+            "value" : "Nicht installiert"
+          }
+        }
+      }
+    },
+    "Not installed; install it below or choose another." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht installiert; installiere es unten oder wähle ein anderes."
           }
         }
       }
@@ -9812,6 +10142,16 @@
         }
       }
     },
+    "Nothing to delete in this range." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In diesem Zeitraum gibt es nichts zu löschen."
+          }
+        }
+      }
+    },
     "Number changed: %@" : {
       "localizations" : {
         "de" : {
@@ -9838,6 +10178,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zahlen"
+          }
+        }
+      }
+    },
+    "Numbers, code and spacing at the cursor: Formatting." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zahlen, Code und Abstände am Cursor: Formatierung."
+          }
+        }
+      }
+    },
+    "Numbers, code and spacing: Formatting. Vocabulary corrections: Vocabulary." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zahlen, Code und Abstände: Formatierung. Vokabular-Korrekturen: Vokabular."
+          }
+        }
+      }
+    },
+    "Numbers, spacing, casing and removed words" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zahlen, Abstände, Groß- und Kleinschreibung, entfernte Wörter"
           }
         }
       }
@@ -10035,6 +10405,16 @@
         }
       }
     },
+    "On this Mac · managed by macOS" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf diesem Mac · von macOS verwaltet"
+          }
+        }
+      }
+    },
     "On-device" : {
       "localizations" : {
         "de" : {
@@ -10135,12 +10515,12 @@
         }
       }
     },
-    "One speech model at a time; the AI model follows this policy." : {
+    "One speech model at a time; a mode with another model swaps it." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Immer nur ein Sprachmodell; das KI-Modell folgt dieser Regel."
+            "value" : "Immer nur ein Sprachmodell; ein Modus mit anderem Modell tauscht es."
           }
         }
       }
@@ -10151,16 +10531,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ein bis drei natürliche Sätze für den Chat."
-          }
-        }
-      }
-    },
-    "One value for all modes; Per mode uses those above." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ein Wert für alle Modi; „Je Modus“ nimmt die Werte oben."
           }
         }
       }
@@ -10215,6 +10585,16 @@
         }
       }
     },
+    "Only while the box is open · as a separate utterance" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur bei offener Box · als eigene Äußerung"
+          }
+        }
+      }
+    },
     "Only “new line” / “new paragraph”" : {
       "localizations" : {
         "de" : {
@@ -10245,12 +10625,12 @@
         }
       }
     },
-    "Open ASR English WER" : {
+    "Open Appearance" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open-ASR-WER Englisch"
+            "value" : "Darstellung öffnen"
           }
         }
       }
@@ -10271,6 +10651,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diktierbox öffnen (⌘D)"
+          }
+        }
+      }
+    },
+    "Open History" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verlauf öffnen"
           }
         }
       }
@@ -10366,6 +10756,16 @@
         }
       }
     },
+    "Open-source credits" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open-Source-Nachweise"
+          }
+        }
+      }
+    },
     "OpenAI format" : {
       "localizations" : {
         "de" : {
@@ -10412,6 +10812,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Öffnet oder schließt das Menüleistenfenster."
+          }
+        }
+      }
+    },
+    "Opens the list of models" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnet die Liste der Modelle"
           }
         }
       }
@@ -10476,12 +10886,12 @@
         }
       }
     },
-    "Original kept · click to use the AI version" : {
+    "Original kept · click to use the processed version" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Original behalten · klicken für die KI-Fassung"
+            "value" : "Original behalten · klicken für die nachbearbeitete Fassung"
           }
         }
       }
@@ -10817,6 +11227,16 @@
         }
       }
     },
+    "Pause timing, spoken commands and typing method" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pausen, gesprochene Befehle und Tippmethode"
+          }
+        }
+      }
+    },
     "Pause to end a block" : {
       "localizations" : {
         "de" : {
@@ -10897,12 +11317,22 @@
         }
       }
     },
-    "Per-mode workers, caches, memory and acceleration" : {
+    "Per-mode speech settings" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Parallelität, Caches, Speicher und Beschleunigung je Modus"
+            "value" : "Spracheinstellungen je Modus"
+          }
+        }
+      }
+    },
+    "Per-mode speech settings and text model fine-tuning" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spracheinstellungen je Modus und Feinschliff des Textmodells"
           }
         }
       }
@@ -10948,12 +11378,12 @@
         }
       }
     },
-    "Permissions, start-up and text insertion" : {
+    "Permissions, start-up, settings transfer and storage" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Berechtigungen, Start und Einfügen"
+            "value" : "Berechtigungen, Start, Einstellungen übertragen und Speicherplatz"
           }
         }
       }
@@ -11109,6 +11539,16 @@
         }
       }
     },
+    "Play or export the audio of each dictation." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio jedes Diktats abspielen oder exportieren."
+          }
+        }
+      }
+    },
     "Play selection" : {
       "localizations" : {
         "de" : {
@@ -11229,12 +11669,112 @@
         }
       }
     },
-    "Post-process the transcript with the local AI model" : {
+    "Post-Processing" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Transkript mit dem lokalen KI-Modell nachbearbeiten"
+            "value" : "Nachbearbeitung"
+          }
+        }
+      }
+    },
+    "Post-process" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachbearbeiten"
+          }
+        }
+      }
+    },
+    "Post-process the transcript with the local text model" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transkript mit dem lokalen Textmodell nachbearbeiten"
+          }
+        }
+      }
+    },
+    "Post-process: %@ (click or ⌘⇧A) or choose a style" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachbearbeiten: %@ (Klick oder ⌘⇧A) oder Stil wählen"
+          }
+        }
+      }
+    },
+    "Post-processing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachbearbeitung"
+          }
+        }
+      }
+    },
+    "Post-processing cancelled" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachbearbeitung abgebrochen"
+          }
+        }
+      }
+    },
+    "Post-processing done — ⇄ shows the changes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachbearbeitung fertig – ⇄ zeigt Änderungen"
+          }
+        }
+      }
+    },
+    "Post-processing not used" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachbearbeitung verworfen"
+          }
+        }
+      }
+    },
+    "Post-processing off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachbearbeitung aus"
+          }
+        }
+      }
+    },
+    "Post-processing · %@ · %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachbearbeitung · %@ · %@"
+          }
+        }
+      }
+    },
+    "Post-processing · %@ · %lld words · %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachbearbeitung · %@ · %lld Wörter · %@"
           }
         }
       }
@@ -11265,16 +11805,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Leistungsgrenze hält nicht"
-          }
-        }
-      }
-    },
-    "Pre-warm model on mode switch" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Beim Moduswechsel vorladen"
           }
         }
       }
@@ -11319,12 +11849,22 @@
         }
       }
     },
-    "Preload when starting dictation" : {
+    "Prepare speech model on mode switch" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Beim Diktatstart laden"
+            "value" : "Sprachmodell beim Moduswechsel vorbereiten"
+          }
+        }
+      }
+    },
+    "Prepare text model when dictation starts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Textmodell beim Diktatstart vorbereiten"
           }
         }
       }
@@ -11500,6 +12040,56 @@
         }
       }
     },
+    "Processed (%@)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachbearbeitet (%@)"
+          }
+        }
+      }
+    },
+    "Processed (.md)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachbearbeitet (.md)"
+          }
+        }
+      }
+    },
+    "Processed (.txt)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachbearbeitet (.txt)"
+          }
+        }
+      }
+    },
+    "Processed version restored" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachbearbeitete Fassung zurück"
+          }
+        }
+      }
+    },
+    "Processing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Werkstatt"
+          }
+        }
+      }
+    },
     "Profile" : {
       "localizations" : {
         "de" : {
@@ -11580,12 +12170,62 @@
         }
       }
     },
+    "Prompt Lookup available (⋯ menu)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prompt Lookup verfügbar (⋯-Menü)."
+          }
+        }
+      }
+    },
+    "Prompt Lookup off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prompt Lookup aus"
+          }
+        }
+      }
+    },
+    "Prompt Lookup on" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prompt Lookup an"
+          }
+        }
+      }
+    },
+    "Prompt Lookup on: uses runs of the dictation as drafts." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prompt Lookup an: nutzt Stücke des Diktats als Entwurf."
+          }
+        }
+      }
+    },
     "Public benchmark" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Öffentlicher Benchmark"
+          }
+        }
+      }
+    },
+    "Public benchmarks reflect upstream full-precision models; quantized local checkpoints may vary slightly. Lower WER is better." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffentliche Benchmarks gelten für die vollen Originalmodelle; quantisierte lokale Fassungen können leicht abweichen. Niedrigere WER ist besser."
           }
         }
       }
@@ -11860,6 +12500,16 @@
         }
       }
     },
+    "Real time" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Echtzeit"
+          }
+        }
+      }
+    },
     "Reasoning first: slower, rarely better for dictation." : {
       "localizations" : {
         "de" : {
@@ -11880,22 +12530,22 @@
         }
       }
     },
+    "Recognised in" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erkannt in"
+          }
+        }
+      }
+    },
     "Recommended" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Empfohlen"
-          }
-        }
-      }
-    },
-    "Recommended (Nemotron 3.5)" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Empfohlen (Nemotron 3.5)"
           }
         }
       }
@@ -11910,12 +12560,42 @@
         }
       }
     },
+    "Recommended for %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empfohlen für %@"
+          }
+        }
+      }
+    },
     "Recommended for Literal mode: reliable recognition of spoken punctuation commands with decoder-level punctuation suppression, broad language support and balanced speed." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Empfohlen für den Modus Literal: zuverlässige Erkennung gesprochener Satzzeichen-Befehle mit Satzzeichen-Unterdrückung im Decoder, breite Sprachunterstützung und ausgewogenes Tempo."
+          }
+        }
+      }
+    },
+    "Recommended for automatic use" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empfohlen für die Automatik"
+          }
+        }
+      }
+    },
+    "Recommended for the box" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empfohlen für die Box"
           }
         }
       }
@@ -11996,6 +12676,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aufnahme beendet, aber ohne Audio."
+          }
+        }
+      }
+    },
+    "Recordings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufnahmen"
+          }
+        }
+      }
+    },
+    "Recordings and the text kept after post-processing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufnahmen und der Text nach der Nachbearbeitung"
+          }
+        }
+      }
+    },
+    "Recordings only" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur Aufnahmen"
           }
         }
       }
@@ -12200,16 +12910,6 @@
         }
       }
     },
-    "Remove fillers and shape the final text" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Füllwörter entfernen und den Endtext formen"
-          }
-        }
-      }
-    },
     "Remove finished, failed and cancelled files" : {
       "localizations" : {
         "de" : {
@@ -12336,6 +13036,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wörter entfernen"
+          }
+        }
+      }
+    },
+    "Removes %lld entries. This cannot be undone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entfernt %lld Einträge. Das lässt sich nicht rückgängig machen."
+          }
+        }
+      }
+    },
+    "Removes the recordings of %lld entries. This cannot be undone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entfernt die Aufnahmen von %lld Einträgen. Das lässt sich nicht rückgängig machen."
+          }
+        }
+      }
+    },
+    "Remove…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entfernen …"
+          }
+        }
+      }
+    },
+    "Removing a model frees its files; you can install it again at any time." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entfernen gibt die Dateien frei; du kannst das Modell jederzeit wieder installieren."
           }
         }
       }
@@ -12510,6 +13250,16 @@
         }
       }
     },
+    "Rest, Literal, recording and processing." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ruhe, Literal, Aufnahme und Verarbeitung."
+          }
+        }
+      }
+    },
     "Restore" : {
       "localizations" : {
         "de" : {
@@ -12550,12 +13300,12 @@
         }
       }
     },
-    "Restore the text from before the AI run" : {
+    "Restore the text from before post-processing" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Text von vor dem KI-Lauf wiederherstellen"
+            "value" : "Text von vor der Nachbearbeitung wiederherstellen"
           }
         }
       }
@@ -12596,16 +13346,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Erneut versuchen"
-          }
-        }
-      }
-    },
-    "Reuse system-prompt cache" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prompt zwischenspeichern"
           }
         }
       }
@@ -12810,16 +13550,6 @@
         }
       }
     },
-    "Same switch as on Overview. Auto follows the power source; Low Power Mode and heat switch down." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wie auf der Übersicht. Auto folgt der Stromquelle; Stromsparmodus und Hitze schalten herunter."
-          }
-        }
-      }
-    },
     "Sampling parameters" : {
       "localizations" : {
         "de" : {
@@ -13000,6 +13730,16 @@
         }
       }
     },
+    "Search transcripts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transkripte durchsuchen"
+          }
+        }
+      }
+    },
     "Search your terms" : {
       "localizations" : {
         "de" : {
@@ -13090,12 +13830,12 @@
         }
       }
     },
-    "Select text, press the Command Mode shortcut, say what to do." : {
+    "Select text, press the Command Mode shortcut (Recording → Global shortcuts), say what to do." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Text markieren, Befehlsmodus-Kurzbefehl drücken, sagen, was passieren soll."
+            "value" : "Text markieren, Command-Mode-Kürzel drücken (Aufnahme → Globale Tastenkürzel), sagen, was passieren soll."
           }
         }
       }
@@ -13106,6 +13846,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wort neu aufnehmen"
+          }
+        }
+      }
+    },
+    "Selected" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gewählt"
           }
         }
       }
@@ -13190,6 +13940,16 @@
         }
       }
     },
+    "Sends up to four sections of a long text to the server at once." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schickt bis zu vier Abschnitte eines langen Texts gleichzeitig an den Server."
+          }
+        }
+      }
+    },
     "Separate Literal model" : {
       "localizations" : {
         "de" : {
@@ -13250,6 +14010,16 @@
         }
       }
     },
+    "Set under Appearance → Dictation Box." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unter Darstellung → Diktierbox."
+          }
+        }
+      }
+    },
     "Sets every per-mode value back to Auto." : {
       "localizations" : {
         "de" : {
@@ -13277,16 +14047,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Einstellungen (⌘,)"
-          }
-        }
-      }
-    },
-    "Settings and vocabulary" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Einstellungen und Vokabular"
           }
         }
       }
@@ -13331,12 +14091,12 @@
         }
       }
     },
-    "Shortcuts, toolbar, typography and window position" : {
+    "Shortcuts, toolbar, voice actions, timing and window position" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kurzbefehle, Leiste, Schrift und Fensterposition"
+            "value" : "Kürzel, Werkzeugleiste, Sprachaktionen, Timing und Fensterposition"
           }
         }
       }
@@ -13357,26 +14117,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ einblenden"
-          }
-        }
-      }
-    },
-    "Show AI button in Dictation Box" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI-Knopf in der Box"
-          }
-        }
-      }
-    },
-    "Show AI changes" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI-Änderungen"
           }
         }
       }
@@ -13402,12 +14142,22 @@
         }
       }
     },
-    "Show comparison automatically in the box" : {
+    "Show changes" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vergleich in der Box automatisch zeigen"
+            "value" : "Änderungen zeigen"
+          }
+        }
+      }
+    },
+    "Show comparison automatically" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vergleich automatisch zeigen"
           }
         }
       }
@@ -13462,6 +14212,16 @@
         }
       }
     },
+    "Show post-processing button in the box" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachbearbeitungs-Knopf in der Box"
+          }
+        }
+      }
+    },
     "Show the live word count in the footer." : {
       "localizations" : {
         "de" : {
@@ -13492,12 +14252,12 @@
         }
       }
     },
-    "Show what the AI changed" : {
+    "Show what post-processing changed" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "KI-Änderungen zeigen"
+            "value" : "Zeigen, was die Nachbearbeitung geändert hat"
           }
         }
       }
@@ -13518,6 +14278,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Größe: %lld pt"
+          }
+        }
+      }
+    },
+    "Sizes as installed. Removing a model frees its files; you can install it again at any time." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Größen wie installiert. Entfernen gibt die Dateien frei; du kannst das Modell jederzeit wieder installieren."
           }
         }
       }
@@ -13548,6 +14318,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Schiefer"
+          }
+        }
+      }
+    },
+    "Slow" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Langsam"
           }
         }
       }
@@ -13618,16 +14398,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Klein und flink. Gut für Satzzeichen und Großschreibung nach jedem Diktat; beim Umformulieren weniger zuverlässig."
-          }
-        }
-      }
-    },
-    "Smart spacing and capitalization at cursor" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Intelligente Leerzeichen und Großschreibung am Cursor"
           }
         }
       }
@@ -13864,6 +14634,26 @@
         }
       }
     },
+    "Speech %@ · Text models %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprache %@ · Textmodelle %@"
+          }
+        }
+      }
+    },
+    "Speech bubble" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprechblase"
+          }
+        }
+      }
+    },
     "Speech model" : {
       "localizations" : {
         "de" : {
@@ -13874,12 +14664,12 @@
         }
       }
     },
-    "Speech model in Low Energy" : {
+    "Speech to text" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Modell bei Energiesparen"
+            "value" : "Sprache zu Text"
           }
         }
       }
@@ -14074,6 +14864,16 @@
         }
       }
     },
+    "Spoken commands and typing method" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gesprochene Befehle und Tippmethode"
+          }
+        }
+      }
+    },
     "Spoken minutes per day over the last %lld days" : {
       "localizations" : {
         "de" : {
@@ -14245,22 +15045,22 @@
         }
       }
     },
+    "Stop post-processing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachbearbeitung stoppen"
+          }
+        }
+      }
+    },
     "Stop streaming" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Streaming beenden"
-          }
-        }
-      }
-    },
-    "Stop the AI" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI stoppen"
           }
         }
       }
@@ -14275,12 +15075,12 @@
         }
       }
     },
-    "Stream into dictation box in Literal mode" : {
+    "Storage" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Im Modus Literal in die Diktierbox streamen"
+            "value" : "Speicherplatz"
           }
         }
       }
@@ -14428,12 +15228,22 @@
         }
       }
     },
-    "Style, size, opacity and colours: Appearance → Dictation Box." : {
+    "Style, size and colours" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stil, Größe, Deckkraft und Farben: Darstellung → Diktierbox."
+            "value" : "Stil, Größe und Farben"
+          }
+        }
+      }
+    },
+    "Style: " : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stil: "
           }
         }
       }
@@ -14444,6 +15254,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stile"
+          }
+        }
+      }
+    },
+    "Subtitle lines" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untertitel-Zeilen"
           }
         }
       }
@@ -14524,6 +15344,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nach App wechseln"
+          }
+        }
+      }
+    },
+    "Switch it on under Post-Processing → Command Mode." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einschalten unter Nachbearbeitung → Command Mode."
           }
         }
       }
@@ -14678,12 +15508,12 @@
         }
       }
     },
-    "Tap again to stop hands-free recording." : {
+    "Tap speed" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Erneut tippen beendet die freihändige Aufnahme."
+            "value" : "Tipp-Tempo"
           }
         }
       }
@@ -14818,12 +15648,12 @@
         }
       }
     },
-    "Tell the local AI what to do with this transcript" : {
+    "Tell the text model what to do with this transcript" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sag der KI, was mit dem Transkript passieren soll"
+            "value" : "Sag dem Textmodell, was mit dem Transkript passieren soll"
           }
         }
       }
@@ -14908,12 +15738,42 @@
         }
       }
     },
+    "Text and recordings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text und Aufnahmen"
+          }
+        }
+      }
+    },
     "Text for %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Text für %@"
+          }
+        }
+      }
+    },
+    "Text model" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Textmodell"
+          }
+        }
+      }
+    },
+    "Text only" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur Text"
           }
         }
       }
@@ -14938,92 +15798,22 @@
         }
       }
     },
-    "The AI answered about the text instead of returning it." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die KI hat über den Text geantwortet, statt ihn zurückzugeben."
-          }
-        }
-      }
-    },
-    "The AI answered in another language." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die KI hat in einer anderen Sprache geantwortet."
-          }
-        }
-      }
-    },
-    "The AI changed the length a lot." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die KI hat die Länge stark verändert."
-          }
-        }
-      }
-    },
-    "The AI did not translate the text." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die KI hat nicht übersetzt."
-          }
-        }
-      }
-    },
-    "The AI model returned only its reasoning." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das KI-Modell hat nur seine Gedanken geliefert."
-          }
-        }
-      }
-    },
-    "The AI model took too long." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das KI-Modell hat zu lange gebraucht."
-          }
-        }
-      }
-    },
-    "The AI repeated itself." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die KI hat sich wiederholt."
-          }
-        }
-      }
-    },
-    "The AI returned no text." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die KI hat keinen Text geliefert."
-          }
-        }
-      }
-    },
     "The Cohere Transcribe 2 Nano (Core AI) download is incomplete." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der Download von Cohere Transcribe 2 Nano (Core AI) ist unvollständig."
+          }
+        }
+      }
+    },
+    "The Normal and Literal models" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Modelle für Normal und Literal"
           }
         }
       }
@@ -15118,12 +15908,32 @@
         }
       }
     },
+    "The app icon changes in the Dock, the app switcher and About; Finder and Launchpad keep the standard icon." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das App-Symbol wechselt im Dock, im App-Umschalter und unter „Über“; Finder und Launchpad behalten das Standard-Symbol."
+          }
+        }
+      }
+    },
     "The audio could not be read." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Das Audio konnte nicht gelesen werden."
+          }
+        }
+      }
+    },
+    "The audio is deleted right after transcribing." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Audio wird direkt nach dem Transkribieren gelöscht."
           }
         }
       }
@@ -15288,16 +16098,6 @@
         }
       }
     },
-    "The quick brown fox jumps over the lazy dog." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zwölf Boxkämpfer jagen Viktor quer über den großen Sylter Deich."
-          }
-        }
-      }
-    },
     "The report is complete. Let us review the next steps tomorrow." : {
       "localizations" : {
         "de" : {
@@ -15318,22 +16118,22 @@
         }
       }
     },
-    "The selected AI model is not installed." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das gewählte KI-Modell ist nicht installiert."
-          }
-        }
-      }
-    },
     "The selected local model is not loaded." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Das gewählte lokale Modell ist nicht geladen."
+          }
+        }
+      }
+    },
+    "The selected text model is not installed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das gewählte Textmodell ist nicht installiert."
           }
         }
       }
@@ -15384,6 +16184,96 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der Text ist für Apple Intelligence in diesem Stil zu lang."
+          }
+        }
+      }
+    },
+    "The text model answered about the text instead of returning it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Textmodell hat über den Text geantwortet, statt ihn zurückzugeben."
+          }
+        }
+      }
+    },
+    "The text model answered in another language." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Textmodell hat in einer anderen Sprache geantwortet."
+          }
+        }
+      }
+    },
+    "The text model changed the length a lot." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Textmodell hat die Länge stark verändert."
+          }
+        }
+      }
+    },
+    "The text model did not translate the text." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Textmodell hat nicht übersetzt."
+          }
+        }
+      }
+    },
+    "The text model repeated itself." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Textmodell hat sich wiederholt."
+          }
+        }
+      }
+    },
+    "The text model returned no text." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Textmodell hat keinen Text geliefert."
+          }
+        }
+      }
+    },
+    "The text model returned only its reasoning." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Textmodell hat nur seine Gedanken geliefert."
+          }
+        }
+      }
+    },
+    "The text model took too long." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Textmodell hat zu lange gebraucht."
+          }
+        }
+      }
+    },
+    "The text stays in the history." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Text bleibt im Verlauf."
           }
         }
       }
@@ -15538,6 +16428,16 @@
         }
       }
     },
+    "Time between the two taps." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeit zwischen den beiden Tippern."
+          }
+        }
+      }
+    },
     "Time limit" : {
       "localizations" : {
         "de" : {
@@ -15578,6 +16478,16 @@
         }
       }
     },
+    "Time range" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeitraum"
+          }
+        }
+      }
+    },
     "Timeline" : {
       "localizations" : {
         "de" : {
@@ -15604,16 +16514,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Timing"
-          }
-        }
-      }
-    },
-    "Timing, app switching, formatting and typing method" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Timing, App-Wechsel, Formatierung und Tippmethode"
           }
         }
       }
@@ -15789,6 +16689,16 @@
         }
       }
     },
+    "Transcripts · %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transkripte · %lld"
+          }
+        }
+      }
+    },
     "Transforms" : {
       "localizations" : {
         "de" : {
@@ -15839,12 +16749,12 @@
         }
       }
     },
-    "Turn on AI post-processing first (AI Post-Processing page)." : {
+    "Turn on post-processing first (Post-Processing page)." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Schalte zuerst die KI-Nachbearbeitung ein."
+            "value" : "Schalte zuerst die Nachbearbeitung ein."
           }
         }
       }
@@ -15875,16 +16785,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tippen"
-          }
-        }
-      }
-    },
-    "Typography" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Typografie"
           }
         }
       }
@@ -15999,32 +16899,22 @@
         }
       }
     },
-    "Unload AI model" : {
+    "Unload Models" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "KI entladen"
+            "value" : "Modelle entladen"
           }
         }
       }
     },
-    "Unload Speech Model" : {
+    "Unload all" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sprachmodell entladen"
-          }
-        }
-      }
-    },
-    "Unload an idle model" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ungenutztes Modell entladen"
+            "value" : "Alle entladen"
           }
         }
       }
@@ -16039,32 +16929,72 @@
         }
       }
     },
-    "Unload model (frees memory, ⌘E)" : {
+    "Unload models" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Entladen (⌘E)"
+            "value" : "Modelle entladen"
           }
         }
       }
     },
-    "Unload the model" : {
+    "Unload models (frees memory, ⌘E)" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Entladen"
+            "value" : "Modelle entladen (gibt Speicher frei, ⌘E)"
           }
         }
       }
     },
-    "Unloading frees memory; the model reloads when needed." : {
+    "Unload the speech model" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Entladen gibt Speicher frei; das Modell lädt bei Bedarf neu."
+            "value" : "Sprachmodell entladen"
+          }
+        }
+      }
+    },
+    "Unload the text model" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Textmodell entladen"
+          }
+        }
+      }
+    },
+    "Unload the text model sooner in Low Energy" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Textmodell bei Energiesparen früher entladen"
+          }
+        }
+      }
+    },
+    "Unloads both models; they load again with the next dictation." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entlädt beide Modelle; sie laden beim nächsten Diktat neu."
+          }
+        }
+      }
+    },
+    "Unloads the speech model; it loads again with the next dictation." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entlädt das Sprachmodell; es lädt beim nächsten Diktat neu."
           }
         }
       }
@@ -16139,12 +17069,12 @@
         }
       }
     },
-    "Until then dictations are inserted without AI." : {
+    "Until then dictations are inserted without post-processing." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bis dahin werden Diktate ohne KI eingefügt."
+            "value" : "Bis dahin werden Diktate ohne Nachbearbeitung eingefügt."
           }
         }
       }
@@ -16311,7 +17241,7 @@
         }
       }
     },
-    "Used for automatic polish and the Dictation Box." : {
+    "Used for automatic post-processing and the Dictation Box." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -16331,6 +17261,16 @@
         }
       }
     },
+    "Used instead of the Normal and Literal model; Neural Engine models need far less energy." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Statt des Normal- und Literal-Modells; Neural-Engine-Modelle brauchen viel weniger Energie."
+          }
+        }
+      }
+    },
     "Uses about %.1f GB more memory while the model is loaded" : {
       "localizations" : {
         "de" : {
@@ -16341,12 +17281,12 @@
         }
       }
     },
-    "Uses runs of the dictation as drafts. No download or memory; best when the text stays close. A drafter wins when on." : {
+    "Uses the Streaming model instead of the Literal model: words appear while you speak and spoken punctuation is converted at once." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nutzt Stücke des Diktats als Entwurf. Kein Download, kein Speicher; am besten bei wenig Änderung. Ein Entwurfsmodell hat Vorrang."
+            "value" : "Nutzt das Streaming-Modell statt des Literal-Modells: Wörter erscheinen beim Sprechen, gesprochene Satzzeichen werden sofort umgesetzt."
           }
         }
       }
@@ -16377,6 +17317,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Werte"
+          }
+        }
+      }
+    },
+    "Variant" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Variante"
           }
         }
       }
@@ -16613,6 +17563,26 @@
         }
       }
     },
+    "Waits until the current dictation or file is done." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartet, bis das laufende Diktat oder die Datei fertig ist."
+          }
+        }
+      }
+    },
+    "Wave" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Welle"
+          }
+        }
+      }
+    },
     "Waveform with playback, scrubbing and synced text." : {
       "localizations" : {
         "de" : {
@@ -16663,12 +17633,12 @@
         }
       }
     },
-    "What is used is set on the AI Post-Processing page." : {
+    "What is used is set on the Post-Processing page." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Was genutzt wird, legst du unter „KI-Nachbearbeitung“ fest."
+            "value" : "Was genutzt wird, legst du unter „Nachbearbeitung“ fest."
           }
         }
       }
@@ -16733,16 +17703,6 @@
         }
       }
     },
-    "Which text is kept after AI post-processing" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Welcher Text nach der KI-Nachbearbeitung bleibt"
-          }
-        }
-      }
-    },
     "While you work in another app; solid again on click." : {
       "localizations" : {
         "de" : {
@@ -16785,26 +17745,6 @@
     },
     "Whisper Turbo" : {
       "shouldTranslate" : false
-    },
-    "Whisper audio features on GPU" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Whisper-Merkmale auf GPU"
-          }
-        }
-      }
-    },
-    "Whisper: decode skipped passages again" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Whisper: Ausgelassenes neu dekodieren"
-          }
-        }
-      }
     },
     "Whole" : {
       "localizations" : {
@@ -16852,16 +17792,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ohne Diktierbox."
-          }
-        }
-      }
-    },
-    "Word Rules" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wortregeln"
           }
         }
       }
@@ -16936,6 +17866,16 @@
         }
       }
     },
+    "Words" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wörter"
+          }
+        }
+      }
+    },
     "Words appear while you speak" : {
       "localizations" : {
         "de" : {
@@ -16952,6 +17892,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wörter erscheinen beim Sprechen; pausieren, bearbeiten, weitersprechen."
+          }
+        }
+      }
+    },
+    "Words per second" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wörter pro Sekunde"
           }
         }
       }
@@ -17052,6 +18002,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Deine bisherigen Diktate – nur wenn Speichern an ist."
+          }
+        }
+      }
+    },
+    "Your terms" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Begriffe"
           }
         }
       }
@@ -17206,6 +18166,16 @@
     "https://huggingface.co/mlx-community/…  or  org/model" : {
       "shouldTranslate" : false
     },
+    "in use" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aktiv"
+          }
+        }
+      }
+    },
     "key=value, comma-separated; for the chat template." : {
       "localizations" : {
         "de" : {
@@ -17336,16 +18306,6 @@
         }
       }
     },
-    "only while the box is open · as a separate utterance" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "nur bei offener Box · als eigene Äußerung"
-          }
-        }
-      }
-    },
     "pauses" : {
       "localizations" : {
         "de" : {
@@ -17402,6 +18362,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sprecher"
+          }
+        }
+      }
+    },
+    "stays loaded" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bleibt geladen"
           }
         }
       }
@@ -17466,8 +18436,25 @@
         }
       }
     },
+    "~%.1f GB" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "~%.1f GB"
+          }
+        }
+      }
+    },
     "~%.1f GB RAM" : {
-      "shouldTranslate" : false
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "~%.1f GB RAM"
+          }
+        }
+      }
     },
     "±15 s window · click word to seek" : {
       "localizations" : {
@@ -17491,26 +18478,6 @@
     },
     "·" : {
       "shouldTranslate" : false
-    },
-    "· stays loaded" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "· bleibt geladen"
-          }
-        }
-      }
-    },
-    "· unloads in" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "· wird entladen in"
-          }
-        }
-      }
     },
     "“%@” added to vocabulary" : {
       "localizations" : {
@@ -17538,6 +18505,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "„Global“ übernimmt die Einstellung der anderen Seiten"
+          }
+        }
+      }
+    },
+    "“Global” uses Commands and Formatting." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Global“ nimmt Befehle und Formatierung."
           }
         }
       }
@@ -17658,62 +18635,62 @@
         }
       }
     },
-    "★ Recommended · Normal: %@ · Literal: %@ · Streaming: %@." : {
+    "★ recommended for this mode. One speech model is loaded at a time; a mode with another model swaps it." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "★ Empfohlen · Normal: %@ · Literal: %@ · Streaming: %@."
+            "value" : "★ empfohlen für diesen Modus. Es ist immer nur ein Sprachmodell geladen; ein Modus mit anderem Modell tauscht es."
           }
         }
       }
     },
-    "⚠︎ AI check failed — ⇄ shows the changes" : {
+    "★ recommended for this use. Switched on below." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "⚠︎ KI-Prüfung fehlgeschlagen – ⇄ zeigt die Änderungen"
+            "value" : "★ empfohlen für diesen Zweck. Eingeschaltet wird weiter unten."
           }
         }
       }
     },
-    "⚠︎ AI model not installed" : {
+    "⚠︎ Check failed — ⇄ shows the changes" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "⚠︎ KI-Modell nicht installiert"
+            "value" : "⚠︎ Prüfung fehlgeschlagen – ⇄ zeigt die Änderungen"
           }
         }
       }
     },
-    "⚠︎ AI post-processing failed – transcript unchanged." : {
+    "⚠︎ No text model selected" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "⚠︎ KI-Nachbearbeitung fehlgeschlagen – Transkript unverändert."
+            "value" : "⚠︎ Kein Textmodell gewählt"
           }
         }
       }
     },
-    "⚠︎ AI post-processing failed — text unchanged" : {
+    "⚠︎ Post-processing failed – transcript unchanged." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "⚠︎ KI-Nachbearbeitung fehlgeschlagen – Text unverändert"
+            "value" : "⚠︎ Nachbearbeitung fehlgeschlagen – Transkript unverändert."
           }
         }
       }
     },
-    "⚠︎ No AI model selected" : {
+    "⚠︎ Post-processing failed — text unchanged" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "⚠︎ Kein KI-Modell gewählt"
+            "value" : "⚠︎ Nachbearbeitung fehlgeschlagen – Text unverändert"
           }
         }
       }
@@ -17724,6 +18701,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "⚠︎ Abschnitt %lld fehlgeschlagen:"
+          }
+        }
+      }
+    },
+    "⚠︎ Text model not installed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⚠︎ Textmodell nicht installiert"
           }
         }
       }

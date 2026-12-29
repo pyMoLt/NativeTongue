@@ -33,11 +33,12 @@ public struct DailyUsageBucket: Codable, Equatable, Sendable {
 	}
 }
 
-/// Timing of the most recent speech or language model run.
+/// Timing of the most recent speech, streaming or text model run (numbers only, never text).
 public struct LastRunMetric: Codable, Equatable, Sendable {
 	public enum Kind: String, Codable, Sendable {
 		case asr
 		case llm
+		case streaming
 	}
 
 	public var timestamp: Date
@@ -47,6 +48,8 @@ public struct LastRunMetric: Codable, Equatable, Sendable {
 	public var elapsedSeconds: Double
 	public var realtimeFactor: Double?
 	public var tokensPerSecond: Double?
+	/// Streaming: words typed; text model: words of the text it processed.
+	public var words: Int?
 
 	public init(
 		timestamp: Date,
@@ -54,7 +57,8 @@ public struct LastRunMetric: Codable, Equatable, Sendable {
 		modelName: String,
 		audioSeconds: Double? = nil,
 		elapsedSeconds: Double,
-		tokensPerSecond: Double? = nil
+		tokensPerSecond: Double? = nil,
+		words: Int? = nil
 	) {
 		self.timestamp = timestamp
 		self.kind = kind
@@ -62,6 +66,7 @@ public struct LastRunMetric: Codable, Equatable, Sendable {
 		self.audioSeconds = audioSeconds
 		self.elapsedSeconds = elapsedSeconds
 		self.tokensPerSecond = tokensPerSecond
+		self.words = words
 		if let audioSeconds, elapsedSeconds > 0 {
 			realtimeFactor = audioSeconds / elapsedSeconds
 		} else {
@@ -80,8 +85,22 @@ public struct UsageStats: Codable, Equatable, Sendable {
 	public var allTime = DailyUsageBucket(dateKey: "all")
 	public var lastASRRun: LastRunMetric?
 	public var lastLLMRun: LastRunMetric?
+	public var lastStreamingRun: LastRunMetric?
 
 	public init() {}
+
+	/// The most recent dictation or streaming session, whichever came last.
+	public var lastRun: LastRunMetric? {
+		[lastASRRun, lastStreamingRun].compactMap { $0 }.max { $0.timestamp < $1.timestamp }
+	}
+
+	/// The text model run that post-processed `run`: it finished after the dictation, within
+	/// the longest time limit for a dictation. Streaming has no post-processing.
+	public func postProcessing(of run: LastRunMetric) -> LastRunMetric? {
+		guard run.kind == .asr, let llm = lastLLMRun, llm.timestamp >= run.timestamp,
+		      llm.timestamp.timeIntervalSince(run.timestamp) < 15 * 60 else { return nil }
+		return llm
+	}
 
 	public static func dateKey(for date: Date, calendar: Calendar = .current) -> String {
 		let parts = calendar.dateComponents([.year, .month, .day], from: date)
@@ -116,6 +135,7 @@ public struct UsageStats: Codable, Equatable, Sendable {
 		switch run.kind {
 		case .asr: lastASRRun = run
 		case .llm: lastLLMRun = run
+		case .streaming: lastStreamingRun = run
 		}
 	}
 
@@ -157,7 +177,7 @@ public struct UsageStats: Codable, Equatable, Sendable {
 	}
 
 	private enum CodingKeys: String, CodingKey {
-		case days, allTime, lastASRRun, lastLLMRun
+		case days, allTime, lastASRRun, lastLLMRun, lastStreamingRun
 	}
 
 	public init(from decoder: Decoder) throws {
@@ -166,5 +186,6 @@ public struct UsageStats: Codable, Equatable, Sendable {
 		allTime = (try? c.decodeIfPresent(DailyUsageBucket.self, forKey: .allTime)) ?? DailyUsageBucket(dateKey: "all")
 		lastASRRun = try? c.decodeIfPresent(LastRunMetric.self, forKey: .lastASRRun)
 		lastLLMRun = try? c.decodeIfPresent(LastRunMetric.self, forKey: .lastLLMRun)
+		lastStreamingRun = try? c.decodeIfPresent(LastRunMetric.self, forKey: .lastStreamingRun)
 	}
 }

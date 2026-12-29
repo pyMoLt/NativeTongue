@@ -2,10 +2,13 @@ import ComposableArchitecture
 import HexCore
 import SwiftUI
 
-/// Dictation Box settings: mode defaults, opening timing, window & control behaviour
-/// up front; keyboard shortcuts, toolbar customization, typography and reset under Advanced.
+/// Dictation Box settings: when the box is used, opening timing, window & control behaviour
+/// up front; keyboard shortcuts, toolbar, voice actions, timing and reset under Advanced.
+/// Its look (style, font, size, colours) is on Appearance.
 struct BoxSettingsPageView: View {
   @Bindable var store: StoreOf<SettingsFeature>
+  /// Opens Appearance, where the box's style, font, size and colours are set.
+  var openAppearance: () -> Void = {}
 
   private var settings: HexSettings { store.hexSettings }
   private var config: DictationBoxConfig { settings.dictationBoxConfig }
@@ -23,6 +26,16 @@ struct BoxSettingsPageView: View {
         toggle("In Literal mode", \.dictationBoxEnabledLiteral, "On by default — review longer or exact texts.")
         toggle("In Normal mode", \.dictationBoxEnabledNormal, "Off by default — text is inserted directly.")
         toggle("In Streaming mode", \.dictationBoxEnabledStreaming, "Live words go into the box instead of typing.")
+        Toggle(isOn: Binding(
+          get: { settings.streaming.literalStreamingInBox },
+          set: { value in store.$hexSettings.withLock { $0.streaming.literalStreamingInBox = value } }
+        )) {
+          FlowLabel(
+            "Literal: live typing in the box",
+            caption: "Uses the Streaming model instead of the Literal model: words appear while you speak and spoken punctuation is converted at once."
+          )
+        }
+        .disabled(!settings.dictationBoxEnabledLiteral)
       }
 
       FlowGroup("Opening & format") {
@@ -74,10 +87,15 @@ struct BoxSettingsPageView: View {
           ]
         )
         .flowRow("Copy button", caption: "What happens after copying text from the box (⌘⇧C).")
+
+        FlowRow("Style, size and colours", caption: "Set under Appearance → Dictation Box.") {
+          Button("Open Appearance", action: openAppearance)
+            .buttonStyle(.flowCompact)
+        }
       }
 
-      FlowAdvancedSection("Advanced", subtitle: "Shortcuts, toolbar, typography and window position") {
-        FlowGroup("Keyboard shortcuts", footer: "Also in the box: ⌘⇧C copy, ⌘⇧A AI, ⌘T target, ⌘P pin, ⌘Z / ⌘⇧Z undo and redo.") {
+      FlowAdvancedSection("Advanced", subtitle: "Shortcuts, toolbar, voice actions, timing and window position") {
+        FlowGroup("Keyboard shortcuts", footer: "Also in the box: ⌘⇧C copy, ⌘⇧A post-process, ⌘T target, ⌘P pin, ⌘Z / ⌘⇧Z undo and redo.") {
           FlowSegmented(
             selection: configBinding(\.confirmKey),
             options: DictationBoxConfirmKey.allCases.map { FlowOption($0, $0.displayName) }
@@ -135,34 +153,7 @@ struct BoxSettingsPageView: View {
           }
         }
 
-        FlowGroup("Typography") {
-          FlowPicker(
-            selection: Binding(
-              get: { settings.boxFontName },
-              set: { value in store.$hexSettings.withLock { $0.boxFontName = value } }
-            ),
-            options: BoxTextStyle.fontChoices.map { FlowOption($0.name, $0.title) }
-          )
-          .flowRow("Font")
-
-          FlowSliderRow(
-            title: "Font size",
-            valueText: "\(Int(settings.boxFontSize)) pt",
-            value: Binding(
-              get: { settings.boxFontSize },
-              set: { value in store.$hexSettings.withLock { $0.boxFontSize = value.rounded() } }
-            ),
-            range: 11 ... 28,
-            step: 1
-          )
-
-          Text("The quick brown fox jumps over the lazy dog.")
-            .font(Font(BoxTextStyle.baseFont(name: settings.boxFontName, size: settings.boxFontSize)))
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(FlowMetrics.rowInsets)
-        }
-
-        FlowGroup("Window", footer: "Style, size, opacity and colours: Appearance → Dictation Box.") {
+        FlowGroup("Window") {
           FlowRow("Position and size", caption: "Box back to default size and centre.") {
             Button("Reset") {
               NotificationCenter.default.post(name: .resetDictationBoxPosition, object: nil)

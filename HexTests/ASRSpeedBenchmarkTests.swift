@@ -126,40 +126,39 @@ final class ASRSpeedBenchmarkTests: XCTestCase {
 
 	private struct ClientVariant {
 		let name: String
-		let workers: WorkerCountPreference
+		/// Fixed worker count; nil = the mode's choice.
+		let workers: Int?
 		var whisperPlan: WhisperComputePlan?
 		/// WhisperKit without segment and word timestamps.
 		var withoutTimestamps = false
 		var parakeetEncoder: MLComputeUnits?
 		var mode: PerformanceMode = .balanced
-		/// Worker override in Max (Advanced).
-		var modeWorkers: Int?
 		/// Power limit (GPU power target) of Low Energy.
 		var powerLimit = true
 	}
 
 	private static let mlxVariants = [
-		ClientVariant(name: "balanced (synchronous)", workers: .automatic),
-		ClientVariant(name: "max speed (pipelined)", workers: .automatic, mode: .maxSpeed),
-		ClientVariant(name: "low energy", workers: .automatic, mode: .lowEnergy),
-		ClientVariant(name: "low energy, no power limit", workers: .automatic, mode: .lowEnergy, powerLimit: false),
+		ClientVariant(name: "balanced (synchronous)", workers: nil),
+		ClientVariant(name: "max speed (pipelined)", workers: nil, mode: .maxSpeed),
+		ClientVariant(name: "low energy", workers: nil, mode: .lowEnergy),
+		ClientVariant(name: "low energy, no power limit", workers: nil, mode: .lowEnergy, powerLimit: false),
 	]
 
 	private static let whisperVariants = [
-		ClientVariant(name: "ANE, mel CPU (current)", workers: .one, whisperPlan: WhisperComputePlan()),
-		ClientVariant(name: "ANE, mel GPU", workers: .one, whisperPlan: WhisperComputePlan(melOnGPU: true)),
-		ClientVariant(name: "decoder GPU", workers: .one, whisperPlan: WhisperComputePlan(decoderOnGPU: true)),
-		ClientVariant(name: "encoder + decoder GPU", workers: .one, whisperPlan: WhisperComputePlan(melOnGPU: true, encoderOnGPU: true, decoderOnGPU: true)),
-		ClientVariant(name: "ANE, 4 workers", workers: .four, whisperPlan: WhisperComputePlan()),
-		ClientVariant(name: "ANE, without timestamps", workers: .one, whisperPlan: WhisperComputePlan(), withoutTimestamps: true),
+		ClientVariant(name: "ANE, mel CPU (current)", workers: 1, whisperPlan: WhisperComputePlan()),
+		ClientVariant(name: "ANE, mel GPU", workers: 1, whisperPlan: WhisperComputePlan(melOnGPU: true)),
+		ClientVariant(name: "decoder GPU", workers: 1, whisperPlan: WhisperComputePlan(decoderOnGPU: true)),
+		ClientVariant(name: "encoder + decoder GPU", workers: 1, whisperPlan: WhisperComputePlan(melOnGPU: true, encoderOnGPU: true, decoderOnGPU: true)),
+		ClientVariant(name: "ANE, 4 workers", workers: 4, whisperPlan: WhisperComputePlan()),
+		ClientVariant(name: "ANE, without timestamps", workers: 1, whisperPlan: WhisperComputePlan(), withoutTimestamps: true),
 	]
 
 	private static let parakeetVariants = [
-		ClientVariant(name: "ANE encoder (current)", workers: .one),
-		ClientVariant(name: "ANE encoder, 4 workers", workers: .four),
-		ClientVariant(name: "GPU encoder", workers: .one, parakeetEncoder: .cpuAndGPU),
-		ClientVariant(name: "max speed, 6 workers", workers: .automatic, mode: .maxSpeed, modeWorkers: 6),
-		ClientVariant(name: "max speed, 8 workers", workers: .automatic, mode: .maxSpeed, modeWorkers: 8),
+		ClientVariant(name: "ANE encoder (current)", workers: 1),
+		ClientVariant(name: "ANE encoder, 4 workers", workers: 4),
+		ClientVariant(name: "GPU encoder", workers: 1, parakeetEncoder: .cpuAndGPU),
+		ClientVariant(name: "max speed, 6 workers", workers: 6, mode: .maxSpeed),
+		ClientVariant(name: "max speed, 8 workers", workers: 8, mode: .maxSpeed),
 	]
 
 	private func clientSection(model: String, title: String, variants: [ClientVariant], clips: [[Float]], utterances: [[Float]]) async throws {
@@ -181,6 +180,7 @@ final class ASRSpeedBenchmarkTests: XCTestCase {
 			WhisperDecodingPolicy.computeOverride = nil
 			WhisperDecodingPolicy.withoutTimestamps = false
 			ParakeetClient.encoderComputeOverride = nil
+			PerformanceSettings.benchmarkWorkerOverride = nil
 		}
 		for variant in variants {
 			await client.unloadModel()
@@ -189,8 +189,7 @@ final class ASRSpeedBenchmarkTests: XCTestCase {
 			ParakeetClient.encoderComputeOverride = variant.parakeetEncoder
 			var performance = PerformanceSettings()
 			performance.mode = variant.mode
-			performance.asrParallelWorkers = variant.workers
-			if let modeWorkers = variant.modeWorkers { performance.maxTuning.asrWorkers = modeWorkers }
+			PerformanceSettings.benchmarkWorkerOverride = variant.workers
 			performance.powerLimitEnabled = variant.powerLimit
 			var options = RequestOptions(language: "de", punctuation: .natural)
 			options.performance = performance

@@ -2,27 +2,28 @@ import ComposableArchitecture
 import HexCore
 import SwiftUI
 
-/// App → Performance: mode (same switch as on Overview), this Mac, power limit, live values and
-/// per-mode overrides under Advanced. Every control writes `HexSettings.performance`.
+/// App → Performance: mode (also on Overview), memory of both models (also on Models and
+/// Post-Processing), power limit, this Mac, live values and per-mode overrides under Advanced.
 struct PerformancePageView: View {
   @Bindable var store: StoreOf<AppFeature>
   /// Snapshot tests render the Advanced part open.
   var advancedInitiallyExpanded = false
   @State private var editedMode: EffectivePerformance = .balanced
   @State private var powerLimitSupported: Bool?
-  @State private var lowEnergyModelInstalled: Bool?
   @Environment(\.flowTheme) private var theme
 
   /// Every persisted `PerformanceSettings` field belongs to exactly one group on this page
   /// (checked by a test, so a new setting cannot ship without a control).
   static let settingsBuckets: [(group: String, fields: [String])] = [
-    ("Mode", ["mode", "autoOnAdapter", "autoOnBattery", "followSystemLowPower", "stepDownWhenHot", "lowEnergyASRModel"]),
+    ("Mode", ["mode", "autoOnAdapter", "autoOnBattery", "followSystemLowPower", "stepDownWhenHot"]),
+    ("Memory", ["llmUnloadSoonerInLowEnergy"]),
     ("Live system", ["liveSystemStyle"]),
     ("This Mac", ["memoryClassOverride"]),
     ("Power limit", ["powerLimitEnabled", "powerLimitWatts", "powerLimitScope"]),
-    ("All modes", ["llmOverride", "llmPromptKVCache", "llmPrefillStepSize", "llmQuantizedKVCache",
-                   "asrParallelWorkers", "whisperGPUMel", "cohereFastDecode"]),
+    ("Text model", ["llmOverride", "llmPrefillStepSize", "llmQuantizedKVCache"]),
     ("Per mode", ["lowEnergyTuning", "balancedTuning", "maxTuning"]),
+    // Chosen with the other mode assignments on the Models page.
+    ("Models → Active models", ["lowEnergyASRModel"]),
   ]
 
   private var performance: PerformanceSettings { store.hexSettings.performance }
@@ -57,13 +58,10 @@ struct PerformancePageView: View {
         .padding(16)
         .flowCard()
       modeGroup
-      macGroup
+      memoryGroup
       powerLimitGroup
+      macGroup
       advancedSection
-    }
-    .task(id: performance.lowEnergyASRModel) {
-      await LowEnergySpeechModel.refresh(performance.lowEnergyASRModel)
-      lowEnergyModelInstalled = performance.lowEnergyASRModel.flatMap(LowEnergySpeechModel.isInstalled)
     }
     .task {
       editedMode = resolution.mode
@@ -75,7 +73,7 @@ struct PerformancePageView: View {
   // MARK: Mode
 
   private var modeGroup: some View {
-    FlowGroup("Mode", footer: "Same switch as on Overview. Auto follows the power source; Low Power Mode and heat switch down.") {
+    FlowGroup("Mode", footer: "Auto follows the power source; Low Power Mode and heat switch down.") {
       FlowSegmented(
         selection: binding(\.mode),
         options: PerformanceMode.flowOptions
@@ -106,19 +104,10 @@ struct PerformancePageView: View {
       Toggle(isOn: binding(\.stepDownWhenHot)) {
         FlowLabel("Step down when the Mac is hot", caption: "One mode lower when hot, Low Energy when critical.")
       }
-
-      FlowPicker(
-        selection: binding(\.lowEnergyASRModel),
-        options: [FlowOption<String?>(nil, "Same as usual")]
-          + Self.neuralEngineModels.map { FlowOption(Optional($0.internalName), $0.displayName) }
-      )
-      .flowRow("Speech model in Low Energy", caption: lowEnergyModelInstalled == false
-        ? "Not installed; until then the usual model runs."
-        : "Neural Engine models need far less energy.")
       // Without the power limit the engines save little on the GPU; the model and macOS do most.
       if resolution.mode == .lowEnergy, performance.lowEnergyASRModel == nil {
         FlowNote(
-          "Biggest saving: a Neural Engine model or Low Power Mode.",
+          "Biggest saving: a Neural Engine model for Low Energy (Models → Active models) or Low Power Mode.",
           systemImage: "leaf"
         )
       }
@@ -127,10 +116,43 @@ struct PerformancePageView: View {
 
   private static let effectiveOptions = EffectivePerformance.flowOptions
 
-  /// Installed or installable models that run on the Neural Engine (offered for Low Energy).
-  private static var neuralEngineModels: [LocalASRModelDescriptor] {
-    LocalASRModelCatalog.bundled.filter {
-      [.parakeetFluidAudioCoreML, .parakeetCoreAI, .appleSpeechAnalyzer].contains($0.backend) && !$0.streamingOnly
+  // MARK: Memory
+
+  /// Both models in one place; the same rows appear on Models (speech) and Post-Processing
+  /// (text model). Text model rows only when post-processing runs on a model inside the app.
+  private var memoryGroup: some View {
+    let post = store.hexSettings.postProcessing
+    return FlowGroup("Memory", footer: "One speech model at a time; a mode with another model swaps it.") {
+      SpeechUnloadRow(minutes: Binding(
+        get: { store.hexSettings.idleUnloadMinutes },
+        set: { store.send(.settings(.setIdleUnloadMinutes($0))) }
+      ))
+      if post.usesAppTextModel {
+        TextUnloadRow(post: Binding(
+          get: { store.hexSettings.postProcessing },
+          set: { value in store.$hexSettings.withLock { $0.postProcessing = value } }
+        ))
+        Toggle(isOn: binding(\.llmUnloadSoonerInLowEnergy)) {
+          FlowLabel("Unload the text model sooner in Low Energy", caption: "At most 2 minutes after the last task while Low Energy is in effect.")
+        }
+      }
+      PrepareSpeechRow(isOn: Binding(
+        get: { store.hexSettings.prewarmOnModeSwitch },
+        set: { value in store.$hexSettings.withLock { $0.prewarmOnModeSwitch = value } }
+      ))
+      if post.usesAppTextModel {
+        PrepareTextRow(isOn: Binding(
+          get: { store.hexSettings.postProcessing.preloadOnHotkey },
+          set: { value in store.$hexSettings.withLock { $0.postProcessing.preloadOnHotkey = value } }
+        ))
+      }
+      // A server or Apple Intelligence keeps its own text model, so only the speech model is ours.
+      FlowRow("Free memory now", caption: store.hexSettings.postProcessing.usesAppTextModel
+        ? "Unloads both models; they load again with the next dictation."
+        : "Unloads the speech model; it loads again with the next dictation.") {
+        Button(store.hexSettings.postProcessing.usesAppTextModel ? "Unload all" : "Unload") { store.send(.unloadAllModels) }
+          .buttonStyle(.flowCompact)
+      }
     }
   }
 
@@ -166,7 +188,6 @@ struct PerformancePageView: View {
             settings.performance.lowEnergyTuning = ModeTuning()
             settings.performance.balancedTuning = ModeTuning()
             settings.performance.maxTuning = ModeTuning()
-            settings.performance.asrParallelWorkers = .automatic
           }
         }
         .buttonStyle(.flowCompact)
@@ -188,12 +209,10 @@ struct PerformancePageView: View {
   private func recommendationCaption(_ recommendation: HardwareRecommendation) -> String {
     let speech = recommendation.speechModels.first.flatMap { try? LocalASRModelCatalog.descriptor(named: $0) }?.displayName ?? ""
     let language = LLMModelCatalog.descriptor(id: recommendation.languageModel, settings: store.hexSettings.postProcessing)?.displayName ?? ""
-    var text = String(localized: "\(speech) with \(language)")
-    text += (recommendation.keepBothLoadedInMax ? "; both stay loaded in Max." : "; the AI model unloads after use.").uiLocalized
+    var text = String(localized: "\(speech) with \(language).")
     if recommendation.largeModelsFit { text += " The large 26B models fit.".uiLocalized }
-    // Auto worker counts for this Mac; Advanced can set more on faster chips.
+    // Worker counts follow the mode and this Mac.
     var auto = performance
-    auto.asrParallelWorkers = .automatic
     auto.lowEnergyTuning = ModeTuning()
     auto.balancedTuning = ModeTuning()
     auto.maxTuning = ModeTuning()
@@ -201,7 +220,7 @@ struct PerformancePageView: View {
       auto.mode = mode == .maxSpeed ? .maxSpeed : .balanced
       return auto.resolvedASRWorkers(onACPower: true, environment: store.performanceEnvironment)
     }
-    text += String(localized: " Speech workers: \(workers[0]) in Balanced, \(workers[1]) in Max (more can be set in Advanced).")
+    text += String(localized: " Speech workers: \(workers[0]) in Balanced, \(workers[1]) in Max.")
     return text
   }
 
@@ -247,24 +266,17 @@ struct PerformancePageView: View {
   // MARK: Advanced
 
   private var advancedSection: some View {
-    FlowAdvancedSection("Advanced", subtitle: "Per-mode workers, caches, memory and acceleration", initiallyExpanded: advancedInitiallyExpanded) {
+    FlowAdvancedSection("Advanced", subtitle: store.hexSettings.postProcessing.usesAppTextModel || store.hexSettings.postProcessing.showsServerBatching
+      ? "Per-mode speech settings and text model fine-tuning" : "Per-mode speech settings", initiallyExpanded: advancedInitiallyExpanded) {
       FlowGroup("Per mode", footer: "Auto follows the mode and this Mac.") {
         FlowSegmented(selection: $editedMode, options: Self.effectiveOptions)
           .flowRow("Edit")
-        FlowPicker(selection: tuning(\.asrWorkers), options: Self.optionalInts(ModeTuning.workerOptions, unit: ""))
-          .flowRow("Speech workers", caption: "For long recordings and files.")
         FlowSegmented(selection: tuning(\.fastDecode), options: Self.triState)
           .flowRow("Fast decode (MLX)", caption: "Prepares the next word while the current one is read.")
         FlowSegmented(selection: tuning(\.overlapFiles), options: Self.triState)
           .flowRow("Overlap file steps", caption: "Speaker separation runs next to the transcription.")
         FlowPicker(selection: tuning(\.mlxCacheMB), options: Self.optionalInts(ModeTuning.mlxCacheOptions, unit: " MB"))
           .flowRow("MLX cache", caption: "GPU buffer kept between steps; larger is not always faster.")
-        FlowPicker(selection: tuning(\.gpuTargetWatts), options: [FlowOption<Int?>(nil, "Auto"), FlowOption(Optional(0), "Off")]
-          + [10, 15, 20, 25, 30].map { FlowOption(Optional($0), "\($0) W") })
-          .flowRow("GPU power target")
-        FlowPicker(selection: tuning(\.llmUnloadMinutes), options: [FlowOption<Int?>(nil, "Auto"), FlowOption(Optional(0), "Never")]
-          + [1, 2, 5, 15].map { FlowOption(Optional($0), String(localized: "After \($0) min")) })
-          .flowRow("Unload AI model", caption: "Auto: 2 min in Low Energy, else the AI memory setting.")
         FlowRow("Reset this mode") {
           Button("Back to Auto") {
             store.$hexSettings.withLock { $0.performance.setTuning(ModeTuning(), for: editedMode) }
@@ -274,37 +286,37 @@ struct PerformancePageView: View {
         }
       }
 
-      FlowGroup("All modes") {
-        FlowSegmented(
-          selection: binding(\.llmOverride),
-          options: LLMPerformanceOverride.allCases.map { FlowOption($0, $0.displayName) }
-        )
-        .flowRow("AI performance", caption: "Follow the mode or choose separately.")
-        Toggle(isOn: binding(\.llmPromptKVCache)) {
-          FlowLabel("Reuse system-prompt cache", caption: "Keeps the style prepared for a faster first word.")
-        }
-        FlowPicker(
-          selection: binding(\.llmPrefillStepSize),
-          options: PerformanceSettings.prefillStepSizes.map { FlowOption($0, $0 == 0 ? "Auto" : "\($0)") }
-        )
-        .flowRow("Prefill step size", caption: "Tokens per step; Auto (512) was fastest for dictation.")
-        FlowSegmented(
-          selection: binding(\.llmQuantizedKVCache),
-          options: [FlowOption(TriStatePreference.automatic, "Auto"), FlowOption(.enabled, "8-bit"), FlowOption(.disabled, "FP16")]
-        )
-        .flowRow("KV cache precision", caption: "Auto keeps full precision. 8-bit only saves memory on very long texts.")
-        FlowPicker(
-          selection: binding(\.asrParallelWorkers),
-          options: WorkerCountPreference.allCases.map { FlowOption($0, $0 == .automatic ? "Per mode" : $0.displayName) }
-        )
-        .flowRow("Parallel workers", caption: "One value for all modes; Per mode uses those above.")
-        FlowSegmented(
-          selection: binding(\.whisperGPUMel),
-          options: [FlowOption(TriStatePreference.automatic, "Auto"), FlowOption(.enabled, "On"), FlowOption(.disabled, "Off")]
-        )
-        .flowRow("Whisper audio features on GPU", caption: "Auto keeps them on the CPU; the GPU is rarely faster.")
-        Toggle(isOn: binding(\.cohereFastDecode)) {
-          FlowLabel("Fast decode (MLX)", caption: "Lets Cohere and Whisper MLX prepare the next word early.")
+      // Prefill, KV cache and the text model's speed apply to models that run in the app; a
+      // server only gets the Batching mirror; Apple Intelligence has none of these.
+      let post = store.hexSettings.postProcessing
+      if post.usesAppTextModel || post.showsServerBatching {
+        FlowGroup("Text model", footer: "For all modes.") {
+          if post.usesAppTextModel {
+            FlowSegmented(
+              selection: binding(\.llmOverride),
+              options: LLMPerformanceOverride.allCases.map { FlowOption($0, $0.displayName) }
+            )
+            .flowRow("Performance", caption: "Follow the mode or choose separately.")
+            FlowPicker(
+              selection: binding(\.llmPrefillStepSize),
+              options: PerformanceSettings.prefillStepSizes.map { FlowOption($0, $0 == 0 ? "Auto" : "\($0)") }
+            )
+            .flowRow("Prefill step size", caption: "Tokens per step; Auto (512) was fastest for dictation.")
+            FlowSegmented(
+              selection: binding(\.llmQuantizedKVCache),
+              options: [FlowOption(TriStatePreference.automatic, "Auto"), FlowOption(.enabled, "8-bit"), FlowOption(.disabled, "FP16")]
+            )
+            .flowRow("KV cache precision", caption: "Auto keeps full precision. 8-bit only saves memory on very long texts.")
+          }
+          if post.showsServerBatching {
+            // Home of this switch is the server profile; it shows here while a server is the source.
+            Toggle(isOn: Binding(
+              get: { store.hexSettings.postProcessing.endpoint.active.batching },
+              set: { value in store.$hexSettings.withLock { $0.postProcessing.endpoint.active.batching = value } }
+            )) {
+              FlowLabel("Batching", caption: "Sends up to four sections of a long text to the server at once.")
+            }
+          }
         }
       }
     }

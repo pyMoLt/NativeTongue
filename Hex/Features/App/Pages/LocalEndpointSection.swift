@@ -27,22 +27,24 @@ struct LocalEndpointSection: View {
           FlowPicker(
             selection: Binding(get: { endpoint.activeProfileID }, set: selectProfile),
             options: endpoint.profiles.map { FlowOption($0.id, $0.name) },
-            width: 170
+            // Picker, add and remove together are as wide as the other controls.
+            width: FlowMetrics.controlWidth - 2 * FlowAccessory.slot
           )
           Menu {
             ForEach(LocalEndpointPreset.allCases, id: \.self) { preset in
               Button(preset.displayName) { addProfile(preset) }
             }
           } label: {
-            Image(systemName: "plus").frame(width: 14, height: 14)
+            FlowAccessory.icon("plus")
           }
           .menuStyle(.button)
-          .buttonStyle(.flowCompact)
+          .menuIndicator(.hidden)
+          .buttonStyle(.plain)
           .fixedSize()
           .help("Add a profile")
           .accessibilityLabel("Add a profile")
-          Button { confirmRemove = true } label: { Image(systemName: "minus").frame(width: 14, height: 14) }
-            .buttonStyle(.flowCompact)
+          Button { confirmRemove = true } label: { FlowAccessory.icon("minus") }
+            .buttonStyle(.plain)
             .disabled(endpoint.profiles.count < 2)
             .help("Remove this profile")
             .accessibilityLabel("Remove this profile")
@@ -79,10 +81,10 @@ struct LocalEndpointSection: View {
             selection: Binding(get: { endpoint.model }, set: { endpoint.model = $0; onChange() }),
             options: modelOptions,
             fallbackTitle: "Choose a model",
-            width: 200
+            width: FlowMetrics.controlWidth - FlowAccessory.slot
           )
-          Button { Task { await check() } } label: { Image(systemName: "arrow.clockwise").frame(width: 14, height: 14) }
-            .buttonStyle(.flowCompact)
+          Button { Task { await check() } } label: { FlowAccessory.icon("arrow.clockwise") }
+            .buttonStyle(.plain)
             .disabled(status == .checking)
             .help("Load the model list")
             .accessibilityLabel("Load the model list")

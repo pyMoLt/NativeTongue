@@ -158,7 +158,8 @@ actor TranscriptionClientLive {
   private var jobWaiters: [(background: Bool, continuation: CheckedContinuation<Void, Never>)] = []
   /// A native streaming engine owns the speech-model slot.
   private var streamingReserved = false
-  private var idleUnloadMinutes = 10
+  /// Never until the app passes the stored value at launch (`configureIdleUnload`).
+  private var idleUnloadMinutes = 0
   private var idleUnloadTimer = IdleUnloadTimer()
   private let idleUnloadDelayForTesting: Duration?
 

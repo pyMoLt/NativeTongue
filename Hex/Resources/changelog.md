@@ -1,3 +1,19 @@
+# NativeTongue 3.6.2
+
+## New in 3.6.2
+
+- **Settings in order** — every setting has one home; the sidebar groups Dictation, Processing, Text, Library and App. Controls line up at the same width.
+- **Memory in one place** — Performance → Memory unloads or keeps the speech model and the text model, prepares them and frees memory at once. The same rows are on Models and Post-Processing.
+- **Your speech model stays loaded** — when it is set to stay loaded, it no longer unloads after 10 minutes.
+- **Overview** — the loaded speech model and the text model in use (in the app, Apple Intelligence or your server), and the last dictation or streaming session with its numbers.
+- **Clearer model cards** — one status, a short description and the key facts; speed-ups as symbols, everything else under Details.
+- **Post-Processing** — the new name for AI Post-Processing, with the models in use on top.
+- **Formatting** — numbers, code and spacing rules for dictation and Streaming side by side.
+- **Storage and history** — see what models, recordings and caches take, clear caches, delete history by time range, keep recordings or text only, export recordings and search the history.
+- **Hands-free and double-tap speed** — one choice for hands-free recording and an adjustable double-tap speed.
+- **Sidebar** — drag it to any width; labels fade, then icons only, and at the edge it closes.
+- **Your icons** — choose one of three more app icons and three more menu bar symbols under Appearance → Icons.
+
 # NativeTongue 3.6.1
 
 ## Fixed in 3.6.1

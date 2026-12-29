@@ -83,6 +83,8 @@ struct AppFeature {
     case refreshModelStatus
     case modelStatusLoaded(String?, Int?)
     case unloadModel
+    /// Speech and text model (menu bar panel, Performance → Free memory now).
+    case unloadAllModels
     case refreshActivity
     case activityLoaded(ActivityStatus)
     case unloadLanguageModel
@@ -155,7 +157,10 @@ struct AppFeature {
         return .none
         
       case .task:
+        // The stored idle unload time applies from launch, not only once General is opened.
+        let idleUnloadMinutes = state.hexSettings.idleUnloadMinutes
         return .merge(
+          .run { [transcription] _ in await transcription.configureIdleUnload(idleUnloadMinutes) },
           startPasteLastTranscriptMonitoring(),
           startPowerSourceMonitoring(),
           ensureSelectedModelReadiness(),
@@ -361,6 +366,14 @@ struct AppFeature {
           await send(.refreshActivity)
         }
 
+      case .unloadAllModels:
+        return .run { [transcription, llm] send in
+          await transcription.unloadModel()
+          await llm.unload()
+          await send(.refreshModelStatus)
+          await send(.refreshActivity)
+        }
+
       case .refreshActivity:
         return .run { [transcription, llm, usageStats] send in
           let status = ActivityStatus(
@@ -439,7 +452,8 @@ struct AppFeature {
         let applied = transfer.settingsToApply(onto: state.hexSettings)
         state.$hexSettings.withLock { $0 = applied }
         let lexiconValue = transfer.userLexicon
-        return .run { [lexicon] send in
+        return .run { [lexicon, transcription] send in
+          await transcription.configureIdleUnload(applied.idleUnloadMinutes)
           try? await lexicon.saveUserLexicon(lexiconValue)
           await lexicon.warmUp(applied.activeLexiconPacks)
           await send(.lexicon(.task))

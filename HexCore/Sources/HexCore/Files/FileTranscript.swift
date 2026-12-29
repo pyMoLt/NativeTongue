@@ -92,13 +92,16 @@ public enum TranscriptExporter {
 		}
 	}
 
-	public static func export(_ segments: [TranscriptSegment], format: Format, speakerNames: [Int: String] = [:], title: String? = nil) -> String {
+	public static func export(
+		_ segments: [TranscriptSegment], format: Format, speakerNames: [Int: String] = [:], title: String? = nil,
+		subtitleLayout: SubtitleLayout = SubtitleLayout()
+	) -> String {
 		switch format {
 		case .text: plainText(segments, speakerNames: speakerNames)
 		case .markdown: markdown(segments, speakerNames: speakerNames, title: title)
 		case .markdownTimestamps: markdown(segments, speakerNames: speakerNames, title: title, timestamps: true)
-		case .srt: subtitles(segments, speakerNames: speakerNames, vtt: false)
-		case .vtt: subtitles(segments, speakerNames: speakerNames, vtt: true)
+		case .srt: subtitles(segments, speakerNames: speakerNames, vtt: false, layout: subtitleLayout)
+		case .vtt: subtitles(segments, speakerNames: speakerNames, vtt: true, layout: subtitleLayout)
 		}
 	}
 
@@ -164,10 +167,12 @@ public enum TranscriptExporter {
 
 	// MARK: Subtitles
 
-	public static let maxLineLength = 42
-	public static let maxLines = 2
-
-	public static func subtitles(_ segments: [TranscriptSegment], speakerNames: [Int: String] = [:], vtt: Bool) -> String {
+	/// Subtitles from `segments`, wrapped to `layout` (Files → Export → Subtitle lines).
+	public static func subtitles(
+		_ segments: [TranscriptSegment], speakerNames: [Int: String] = [:], vtt: Bool, layout: SubtitleLayout = SubtitleLayout()
+	) -> String {
+		let maxLineLength = layout.clamped.charactersPerLine
+		let maxLines = layout.clamped.lines
 		var cues: [(start: Double, end: Double, lines: [String])] = []
 		for segment in segments {
 			let text = segment.text.trimmingCharacters(in: .whitespacesAndNewlines)

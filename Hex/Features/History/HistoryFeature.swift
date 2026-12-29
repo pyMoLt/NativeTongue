@@ -114,6 +114,9 @@ struct HistoryFeature {
 		case deleteTranscript(UUID)
 		case deleteAllTranscripts
 		case confirmDeleteAll
+		/// General → Storage → Delete history…
+		case deleteHistory(HistoryDeletionRange, HistoryDeletionKind)
+		case exportAudio(UUID)
 		case playbackFinished(UUID)
 		case navigateToSettings
 		case quickLearnWord(LexiconEntry)
@@ -211,6 +214,26 @@ struct HistoryFeature {
 
 				return deleteAudioEffect(for: transcripts)
 				
+			case let .deleteHistory(range, kind):
+				state.stopAudioPlayback()
+				let affected = state.$transcriptionHistory.withLock { $0.delete(range, kind) }
+				return deleteAudioEffect(for: affected)
+
+			case let .exportAudio(id):
+				guard let transcript = state.transcriptionHistory.history.first(where: { $0.id == id }),
+				      TranscriptionHistory.hasRecording(transcript) else { return .none }
+				let source = transcript.audioPath
+				let name = Self.exportFileName(for: transcript)
+				return .run { _ in
+					await MainActor.run {
+						let panel = NSSavePanel()
+						panel.nameFieldStringValue = name
+						panel.canCreateDirectories = true
+						guard panel.runModal() == .OK, let target = panel.url else { return }
+						try? Self.exportRecording(source, to: target)
+					}
+				}
+
 			case .navigateToSettings:
 				// This will be handled by the parent reducer
 				return .none
@@ -233,6 +256,7 @@ struct TranscriptView: View {
 	let onCopy: () -> Void
 	let onDelete: () -> Void
 	let onQuickLearn: (LexiconEntry) -> Void
+	var onExportAudio: (() -> Void)?
 	@State private var isShowingQuickLearn = false
 
 	var body: some View {
@@ -307,15 +331,21 @@ struct TranscriptView: View {
 					.foregroundStyle(showCopied ? .green : .secondary)
 					.help("Copy to clipboard")
 
-					if !transcript.audioPath.path.isEmpty,
-					   FileManager.default.fileExists(atPath: transcript.audioPath.path)
-					{
+					if TranscriptionHistory.hasRecording(transcript) {
 						Button(action: onPlay) {
 							Image(systemName: isPlaying ? "stop.fill" : "play.fill")
 						}
 						.buttonStyle(.plain)
 						.foregroundStyle(isPlaying ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
 						.help(isPlaying ? "Stop playback" : "Play audio")
+						if let onExportAudio {
+							Button(action: onExportAudio) {
+								Image(systemName: "square.and.arrow.up")
+							}
+							.buttonStyle(.plain)
+							.foregroundStyle(.secondary)
+							.help("Export audio…")
+						}
 					}
 
 					Button(action: onDelete) {
@@ -335,6 +365,9 @@ struct TranscriptView: View {
 		.contextMenu {
 			Button("Copy", action: onCopy)
 			Button("Add word to vocabulary…") { isShowingQuickLearn = true }
+			if let onExportAudio, TranscriptionHistory.hasRecording(transcript) {
+				Button("Export audio…", action: onExportAudio)
+			}
 			Divider()
 			Button("Delete", role: .destructive, action: onDelete)
 		}
@@ -382,7 +415,17 @@ struct HistoryView: View {
 	let store: StoreOf<HistoryFeature>
 	@Bindable var settingsStore: StoreOf<SettingsFeature>
 	@State private var showingDeleteConfirmation = false
+	@State private var search = ""
 	@Shared(.hexSettings) var hexSettings: HexSettings
+
+	/// Entries whose text contains the search (case and diacritics ignored); all without a search.
+	private var filteredHistory: [Transcript] {
+		let query = search.trimmingCharacters(in: .whitespaces)
+		guard !query.isEmpty else { return store.transcriptionHistory.history }
+		return store.transcriptionHistory.history.filter {
+			$0.text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+		}
+	}
 
 	var body: some View {
 		FlowPage("History", subtitle: "Your past dictations – only if saving is on.", symbol: "clock") {
@@ -391,7 +434,7 @@ struct HistoryView: View {
 					get: { hexSettings.saveTranscriptionHistory },
 					set: { settingsStore.send(.toggleSaveTranscriptionHistory($0)) }
 				)) {
-					FlowLabel("Save transcription history", caption: "Keeps transcripts and recordings for later.")
+					FlowLabel("Save transcription history", caption: "Keeps your dictations for later.")
 				}
 				if hexSettings.saveTranscriptionHistory {
 					FlowPicker(
@@ -412,15 +455,50 @@ struct HistoryView: View {
 				}
 			}
 
+			// Settings stay above the list, so they are reachable without scrolling past every entry.
+			FlowAdvancedSection("Advanced", subtitle: "Recordings and the text kept after post-processing") {
+				FlowGroup("Recordings") {
+					FlowSegmented(
+						selection: Binding(
+							get: { hexSettings.historyKeepsRecordings },
+							set: { value in $hexSettings.withLock { $0.historyKeepsRecordings = value } }
+						),
+						options: [FlowOption(true, "Text and recordings"), FlowOption(false, "Text only")]
+					)
+					.flowRow("Keep recordings", caption: hexSettings.historyKeepsRecordings
+						? "Play or export the audio of each dictation."
+						: "The audio is deleted right after transcribing.")
+				}
+				FlowGroup("Saved text", footer: "For the history and Copy last transcript. Streaming has no post-processing.") {
+					savedTextRow("Normal mode", \.normalDictation, caption: "Inserted without being read again.")
+					savedTextRow("Literal mode", \.literalDictation, caption: "Without the Dictation Box.")
+					savedTextRow("Dictation Box", \.dictationBox, caption: "You have read the text before inserting it.")
+				}
+			}
+
 			if hexSettings.saveTranscriptionHistory {
-				FlowGroup("Transcripts", grouped: false) {
+				FlowGroup(String(localized: "Transcripts · \(store.transcriptionHistory.history.count)"), grouped: false) {
 					if store.transcriptionHistory.history.isEmpty {
 						FlowBlock {
 							FlowEmptyState(symbol: "text.bubble", title: "No transcripts yet", message: "Your dictations will appear here.")
 						}
 					} else {
+						HStack(spacing: 10) {
+							HStack(spacing: 8) {
+								Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+								TextField("Search transcripts", text: $search)
+									.textFieldStyle(.plain)
+							}
+							.padding(.horizontal, 14)
+							.padding(.vertical, 9)
+							.flowCard()
+							Button(role: .destructive) { showingDeleteConfirmation = true } label: {
+								Label("Delete all", systemImage: "trash")
+							}
+							.buttonStyle(.flowDestructive)
+						}
 						LazyVStack(spacing: FlowMetrics.pillSpacing) {
-							ForEach(store.transcriptionHistory.history) { transcript in
+							ForEach(filteredHistory) { transcript in
 								TranscriptView(
 									transcript: transcript,
 									isPlaying: store.playingTranscriptID == transcript.id,
@@ -429,26 +507,17 @@ struct HistoryView: View {
 									onPlay: { store.send(.playTranscript(transcript.id)) },
 									onCopy: { store.send(.copyToClipboard(transcript.text)) },
 									onDelete: { store.send(.deleteTranscript(transcript.id)) },
-									onQuickLearn: { entry in store.send(.quickLearnWord(entry)) }
+									onQuickLearn: { entry in store.send(.quickLearnWord(entry)) },
+									onExportAudio: TranscriptionHistory.hasRecording(transcript) ? { store.send(.exportAudio(transcript.id)) } : nil
 								)
 							}
 						}
-						HStack {
-							Spacer()
-							Button(role: .destructive) { showingDeleteConfirmation = true } label: {
-								Label("Delete all", systemImage: "trash")
+						if filteredHistory.isEmpty {
+							FlowBlock {
+								FlowEmptyState(symbol: "magnifyingglass", title: "No match", message: "No transcript contains this text.")
 							}
-							.buttonStyle(.flowDestructive)
 						}
 					}
-				}
-			}
-
-			FlowAdvancedSection("Advanced", subtitle: "Which text is kept after AI post-processing") {
-				FlowGroup("Saved text", footer: "For the history and Copy last transcript. Streaming has no AI.") {
-					savedTextRow("Normal mode", \.normalDictation, caption: "Inserted without being read again.")
-					savedTextRow("Literal mode", \.literalDictation, caption: "Without the Dictation Box.")
-					savedTextRow("Dictation Box", \.dictationBox, caption: "You have read the text before inserting it.")
 				}
 			}
 		}
@@ -470,10 +539,38 @@ struct HistoryView: View {
 				set: { value in $hexSettings.withLock { $0.historyText[keyPath: keyPath] = value } }
 			),
 			options: [
-				FlowOption(HistoryTextChoice.beforeAI, "Before AI", short: "Original"),
+				FlowOption(HistoryTextChoice.beforeAI, "Before post-processing", short: "Original"),
 				FlowOption(.asInserted, "As inserted", short: "Inserted"),
 			]
 		)
 		.flowRow(title, caption: caption)
+	}
+}
+
+
+extension HistoryFeature {
+	/// Suggested file name for "Export audio…": date and time without colons, the recording's extension.
+	static func exportFileName(for transcript: Transcript) -> String {
+		let stamp = transcript.timestamp.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false))
+			.replacingOccurrences(of: ":", with: "-")
+		let ext = transcript.audioPath.pathExtension.isEmpty ? "wav" : transcript.audioPath.pathExtension
+		return "Dictation \(stamp).\(ext)"
+	}
+
+	/// Copies a history recording to the place the user chose; an existing file there is replaced
+	/// (the save panel has already asked). The recording in the history stays.
+	static func exportRecording(_ source: URL, to target: URL) throws {
+		let fm = FileManager.default
+		if fm.fileExists(atPath: target.path) {
+			_ = try fm.replaceItemAt(target, withItemAt: try temporaryCopy(of: source))
+		} else {
+			try fm.copyItem(at: source, to: target)
+		}
+	}
+
+	private static func temporaryCopy(of source: URL) throws -> URL {
+		let copy = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "." + source.pathExtension)
+		try FileManager.default.copyItem(at: source, to: copy)
+		return copy
 	}
 }

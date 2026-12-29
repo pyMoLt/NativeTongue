@@ -3,10 +3,14 @@ import Dependencies
 import HexCore
 import SwiftUI
 
-/// Streaming settings: enable switch, model, latency and style up front;
-/// pause timers, key behaviour, formatting toggles and typing internals under Advanced.
+/// Streaming settings: punctuation style, the model in use (chosen on Models) with its latency,
+/// key and window focus up front; pause timers, spoken commands and typing under Advanced.
+/// The mode itself is switched on Overview or in the menu bar; number, code and spacing rules
+/// are on Formatting, vocabulary corrections on Vocabulary.
 struct StreamingPageView: View {
   @Bindable var store: StoreOf<SettingsFeature>
+  /// Opens Models, where the streaming model is chosen.
+  var openModels: () -> Void = {}
   @State private var installProgress: Double?
   @State private var installError: String?
   @State private var installedTick = 0
@@ -24,17 +28,6 @@ struct StreamingPageView: View {
     try? LocalASRModelCatalog.descriptor(named: store.hexSettings.model(for: .streaming))
   }
 
-  private var streamingModelOptions: [FlowOption<String>] {
-    [FlowOption("", "Recommended (Nemotron 3.5)")]
-      + LocalASRModelCatalog.bundled
-        .filter { $0.streaming != .none && $0.isSupportedOnThisMac }
-        .map { model in
-          let name = model.displayName.components(separatedBy: " · ").first ?? model.displayName
-          let kind = model.streaming == .native ? "live".uiLocalized : "pauses".uiLocalized
-          return FlowOption(model.internalName, "\(name) (\(kind))")
-        }
-  }
-
   var body: some View {
     FlowPage(
       "Streaming",
@@ -43,15 +36,16 @@ struct StreamingPageView: View {
     ) {
       coreGroup
       modelGroup
+      controlGroup
 
-      FlowAdvancedSection("Advanced", subtitle: "Timing, app switching, formatting and typing method") {
+      // Pause timing only exists for models that stream by pauses.
+      FlowAdvancedSection("Advanced", subtitle: activeModel?.streaming == .emulated
+        ? "Pause timing, spoken commands and typing method" : "Spoken commands and typing method") {
         if activeModel?.streaming == .emulated {
           emulatedTimingGroup
         }
-        controlGroup
         formattingAdvancedGroup
         insertionGroup
-        literalBoxGroup
       }
     }
   }
@@ -59,14 +53,7 @@ struct StreamingPageView: View {
   // MARK: Core groups
 
   private var coreGroup: some View {
-    FlowGroup("Mode") {
-      Toggle(isOn: Binding(
-        get: { store.hexSettings.dictationMode == .streaming },
-        set: { store.send(.setDictationMode($0 ? .streaming : .normal)) }
-      )) {
-        FlowLabel("Streaming mode", caption: "Live dictation (Streaming in the menu bar).")
-      }
-
+    FlowGroup("Text") {
       FlowSegmented(selection: styleBinding, options: [FlowOption(false, "Normal"), FlowOption(true, "Literal")])
         .flowRow("Punctuation style", caption: streaming.punctuationMode == .literal
           ? "Spoken punctuation commands only; model punctuation removed."
@@ -77,12 +64,18 @@ struct StreamingPageView: View {
   private var modelGroup: some View {
     VStack(alignment: .leading, spacing: 8) {
       FlowGroup("Model", footer: "Language follows Overview → Language.") {
-        FlowPicker(selection: binding(\.model), options: streamingModelOptions)
-          .flowRow("Streaming model", caption: activeModel.map { model in
+        FlowRow(
+          activeModel.map { $0.displayName.components(separatedBy: " · ").first ?? $0.displayName } ?? "No streaming model",
+          caption: activeModel.map { model in
             model.streaming == .native
               ? "Live: text is typed while you speak."
               : "Pause-based: each block is typed after a short pause."
-          })
+          },
+          systemImage: "dot.radiowaves.left.and.right"
+        ) {
+          Button("Change in Models", action: openModels)
+            .buttonStyle(.flowCompact)
+        }
 
         if activeModel?.backend == .nemotronStreamingCoreML {
           FlowPicker(
@@ -197,7 +190,7 @@ struct StreamingPageView: View {
   }
 
   private var formattingAdvancedGroup: some View {
-    FlowGroup("Formatting") {
+    FlowGroup("Spoken commands", footer: "Numbers, code and spacing: Formatting. Vocabulary corrections: Vocabulary.") {
       if streaming.punctuationMode == .literal {
         FlowPicker(
           selection: binding(\.literalScope),
@@ -222,11 +215,6 @@ struct StreamingPageView: View {
           .flowRow("Line-break commands")
         }
       }
-      toggle("Format numbers and units", \.formatNumbers, "Dates, percentages and units as digits.")
-      toggle("Code and file names", \.codeFormatting, "File names and backticks for coding workflows.")
-      toggle("Vocabulary corrections", \.lexiconCorrection, "Applies misrecognition replacements from Vocabulary.")
-      toggle("Adapt spacing and capitals", \.adaptSpacingAndCase, "Fits spaces and case to what you already typed.")
-      toggle("Show pending words in pill", \.showsPendingText)
     }
   }
 
@@ -237,13 +225,7 @@ struct StreamingPageView: View {
         options: StreamingInsertionMethod.allCases.map { FlowOption($0, $0.displayName) }
       )
       .flowRow("Insert with", caption: "Keyboard input works broadly without touching the clipboard.")
-    }
-  }
-
-  private var literalBoxGroup: some View {
-    FlowGroup("Dictation Box (Literal mode)") {
-      toggle("Stream into dictation box in Literal mode", \.literalStreamingInBox,
-             "Converts spoken punctuation live in the box.")
+      toggle("Show pending words in pill", \.showsPendingText)
     }
   }
 

@@ -31,6 +31,7 @@ final class UISnapshotTests: XCTestCase {
       ModelInfo(name: $0.internalName, isDownloaded: ["openai_whisper-large-v3-v20240930_turbo", "parakeet-ultra-coreml", "qwen3-asr-1.7b-8bit-mlx"].contains($0.internalName))
     })
     state.lexicon = LexiconFeature.State(hexSettings: Shared(value: settings))
+    state.lexicon.hasLoaded = true
     state.lexicon.userEntries = [
       LexiconEntry(term: "NativeTongue", lang: "en", category: "user", aliases: ["Native Tongue"], autoReplace: true, profile: .technical),
       LexiconEntry(term: "Qwen", lang: "en", category: "user", aliases: ["Gwen", "Quen"], autoReplace: true),
@@ -67,6 +68,55 @@ final class UISnapshotTests: XCTestCase {
     }
   }
 
+  /// Every page at text sizes XS and XXL, each in the smallest and in a wide window, tall enough
+  /// for the whole page (light only). Opt-in: set TEST_RUNNER_LOCAL_ASR_UI_MATRIX=1.
+  func testRenderTextSizeAndWidthMatrix() throws {
+    guard ProcessInfo.processInfo.environment["LOCAL_ASR_UI_MATRIX"] == "1" else { throw XCTSkip("Set LOCAL_ASR_UI_MATRIX=1") }
+    let pages: [AppFeature.ActiveTab] = [.dictation, .recording, .dictationBox, .streaming, .profiles, .models, .postProcessing,
+                                          .commands, .vocabulary, .remappings, .files, .history, .settings, .performance, .appearance, .about]
+    // Every fixed text size; smallest window, a medium one and a wide one.
+    for size in AppearanceTextSize.allCases where size != .system {
+      let scale = CGFloat(size.fixedScale)
+      let minimum = max(880, FlowSidebar.width(for: scale) + 20 + 2 * FlowMetrics.pagePadding + 560 * max(1, scale))
+      for (width, widthName) in [(minimum, "min"), (max(minimum, 1_120), "medium"), (CGFloat(1_440), "wide")] {
+        for tab in pages {
+          var state = appState(tab: tab, mode: .normal)
+          state.$hexSettings.withLock {
+            $0.appearance.glass = .solid
+            $0.appearance.accent = .ocean
+            $0.appearance.textSize = size
+            $0.postProcessing.enabled = true
+            $0.postProcessing.autoEnabled = true
+            $0.postProcessing.autoModel = "qwen35-4b-4bit"
+            $0.saveTranscriptionHistory = true
+          }
+          state.settings = SettingsFeature.State(hexSettings: state.$hexSettings)
+          let name = "50-\(size.rawValue)-\(widthName)-\(String(describing: tab))"
+          try renderLight(AppView(store: makeStore(state), sidebarOverride: (0, false)), name: name, size: NSSize(width: width, height: 3_400))
+        }
+      }
+    }
+  }
+
+  private func renderLight(_ view: some View, name: String, size: NSSize) throws {
+    try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
+    let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.appearance = NSAppearance(named: .aqua)
+    let hosting = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
+    hosting.frame = NSRect(origin: .zero, size: size)
+    window.contentView = hosting
+    window.layoutIfNeeded()
+    hosting.layoutSubtreeIfNeeded()
+    RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+    hosting.displayIfNeeded()
+    guard let rep = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { return }
+    hosting.cacheDisplay(in: hosting.bounds, to: rep)
+    let data = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+    try data.write(to: outputDirectory.appendingPathComponent("\(name).png"))
+    window.close()
+  }
+
   /// Settings pages at the smallest window width for the largest text size: controls must
   /// shorten their labels (short forms, symbols) instead of cutting words off.
   func testRenderMinimumWidthLargeText() throws {
@@ -98,7 +148,7 @@ final class UISnapshotTests: XCTestCase {
     state.$hexSettings.withLock {
       $0.performance.mode = .maxSpeed
       $0.performance.liveSystemStyle = .gauges
-      $0.performance.maxTuning.asrWorkers = 6
+      $0.performance.maxTuning.mlxCacheMB = 128
     }
     state.performanceEnvironment = PerformanceEnvironment(systemLowPower: true, physicalMemoryGB: 48)
     try render(
@@ -167,6 +217,77 @@ final class UISnapshotTests: XCTestCase {
     }
   }
 
+  /// Overview with post-processing on: the text model card for each source and the last run
+  /// with its post-processing, tall enough for the activity card.
+  func testRenderOverviewTextModelCards() throws {
+    let start = Date().addingTimeInterval(-90)
+    for (source, name) in [(AISource.app, "01c-overview-app-model"), (.server, "01d-overview-server"), (.appleIntelligence, "01e-overview-apple")] {
+      var state = appState(tab: .dictation, mode: .normal)
+      state.$hexSettings.withLock {
+        $0.appearance.glass = .solid
+        $0.appearance.accent = .ocean
+        $0.postProcessing.enabled = true
+        $0.postProcessing.source = source
+        $0.postProcessing.autoEnabled = true
+        $0.postProcessing.autoModel = "gemma4-e2b-4bit"
+        $0.idleUnloadMinutes = 0
+      }
+      state.activity.llm = ModelHostSnapshot(modelID: source == .app ? "gemma4-e2b-4bit" : nil, loadedAt: start, idleUnloadDeadline: nil)
+      state.activity.asr = ModelHostSnapshot(modelID: "openai_whisper-large-v3-v20240930_turbo", loadedAt: start, idleUnloadDeadline: nil)
+      state.activity.stats.record(run: LastRunMetric(timestamp: start, kind: .asr, modelName: "openai_whisper-large-v3-v20240930_turbo", audioSeconds: 42, elapsedSeconds: 0.6))
+      state.activity.stats.record(run: LastRunMetric(timestamp: start.addingTimeInterval(1), kind: .llm, modelName: "gemma4-e2b-4bit", elapsedSeconds: 1.2, words: 118))
+      try render(AppView(store: makeStore(state), sidebarOverride: (0, false)), name: name, size: NSSize(width: 1_040, height: 1_900))
+    }
+    var streaming = appState(tab: .dictation, mode: .streaming)
+    streaming.activity.stats.record(run: LastRunMetric(timestamp: start, kind: .streaming, modelName: "nemotron-3.5-streaming-multilingual-coreml", audioSeconds: 130, elapsedSeconds: 130, words: 312))
+    try render(AppView(store: makeStore(streaming), sidebarOverride: (0, false)), name: "01f-overview-last-streaming", size: NSSize(width: 1_040, height: 1_900))
+  }
+
+  /// Appearance tall enough for the icon choice, with a non-standard app icon and menu bar set.
+  func testRenderAppearanceIcons() throws {
+    var state = appState(tab: .appearance)
+    state.$hexSettings.withLock {
+      $0.appearance.glass = .solid
+      $0.appearance.accent = .ocean
+      $0.appearance.appIcon = .bubble
+      $0.appearance.menuBarIcon = .wave
+    }
+    state.settings = SettingsFeature.State(hexSettings: state.$hexSettings)
+    try render(AppView(store: makeStore(state), sidebarOverride: (0, false)), name: "14b-appearance-icons", size: NSSize(width: 1_040, height: 2_600))
+  }
+
+  /// The model dropdown opened (its own list, not a system menu) and text-model cards in
+  /// their states: in use with speed-ups, not installed, downloading.
+  func testRenderModelMenuAndCardStates() throws {
+    let items = [
+      FlowModelMenuItem(id: "gemma4-e2b-4bit", title: "Gemma 4 E2B · 4-bit", detail: "~2.1 GB RAM", symbols: ["star.fill", "bolt.fill"], section: "Compact & fast"),
+      FlowModelMenuItem(id: "qwen35-2b-8bit", title: "Qwen3.5 2B · 8-bit", detail: "~2.4 GB RAM", symbols: ["text.magnifyingglass"], section: "Compact & fast"),
+      FlowModelMenuItem(id: "qwen35-4b-4bit", title: "Qwen3.5 4B · 4-bit", detail: "~3.6 GB RAM", section: "All-round"),
+      FlowModelMenuItem(id: "medgemma-4b", title: "MedGemma 4B · 4-bit", detail: "~3.4 GB RAM", section: "Specialised"),
+    ]
+    try render(
+      FlowModelMenuList(selection: .constant("gemma4-e2b-4bit"), items: items, footerTitle: "Manage models…", onFooter: {}, close: {})
+        .frame(width: 320)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .environment(\.flowTheme, .standard),
+      name: "10d-model-menu-open", size: NSSize(width: 340, height: 360)
+    )
+
+    let model = try XCTUnwrap(LLMModelCatalog.bundled.first { $0.id == "gemma4-e2b-4bit" })
+    let cards = VStack(spacing: 12) {
+      LLMModelRow(model: model, isInstalled: true, progress: nil, usedFor: ["After each dictation"],
+                  onInstall: {}, onRemove: {}, onForget: nil, isAccelerated: false, isPromptLookupOn: true)
+      LLMModelRow(model: model, isInstalled: false, progress: nil, usedFor: [],
+                  onInstall: {}, onRemove: {}, onForget: nil, isAccelerated: false, isPromptLookupOn: false)
+      LLMModelRow(model: model, isInstalled: false, progress: 0.42, usedFor: [],
+                  onInstall: {}, onRemove: {}, onForget: nil, isAccelerated: false, isPromptLookupOn: false)
+    }
+    try render(
+      cards.padding(24).background(Color(nsColor: .windowBackgroundColor)).environment(\.flowTheme, .standard),
+      name: "10e-model-card-states", size: NSSize(width: 820, height: 620)
+    )
+  }
+
   func testRenderPages() throws {
     let pages: [(AppFeature.ActiveTab, String)] = [
       (.dictation, "01-overview"),
@@ -211,6 +332,7 @@ final class UISnapshotTests: XCTestCase {
         ModelInfo(name: $0.internalName, isDownloaded: ["cohere-transcribe-2-8bit-mlx", "openai_whisper-large-v3-v20240930_turbo", "parakeet-ultra-coreml", "nemotron-3.5-streaming-multilingual-coreml"].contains($0.internalName))
       })
       state.lexicon = LexiconFeature.State(hexSettings: Shared(value: settings))
+      state.lexicon.hasLoaded = true
       state.lexicon.userEntries = [
         LexiconEntry(term: "NativeTongue", lang: "en", category: "user", aliases: ["Native Tongue"], autoReplace: true, profile: .technical),
         LexiconEntry(term: "WhisperKit", lang: "en", category: "user", autoReplace: true, profile: .technical),
@@ -221,7 +343,7 @@ final class UISnapshotTests: XCTestCase {
       try render(standardAppView(makeStore(state)), name: name, size: NSSize(width: 1_040, height: 820))
       if tab == .models {
         // Sidebar narrowed to its icons and closed (the page gets the room).
-        try render(AppView(store: makeStore(state), sidebarOverride: (40, false)), name: "03b-sidebar-symbole", size: NSSize(width: 1_040, height: 820))
+        try render(AppView(store: makeStore(state), sidebarOverride: (-1, false)), name: "03b-sidebar-symbole", size: NSSize(width: 1_040, height: 820))
         try render(AppView(store: makeStore(state), sidebarOverride: (0, true)), name: "03c-sidebar-zu", size: NSSize(width: 1_040, height: 820))
       }
     }
@@ -277,6 +399,10 @@ final class UISnapshotTests: XCTestCase {
     state.files = files
     try render(standardAppView(makeStore(state)), name: "11b-files-editor", size: NSSize(width: 1_040, height: 820))
     try render(standardAppView(makeStore(state)), name: "11c-files-editor-wide", size: NSSize(width: 1_440, height: 900))
+    // The smallest window: the editor's buttons must stay inside it.
+    try render(standardAppView(makeStore(state)), name: "11d-files-editor-small", size: NSSize(width: 880, height: 652))
+    state.$hexSettings.withLock { $0.appearance.textSize = .xxLarge }
+    try render(standardAppView(makeStore(state)), name: "11e-files-editor-small-xxl", size: NSSize(width: 1_000, height: 760))
   }
 
   func testRenderWP7Surfaces() throws {

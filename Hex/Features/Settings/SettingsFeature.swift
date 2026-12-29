@@ -276,10 +276,9 @@ struct SettingsFeature {
           settingsLogger.error("Failed to load languages JSON from bundle")
         }
 
-        // Listen for key events and load microphones (existing + new)
-        let idleUnloadMinutes = state.hexSettings.idleUnloadMinutes
+        // Listen for key events and load microphones (existing + new) while General or
+        // Recording is shown. The idle unload time is set once at app start (AppFeature).
         return .run { send in
-          await transcription.configureIdleUnload(idleUnloadMinutes)
           func audioPropertyAddress(
             _ selector: AudioObjectPropertySelector,
             scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal,
@@ -390,8 +389,9 @@ struct SettingsFeature {
           for try await keyEvent in await keyEventMonitor.listenForKeyPress() {
             await send(.keyEvent(keyEvent))
           }
-          
         }
+        // General and Recording both start this; only one listener runs at a time.
+        .cancellable(id: SettingsTaskID.listeners, cancelInFlight: true)
 
       case .startSettingHotKey:
         beginCapture(.recording, state: &state)
@@ -677,4 +677,8 @@ extension SharedReaderKey where Self == InMemoryKey<LastTranscript?>.Default {
   static var lastTranscript: Self {
     Self[.inMemory("lastTranscript"), default: nil]
   }
+}
+
+private enum SettingsTaskID: Hashable {
+  case listeners
 }

@@ -18,7 +18,7 @@ struct RecordingPageView: View {
       microphoneGroup
       soundGroup
 
-      FlowAdvancedSection("Advanced", subtitle: "Key timing, instant start, audio, more shortcuts") {
+      FlowAdvancedSection("Advanced", subtitle: "Key timing, instant start, audio, global shortcuts") {
         keyAdvancedGroup
         recordingAdvancedGroup
         shortcutsGroup
@@ -41,16 +41,18 @@ struct RecordingPageView: View {
           .accessibilityAddTraits(.isButton)
           .accessibilityLabel("Change dictation shortcut")
       }
-      FlowSegmented(
+      FlowPicker(
         selection: Binding(
-          get: { settings.hotkeyTapToggle },
-          set: { store.send(.setHotkeyTapToggle($0)) }
+          get: { settings.handsFreeMode },
+          set: { mode in store.$hexSettings.withLock { $0.handsFreeMode = mode } }
         ),
-        options: [FlowOption(false, "Double-tap lock"), FlowOption(true, "Tap to toggle")]
+        options: [
+          FlowOption(HandsFreeMode.off, "Off"),
+          FlowOption(.doubleTapToLock, "Double-tap to lock"),
+        ] + (hotKey.key != nil ? [FlowOption(.doubleTapOnly, "Double-tap only")] : [])
+          + [FlowOption(.tapToToggle, "Tap to toggle")]
       )
-      .flowRow("Hands-free mode", caption: settings.hotkeyTapToggle
-        ? "Hold to speak, or tap once to start and again to stop."
-        : "Hold to speak, or double-tap to record hands-free.")
+      .flowRow("Hands-free", caption: handsFreeCaption)
       FlowSegmented(
         selection: Binding(get: { settings.stopKey }, set: { key in store.$hexSettings.withLock { $0.stopKey = key } }),
         options: StopKey.allCases.map { FlowOption($0, $0.symbol) }
@@ -58,9 +60,18 @@ struct RecordingPageView: View {
       .flowRow("Stop key")
       FlowSegmented(
         selection: Binding(get: { settings.stopAIFirst }, set: { value in store.$hexSettings.withLock { $0.stopAIFirst = value } }),
-        options: [FlowOption(true, "AI only"), FlowOption(false, "Everything")]
+        options: [FlowOption(true, "Post-processing"), FlowOption(false, "Everything")]
       )
-      .flowRow("Stops", caption: settings.stopAIFirst ? "A press stops the AI; a second one right after stops the dictation." : nil)
+      .flowRow("Stops", caption: settings.stopAIFirst ? "A press stops post-processing; a second one right after stops the dictation." : nil)
+    }
+  }
+
+  private var handsFreeCaption: String {
+    switch settings.handsFreeMode {
+    case .off: "Hold to speak; release to stop."
+    case .doubleTapToLock: "Hold to speak, or double-tap to record hands-free."
+    case .doubleTapOnly: "Double-tap starts and stops recording."
+    case .tapToToggle: "Hold to speak, or tap once to start and again to stop."
     }
   }
 
@@ -82,18 +93,12 @@ struct RecordingPageView: View {
               selection: selectedDeviceTag,
               options: inputDeviceOptions,
               fallbackTitle: "System default",
-              width: FlowMetrics.controlWidth - 34
+              width: FlowMetrics.controlWidth - FlowAccessory.slot
             )
             Button {
               store.send(.loadAvailableInputDevices)
             } label: {
-              Image(systemName: "arrow.clockwise")
-                .flowFont(.caption, weight: .medium)
-                .foregroundStyle(.secondary)
-                .frame(width: FlowMetrics.controlHeight, height: FlowMetrics.controlHeight)
-                .background(Color.primary.opacity(0.06), in: Circle())
-                .overlay(Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
-                .contentShape(Circle())
+              FlowAccessory.icon("arrow.clockwise")
             }
             .buttonStyle(.plain)
             .help("Refresh input devices")
@@ -116,6 +121,16 @@ struct RecordingPageView: View {
       )) {
         FlowLabel("Soft chimes", caption: "A subtle sound at the start and end.")
       }
+      FlowSliderRow(
+        title: "Chime volume",
+        valueText: "\(Int((volumePercentage * 100).rounded())) %",
+        value: Binding(
+          get: { volumePercentage },
+          set: { store.send(.setSoundEffectsVolume(max(0, min(1, $0)) * HexSettings.baseSoundEffectsVolume)) }
+        ),
+        range: 0 ... 1
+      )
+      .disabled(!settings.soundEffectsEnabled)
     }
   }
 
@@ -136,22 +151,16 @@ struct RecordingPageView: View {
           .flowRow(String(localized: "\(kind.symbol) \(kind.displayName.uiLocalized) side"), caption: "Which side of the keyboard triggers dictation.")
         }
       }
-      if !settings.hotkeyTapToggle {
-        Toggle(isOn: Binding(
-          get: { settings.doubleTapLockEnabled },
-          set: { store.send(.setDoubleTapLockEnabled($0)) }
-        )) {
-          FlowLabel("Double-tap to lock", caption: "Tap again to stop hands-free recording.")
-        }
-      }
-      if hotKey.key != nil, !settings.hotkeyTapToggle {
-        Toggle(isOn: Binding(
-          get: { settings.useDoubleTapOnly },
-          set: { store.send(.setUseDoubleTapOnly($0)) }
-        )) {
-          FlowLabel("Double-tap only")
-        }
-        .disabled(!settings.doubleTapLockEnabled)
+      if settings.handsFreeMode != .off {
+        FlowSegmented(
+          selection: Binding(
+            get: { settings.doubleTapSpeed },
+            set: { speed in store.$hexSettings.withLock { $0.doubleTapSpeed = speed } }
+          ),
+          options: [FlowOption(DoubleTapSpeed.fast, "Fast"), FlowOption(.normal, "Normal"), FlowOption(.slow, "Slow")]
+        )
+        .flowRow(settings.handsFreeMode == .tapToToggle ? "Tap speed" : "Double-tap speed",
+                 caption: settings.handsFreeMode == .tapToToggle ? "How short a press counts as a tap." : "Time between the two taps.")
       }
       if hotKey.key == nil {
         FlowSliderRow(
@@ -194,16 +203,6 @@ struct RecordingPageView: View {
         FlowLabel("Keep Mac awake while recording")
       }
 
-      FlowSliderRow(
-        title: "Chime volume",
-        valueText: "\(Int((volumePercentage * 100).rounded())) %",
-        value: Binding(
-          get: { volumePercentage },
-          set: { store.send(.setSoundEffectsVolume(max(0, min(1, $0)) * HexSettings.baseSoundEffectsVolume)) }
-        ),
-        range: 0 ... 1
-      )
-      .disabled(!settings.soundEffectsEnabled)
     }
   }
 
@@ -236,13 +235,13 @@ struct RecordingPageView: View {
           title: "Menu bar panel",
           caption: "Opens or closes the menu bar panel for quick switching."
         )
-        if settings.postProcessing.isAIAvailable, settings.postProcessing.commandModeEnabled {
-          shortcutRow(
-            slot: .commandMode,
-            title: "Command Mode",
-            caption: "Select text in any app and speak what to do with it."
-          )
-        }
+        shortcutRow(
+          slot: .commandMode,
+          title: "Command Mode",
+          caption: settings.postProcessing.isAIAvailable && settings.postProcessing.commandModeEnabled
+            ? "Select text in any app and speak what to do with it."
+            : "Switch it on under Post-Processing → Command Mode."
+        )
 
         Button {
           withAnimation(.smooth(duration: 0.2)) { showsDirectModeShortcuts.toggle() }

@@ -1,3 +1,19 @@
+# NativeTongue 3.6.2
+
+## Neu in 3.6.2
+
+- **Ordnung in den Einstellungen** — jede Einstellung hat einen festen Platz; die Seitenleiste gliedert in Diktat, Werkstatt, Text, Bibliothek und App. Regler stehen in gleicher Breite untereinander.
+- **Speicher an einer Stelle** — Leistung → Speicher entlädt oder behält Sprach- und Textmodell, bereitet sie vor und gibt Speicher auf einen Klick frei. Dieselben Zeilen stehen bei Modelle und Nachbearbeitung.
+- **Dein Sprachmodell bleibt geladen** — ist es auf „Geladen lassen“ gestellt, wird es nicht mehr nach 10 Minuten entladen.
+- **Übersicht** — das geladene Sprachmodell und das genutzte Textmodell (in der App, Apple Intelligence oder dein Server), dazu das letzte Diktat oder Streaming mit seinen Zahlen.
+- **Klarere Modellkarten** — ein Status, eine kurze Beschreibung und die wichtigsten Fakten; Beschleunigungen als Symbole, alles andere unter Details.
+- **Nachbearbeitung** — der neue Name für die KI-Nachbearbeitung, mit den genutzten Modellen ganz oben.
+- **Formatierung** — Regeln für Zahlen, Code und Abstände für Diktat und Streaming nebeneinander.
+- **Speicherplatz und Verlauf** — sehen, was Modelle, Aufnahmen und Caches belegen, Caches löschen, Verlauf nach Zeitraum löschen, Aufnahmen oder nur Text behalten, Aufnahmen exportieren und den Verlauf durchsuchen.
+- **Freihändig und Doppeltipp-Tempo** — eine Auswahl fürs freihändige Diktieren und ein einstellbares Doppeltipp-Tempo.
+- **Seitenleiste** — auf jede Breite ziehen; die Beschriftung blendet aus, dann bleiben Symbole, am Rand klappt sie zu.
+- **Deine Symbole** — drei weitere App-Symbole und drei weitere Menüleisten-Symbole unter Darstellung → Symbole.
+
 # NativeTongue 3.6.1
 
 ## Behoben in 3.6.1

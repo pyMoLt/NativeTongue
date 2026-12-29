@@ -2,7 +2,9 @@ import ComposableArchitecture
 import HexCore
 import SwiftUI
 
-/// Start page "Overview": mode, model, profile, language, performance, shortcut and activity.
+/// Start page "Overview": quick access to mode, loaded models (speech and text model), profile,
+/// language, performance and the box; the activity below. Every control here also has its home
+/// on a settings page and changes the same stored value.
 struct DictationHomeView: View {
   @Bindable var store: StoreOf<AppFeature>
   @Environment(\.flowTheme) private var theme
@@ -10,7 +12,7 @@ struct DictationHomeView: View {
   private var settings: HexSettings { store.hexSettings }
 
   var body: some View {
-    FlowPage("Overview", subtitle: "Mode, model, performance and activity", symbol: "mic.fill") {
+    FlowPage("Overview", subtitle: "Mode, loaded models, performance and activity", symbol: "mic.fill") {
       ModeSwitch(mode: settings.dictationMode) { mode in
         store.send(.settings(.setDictationMode(mode)))
       }
@@ -37,7 +39,8 @@ struct DictationHomeView: View {
 
   private var modelGroup: some View {
     VStack(alignment: .leading, spacing: 8) {
-      FlowGroup("Model", grouped: false) {
+      // Speech model and, when post-processing is on, the text model in one card.
+      FlowGroup("Loaded models") {
         FlowBlock {
           HStack(alignment: .center, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
@@ -63,8 +66,8 @@ struct DictationHomeView: View {
               TimelineView(.periodic(from: .now, by: 30)) { context in
                 VStack(alignment: .leading, spacing: 2) {
                   Text(statusLine(now: context.date))
-                  if let aiLine = aiModelLine(now: context.date) {
-                    Label(aiLine, systemImage: "sparkles").labelStyle(.titleAndIcon)
+                  if let swapped = swappedModelLine {
+                    Text(swapped)
                   }
                 }
                 .flowFont(.caption)
@@ -91,6 +94,7 @@ struct DictationHomeView: View {
             }
           }
         }
+        textModelCard
       }
       if !store.modelBootstrapState.isModelReady {
         FlowNote("No model installed yet – install one under Models.", systemImage: "exclamationmark.triangle.fill", tone: .warning)
@@ -105,13 +109,131 @@ struct DictationHomeView: View {
     return String(localized: "unloads in \(minutes) min")
   }
 
-  /// The loaded AI model with its pending unload, when one is loaded.
-  private func aiModelLine(now: Date) -> String? {
-    guard let id = store.activity.llm.modelID else { return nil }
-    let name = LLMModelCatalog.descriptor(id: id, settings: settings.postProcessing)?.displayName ?? id
-    var parts = [String(localized: "AI model: \(name)")]
-    if let unload = Self.unloadText(store.activity.llm.idleUnloadDeadline, now: now) { parts.append(unload) }
-    return parts.joined(separator: " · ")
+  /// The loaded model belongs to another mode (one speech model at a time: switching to a
+  /// mode with its own model swapped it).
+  private var swappedModelLine: String? {
+    guard let loaded = store.modelStatus.loadedModel, loaded != settings.activeModel,
+          let descriptor = try? LocalASRModelCatalog.descriptor(named: loaded) else { return nil }
+    let name = descriptor.displayName.components(separatedBy: " · ").first ?? descriptor.displayName
+    let mode = settings.dictationMode == .literal ? "Normal" : "Literal"
+    return String(localized: "\(mode.uiLocalized) model loaded: \(name) — swaps on the next dictation in this mode")
+  }
+
+  // MARK: Text model
+
+  /// The source that is in use: app model (with unload), Apple Intelligence or a local server.
+  @ViewBuilder
+  private var textModelCard: some View {
+    let post = settings.postProcessing
+    if post.enabled {
+      FlowBlock {
+        HStack(alignment: .center, spacing: 14) {
+          VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+              Image(systemName: "sparkles").foregroundStyle(theme.accent)
+              Text(textModelTitle(post)).flowFont(.headline).lineLimit(1)
+            }
+            FlowLayout(spacing: 6) { textModelBadges(post) }
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+              Text(textModelLine(post, now: context.date))
+                .flowFont(.caption)
+                .foregroundStyle(.secondary)
+            }
+          }
+          Spacer(minLength: 8)
+          VStack(alignment: .trailing, spacing: 6) {
+            Button {
+              store.send(.setActiveTab(.postProcessing))
+            } label: {
+              Label("Post-Processing", systemImage: "sparkles")
+            }
+            .buttonStyle(.flow)
+            if post.source == .app, store.activity.llm.modelID != nil {
+              Button {
+                store.send(.unloadLanguageModel)
+              } label: {
+                Label("Unload", systemImage: "eject")
+              }
+              .buttonStyle(.flowQuiet)
+              .help("Free memory; it loads again with the next post-processing")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private func textModelTitle(_ post: PostProcessingSettings) -> String {
+    switch post.source {
+    case .app:
+      let id = store.activity.llm.modelID ?? (post.autoEnabled || !post.boxButtonEnabled ? post.autoModel : post.boxModel)
+      guard !id.isEmpty else { return "No text model chosen".uiLocalized }
+      return LLMModelCatalog.descriptor(id: id, settings: post)?.displayName ?? id
+    case .appleIntelligence:
+      return "Apple Intelligence"
+    case .server:
+      let profile = post.endpoint.active
+      return post.endpoint.model.isEmpty ? profile.name : "\(profile.name) · \(post.endpoint.model)"
+    }
+  }
+
+  @ViewBuilder
+  private func textModelBadges(_ post: PostProcessingSettings) -> some View {
+    switch post.source {
+    case .app:
+      if let id = store.activity.llm.modelID ?? Optional(post.autoModel),
+         let descriptor = LLMModelCatalog.descriptor(id: id, settings: post), descriptor.accelerator != nil,
+         LLMModelCatalog.isAccelerated(descriptor, settings: post) {
+        Badge(text: "Accelerated", systemImage: "bolt.fill", style: .accent)
+      }
+      let loaded = store.activity.llm.modelID != nil
+      Badge(text: loaded ? "Loaded" : "Not loaded",
+            systemImage: loaded ? "checkmark.circle.fill" : "moon.zzz",
+            style: loaded ? .positive : .neutral)
+    case .appleIntelligence:
+      let available = AppleIntelligence.state().isAvailable
+      Badge(text: available ? "Ready" : "Not available",
+            systemImage: available ? "checkmark.circle.fill" : "exclamationmark.triangle",
+            style: available ? .positive : .neutral)
+    case .server:
+      Badge(text: "Server", systemImage: "server.rack")
+      if let last = LLMServerStatus.last {
+        Badge(
+          text: last.succeeded
+            ? String(localized: "Last request OK · \(last.date.formatted(date: .omitted, time: .shortened))")
+            : String(localized: "Last request failed · \(last.date.formatted(date: .omitted, time: .shortened))"),
+          systemImage: last.succeeded ? "checkmark.circle.fill" : "exclamationmark.triangle",
+          style: last.succeeded ? .positive : .neutral
+        )
+      }
+    }
+  }
+
+  private func textModelLine(_ post: PostProcessingSettings, now: Date) -> String {
+    switch post.source {
+    case .app:
+      var parts = ["Text model".uiLocalized]
+      let id = store.activity.llm.modelID ?? post.autoModel
+      if let ram = LLMModelCatalog.descriptor(id: id, settings: post)?.ramEstimateGB {
+        parts.append("~\(ram.formatted(.number.precision(.fractionLength(1)))) GB")
+      }
+      if store.activity.llm.modelID != nil {
+        parts.append(Self.unloadText(store.activity.llm.idleUnloadDeadline, now: now) ?? "stays loaded".uiLocalized)
+      } else {
+        parts.append("Loads when post-processing starts".uiLocalized)
+      }
+      return parts.joined(separator: " · ")
+    case .appleIntelligence:
+      return "On this Mac · managed by macOS".uiLocalized
+    case .server:
+      return Self.serverAddress(post.endpoint.active.address)
+    }
+  }
+
+  /// "localhost:8000" from the profile address (scheme and path left out).
+  static func serverAddress(_ address: String) -> String {
+    guard let url = URL(string: address), let host = url.host() else { return address }
+    return url.port.map { "\(host):\($0)" } ?? host
   }
 
   private func statusLine(now: Date) -> String {
@@ -127,8 +249,10 @@ struct DictationHomeView: View {
     }
     if let unload = Self.unloadText(store.activity.asr.idleUnloadDeadline, now: now) {
       parts.append(unload)
-    } else if store.modelStatus.loadedModel != nil, settings.idleUnloadMinutes > 0 {
-      parts.append(String(localized: "unloads after \(settings.idleUnloadMinutes) min"))
+    } else if store.modelStatus.loadedModel != nil {
+      parts.append(settings.idleUnloadMinutes > 0
+        ? String(localized: "unloads after \(settings.idleUnloadMinutes) min")
+        : "stays loaded".uiLocalized)
     }
     return parts.joined(separator: " · ")
   }
@@ -147,7 +271,7 @@ struct DictationHomeView: View {
         )
         .flowRow("Profile", caption: settings.profiles.switchByApp
           ? "For apps without their own profile."
-          : "Mode, vocabulary and AI style for every dictation.")
+          : "Mode, vocabulary and style for every dictation.")
 
         FlowPicker(
           selection: Binding(
@@ -189,7 +313,7 @@ struct DictationHomeView: View {
       switch resolution.mode {
       case .lowEnergy: return "Lowest energy use; power limit and efficient cores."
       case .balanced: return "Fast at the best performance per watt."
-      case .maxSpeed: return "Fastest dictation and AI; more memory and power."
+      case .maxSpeed: return "Fastest dictation and post-processing; more memory and power."
       }
     }
   }

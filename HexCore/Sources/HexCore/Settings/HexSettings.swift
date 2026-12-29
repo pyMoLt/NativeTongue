@@ -116,6 +116,12 @@ public struct HexSettings: Codable, Equatable, Sendable {
 	public var globalShortcuts: GlobalShortcuts
 	/// Dictation Box customization, window behaviour, and in-box shortcuts.
 	public var dictationBoxConfig: DictationBoxConfig
+	/// How quickly the second tap of a double-tap must follow the first.
+	public var doubleTapSpeed: DoubleTapSpeed = .normal
+	/// History keeps the recording next to the text; off deletes the audio right after transcribing.
+	public var historyKeepsRecordings = true
+	/// Line length and line count of exported SRT and VTT subtitles.
+	public var subtitleLayout = SubtitleLayout()
 
 	/// Retired catalog entries → the model that replaces them.
 	public static let retiredModels: [String: String] = [
@@ -140,6 +146,12 @@ public struct HexSettings: Codable, Equatable, Sendable {
 		if !selectedModel.isEmpty, profileModelSelections[asrProfile] == nil {
 			profileModelSelections[asrProfile] = selectedModel
 		}
+		// "Adapt spacing and capitals at the cursor" is one setting; context analysis uses it
+		// when it is on, the simple cursor check otherwise. Earlier files stored two switches.
+		let adaptAtCursor = textProcessing.smartInlineContext || postProcessing.context.continuation
+		textProcessing.smartInlineContext = adaptAtCursor
+		postProcessing.context.continuation = adaptAtCursor
+		subtitleLayout = subtitleLayout.clamped
 	}
 
 	public init(
@@ -422,6 +434,9 @@ private enum HexSettingKey: String, CodingKey, CaseIterable {
 	case performance
 	case globalShortcuts
 	case dictationBoxConfig
+	case doubleTapSpeed
+	case historyKeepsRecordings
+	case subtitleLayout
 }
 
 private struct SettingsField<Value: Codable & Sendable> {
@@ -614,8 +629,82 @@ private enum HexSettingsSchema {
 		SettingsField(.globalShortcuts, keyPath: \.globalShortcuts, default: defaults.globalShortcuts,
 		              decode: { container, key, value in (try? container.decodeIfPresent(GlobalShortcuts.self, forKey: key)) ?? value }).eraseToAny(),
 		SettingsField(.dictationBoxConfig, keyPath: \.dictationBoxConfig, default: defaults.dictationBoxConfig,
-		              decode: { container, key, value in (try? container.decodeIfPresent(DictationBoxConfig.self, forKey: key)) ?? value }).eraseToAny()
+		              decode: { container, key, value in (try? container.decodeIfPresent(DictationBoxConfig.self, forKey: key)) ?? value }).eraseToAny(),
+		SettingsField(.doubleTapSpeed, keyPath: \.doubleTapSpeed, default: defaults.doubleTapSpeed,
+		              decode: { container, key, value in (try? container.decodeIfPresent(DoubleTapSpeed.self, forKey: key)) ?? value }).eraseToAny(),
+		SettingsField(.historyKeepsRecordings, keyPath: \.historyKeepsRecordings, default: defaults.historyKeepsRecordings,
+		              decode: { container, key, value in (try? container.decodeIfPresent(Bool.self, forKey: key)) ?? value }).eraseToAny(),
+		SettingsField(.subtitleLayout, keyPath: \.subtitleLayout, default: defaults.subtitleLayout,
+		              decode: { container, key, value in (try? container.decodeIfPresent(SubtitleLayout.self, forKey: key)) ?? value }).eraseToAny()
 	]
+}
+
+/// How quickly the second tap of a double-tap must follow the first (Recording → Advanced).
+public enum DoubleTapSpeed: String, Codable, CaseIterable, Equatable, Sendable {
+	case fast
+	case normal
+	case slow
+
+	/// Longest gap between the two taps.
+	public var window: TimeInterval {
+		switch self {
+		case .fast: 0.22
+		case .normal: HexCoreConstants.doubleTapWindow
+		case .slow: 0.45
+		}
+	}
+
+	/// Longest press that still counts as a tap for "Tap to toggle".
+	public var tapToggleMaximum: TimeInterval {
+		switch self {
+		case .fast: 0.30
+		case .normal: 0.35
+		case .slow: 0.50
+		}
+	}
+}
+
+/// Hands-free recording, as one choice over the three stored switches (Recording → Dictation key).
+public enum HandsFreeMode: String, CaseIterable, Equatable, Sendable {
+	case off
+	case doubleTapToLock
+	case doubleTapOnly
+	case tapToToggle
+}
+
+extension HexSettings {
+	/// The hands-free choice the three stored switches describe.
+	public var handsFreeMode: HandsFreeMode {
+		get {
+			if hotkeyTapToggle { return .tapToToggle }
+			if !doubleTapLockEnabled { return .off }
+			return useDoubleTapOnly && hotkey.key != nil ? .doubleTapOnly : .doubleTapToLock
+		}
+		set {
+			hotkeyTapToggle = newValue == .tapToToggle
+			doubleTapLockEnabled = newValue == .doubleTapToLock || newValue == .doubleTapOnly
+			useDoubleTapOnly = newValue == .doubleTapOnly
+		}
+	}
+}
+
+/// Line length and line count of exported SRT and VTT subtitles (Files → Export).
+public struct SubtitleLayout: Codable, Equatable, Hashable, Sendable {
+	public var charactersPerLine = 42
+	public var lines = 2
+
+	public init(charactersPerLine: Int = 42, lines: Int = 2) {
+		self.charactersPerLine = charactersPerLine
+		self.lines = lines
+	}
+
+	/// The choices offered in the export settings.
+	public static let presets = [SubtitleLayout(), SubtitleLayout(charactersPerLine: 37), SubtitleLayout(charactersPerLine: 32), SubtitleLayout(lines: 1)]
+
+	/// 30–50 characters, one or two lines.
+	public var clamped: SubtitleLayout {
+		SubtitleLayout(charactersPerLine: min(max(charactersPerLine, 30), 50), lines: min(max(lines, 1), 2))
+	}
 }
 
 /// When the dictation box opens (Settings → Dictation Box).

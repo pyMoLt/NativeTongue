@@ -524,6 +524,25 @@ final class EngineSmokeTests: XCTestCase {
 		XCTAssertNil(loaded, "The refreshed idle timer should unload the model")
 	}
 
+	/// Until the app passes the stored idle time, a loaded model stays loaded: the client has no
+	/// unload delay of its own, so no page has to be opened first.
+	func testNoIdleUnloadBeforeTheStoredValueArrives() async throws {
+		let client = TranscriptionClientLive(idleUnloadDelayForTesting: .milliseconds(300))
+		var model: String?
+		for candidate in [turbo, "whisper-large-v3-turbo-8bit-mlx", "cohere-transcribe-2-8bit-mlx"] where model == nil {
+			if await client.isModelDownloaded(candidate) { model = candidate }
+		}
+		guard let model else { throw XCTSkip("No Whisper or Cohere model installed") }
+		try await client.prewarm(model: model)
+		try await Task.sleep(for: .milliseconds(700))
+		let loaded = await client.loadedModelName()
+		XCTAssertEqual(loaded, model, "No idle unload may run before configureIdleUnload")
+		await client.configureIdleUnload(minutes: 2)
+		try await Task.sleep(for: .milliseconds(700))
+		let afterwards = await client.loadedModelName()
+		XCTAssertNil(afterwards, "With an idle time set, the timer unloads the model")
+	}
+
 	func testTranscriptionWaitsForHotkeyPrewarmToFinish() async throws {
 		let client = TranscriptionClientLive()
 		guard await client.isModelDownloaded(turbo) else { throw XCTSkip("Whisper Turbo not installed") }

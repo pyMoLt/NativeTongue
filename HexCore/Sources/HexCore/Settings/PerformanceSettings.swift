@@ -62,18 +62,6 @@ public enum LLMPerformanceOverride: String, Codable, CaseIterable, Equatable, Se
 }
 
 /// Parallel workers for long recordings and files.
-public enum WorkerCountPreference: Int, Codable, CaseIterable, Equatable, Sendable {
-	case automatic = 0
-	case one = 1
-	case two = 2
-	case four = 4
-	case eight = 8
-
-	public var displayName: String {
-		self == .automatic ? "Auto" : "\(rawValue)"
-	}
-}
-
 public enum TriStatePreference: String, Codable, CaseIterable, Equatable, Sendable {
 	case automatic
 	case enabled
@@ -94,27 +82,27 @@ public enum PowerLimitScope: String, Codable, CaseIterable, Equatable, Sendable 
 
 /// Per-mode overrides from Performance → Advanced. `nil` means automatic (from mode and Mac).
 public struct ModeTuning: Codable, Equatable, Sendable {
-	/// Parallel workers for long recordings and files.
-	public var asrWorkers: Int?
 	/// MLX speech engines prepare the next token while the current one is read.
 	public var fastDecode: Bool?
 	/// Files: speaker separation runs next to the transcription.
 	public var overlapFiles: Bool?
 	/// MLX buffer cache limit in MB.
 	public var mlxCacheMB: Int?
-	/// GPU power target in watts; 0 = off.
-	public var gpuTargetWatts: Int?
-	/// Minutes until the AI model is unloaded; 0 = never.
-	public var llmUnloadMinutes: Int?
 
 	public init() {}
 
 	/// Allowed MLX cache sizes in the picker (MB).
 	public static let mlxCacheOptions = [32, 64, 128, 256, 512]
-	/// Allowed worker counts in the picker.
-	public static let workerOptions = [1, 2, 3, 4, 6, 8, 12, 16]
 
 	public var isAutomatic: Bool { self == ModeTuning() }
+}
+
+/// Per-mode values found in older settings files. They are read once and never written:
+/// worker counts follow the mode, the GPU target maps to the power limit, and the text-model
+/// unload delay maps to `llmUnloadSoonerInLowEnergy`.
+private struct LegacyModeTuning: Decodable {
+	var gpuTargetWatts: Int?
+	var llmUnloadMinutes: Int?
 }
 
 /// Speed settings. Every field decodes with a default, so older settings files stay valid.
@@ -129,12 +117,9 @@ public struct PerformanceSettings: Codable, Equatable, Sendable {
 	public var stepDownWhenHot = true
 
 	public var llmOverride: LLMPerformanceOverride = .followGlobal
-	public var asrParallelWorkers: WorkerCountPreference = .automatic
-	public var whisperGPUMel: TriStatePreference = .automatic
-	/// Cohere and Whisper MLX: asynchronous token pipelining (no extra memory).
-	public var cohereFastDecode = true
-	/// Keep the AI system prompt in the KV cache between dictations.
-	public var llmPromptKVCache = true
+	/// Low Energy unloads the local text model two minutes after its last job, unless the
+	/// memory setting is stricter (unload after each task).
+	public var llmUnloadSoonerInLowEnergy = true
 	/// 0 = automatic (512).
 	public var llmPrefillStepSize = 0
 	public var llmQuantizedKVCache: TriStatePreference = .automatic
@@ -153,6 +138,9 @@ public struct PerformanceSettings: Codable, Equatable, Sendable {
 	public var lowEnergyTuning = ModeTuning()
 	public var balancedTuning = ModeTuning()
 	public var maxTuning = ModeTuning()
+
+	/// Speed benchmarks only: a fixed worker count to compare against the mode's choice.
+	nonisolated(unsafe) public static var benchmarkWorkerOverride: Int?
 
 	/// Allowed explicit prefill step sizes (0 = automatic).
 	public static let prefillStepSizes = [0, 512, 1024, 2048]
@@ -223,13 +211,12 @@ public struct PerformanceSettings: Codable, Equatable, Sendable {
 		}
 	}
 
-	/// Workers for chunked speech recognition: global explicit value, per-mode override, else
-	/// a recommendation for this Mac: 1 (Low Energy), 2 (Balanced) or by memory class (Max),
-	/// doubled on chips with two dies (Ultra: two Neural Engines and twice the GPU).
+	/// Workers for chunked speech recognition, from the mode and this Mac: 1 (Low Energy),
+	/// 2 (Balanced) or by memory class (Max), doubled on chips with two dies (Ultra: two
+	/// Neural Engines and twice the GPU). Not user-settable: the mode is the choice.
 	public func resolvedASRWorkers(onACPower: Bool, environment: PerformanceEnvironment = .current) -> Int {
-		if asrParallelWorkers != .automatic { return asrParallelWorkers.rawValue }
+		if let override = Self.benchmarkWorkerOverride { return max(1, override) }
 		let mode = effectiveASRMode(onACPower: onACPower, environment: environment)
-		if let explicit = tuning(for: mode).asrWorkers { return max(1, explicit) }
 		switch mode {
 		case .lowEnergy: return 1
 		// Parakeet with 2–4 workers needs about the same energy per minute of audio and finishes sooner.
@@ -246,17 +233,15 @@ public struct PerformanceSettings: Codable, Equatable, Sendable {
 		}
 	}
 
-	/// Whisper mel spectrogram on the GPU: only when chosen explicitly. Automatic
-	/// keeps it on the CPU in every mode: the GPU was not faster and changed some
-	/// transcripts (benchmarked).
+	/// Whisper mel spectrogram on the GPU: never. It stays on the CPU in every mode because
+	/// the GPU was not faster and changed some transcripts (benchmarked).
 	public func resolvedWhisperGPUMel(onACPower: Bool) -> Bool {
-		whisperGPUMel == .enabled
+		false
 	}
 
 	/// Cohere/Whisper MLX token pipelining. Off in Low Energy (lower peak power); on in
 	/// Balanced and Max, where it was faster at equal or lower energy per minute of audio.
 	public func resolvedCohereFastDecode(onACPower: Bool) -> Bool {
-		guard cohereFastDecode else { return false }
 		let mode = effectiveASRMode(onACPower: onACPower)
 		return tuning(for: mode).fastDecode ?? (mode != .lowEnergy)
 	}
@@ -289,9 +274,6 @@ public struct PerformanceSettings: Codable, Equatable, Sendable {
 	/// GPU power target in milliwatts while the app's own jobs run, nil when off.
 	public func resolvedGPUTargetMilliwatts(onACPower: Bool) -> Int? {
 		let mode = effectiveASRMode(onACPower: onACPower)
-		if let watts = tuning(for: mode).gpuTargetWatts {
-			return watts > 0 ? Self.clampedPowerLimit(watts) * 1000 : nil
-		}
 		guard powerLimitEnabled else { return nil }
 		switch powerLimitScope {
 		case .always: return Self.clampedPowerLimit(powerLimitWatts) * 1000
@@ -299,10 +281,11 @@ public struct PerformanceSettings: Codable, Equatable, Sendable {
 		}
 	}
 
-	/// Minutes until the AI model is unloaded; nil = follow the AI memory setting, 0 = never.
+	/// Minutes until the local text model is unloaded because Low Energy is in effect;
+	/// nil = follow the memory setting.
 	public func resolvedLLMUnloadMinutes(onACPower: Bool) -> Int? {
-		let mode = effectiveLLMMode(onACPower: onACPower)
-		return tuning(for: mode).llmUnloadMinutes ?? (mode == .lowEnergy ? 2 : nil)
+		guard llmUnloadSoonerInLowEnergy else { return nil }
+		return effectiveLLMMode(onACPower: onACPower) == .lowEnergy ? 2 : nil
 	}
 
 	/// Scheduling class of engine work.
@@ -328,8 +311,9 @@ public struct PerformanceSettings: Codable, Equatable, Sendable {
 
 	private enum CodingKeys: String, CodingKey {
 		case mode, autoOnAdapter, autoOnBattery, followSystemLowPower, stepDownWhenHot
-		case llmOverride, asrParallelWorkers, whisperGPUMel, cohereFastDecode
-		case llmPromptKVCache, llmPrefillStepSize, llmQuantizedKVCache
+		case llmOverride, llmUnloadSoonerInLowEnergy, llmPrefillStepSize, llmQuantizedKVCache
+		// Read once to carry earlier values over; no longer written.
+		case asrParallelWorkers, whisperGPUMel, cohereFastDecode, llmPromptKVCache
 		case powerLimitEnabled, powerLimitWatts, powerLimitScope
 		case lowEnergyASRModel, liveSystemStyle, memoryClassOverride
 		case lowEnergyTuning, balancedTuning, maxTuning
@@ -347,10 +331,6 @@ public struct PerformanceSettings: Codable, Equatable, Sendable {
 		followSystemLowPower = value(.followSystemLowPower, d.followSystemLowPower)
 		stepDownWhenHot = value(.stepDownWhenHot, d.stepDownWhenHot)
 		llmOverride = value(.llmOverride, d.llmOverride)
-		asrParallelWorkers = value(.asrParallelWorkers, d.asrParallelWorkers)
-		whisperGPUMel = value(.whisperGPUMel, d.whisperGPUMel)
-		cohereFastDecode = value(.cohereFastDecode, d.cohereFastDecode)
-		llmPromptKVCache = value(.llmPromptKVCache, d.llmPromptKVCache)
 		let step = value(.llmPrefillStepSize, d.llmPrefillStepSize)
 		llmPrefillStepSize = Self.prefillStepSizes.contains(step) ? step : 0
 		llmQuantizedKVCache = value(.llmQuantizedKVCache, d.llmQuantizedKVCache)
@@ -363,6 +343,40 @@ public struct PerformanceSettings: Codable, Equatable, Sendable {
 		lowEnergyTuning = value(.lowEnergyTuning, d.lowEnergyTuning)
 		balancedTuning = value(.balancedTuning, d.balancedTuning)
 		maxTuning = value(.maxTuning, d.maxTuning)
+		try carryOverEarlierValues(from: c)
+	}
+
+	/// Maps values from older settings files (the global fast-decode switch, the per-mode GPU
+	/// target and the per-mode text-model unload delay) onto the controls that remain.
+	private mutating func carryOverEarlierValues(from c: KeyedDecodingContainer<CodingKeys>) throws {
+		if (try? c.decodeIfPresent(Bool.self, forKey: .cohereFastDecode)) == false {
+			for mode in EffectivePerformance.allCases {
+				var tuning = tuning(for: mode)
+				tuning.fastDecode = false
+				setTuning(tuning, for: mode)
+			}
+		}
+		func legacy(_ key: CodingKeys) -> LegacyModeTuning? {
+			(try? c.decodeIfPresent(LegacyModeTuning.self, forKey: key)) ?? nil
+		}
+		let low = legacy(.lowEnergyTuning)
+		let targets = [legacy(.lowEnergyTuning), legacy(.balancedTuning), legacy(.maxTuning)]
+			.map { $0?.gpuTargetWatts ?? 0 }
+		let set = targets.filter { $0 > 0 }
+		if !set.isEmpty {
+			powerLimitEnabled = true
+			powerLimitWatts = Self.clampedPowerLimit(set.min() ?? powerLimitWatts)
+			powerLimitScope = targets[0] > 0 && set.count == 1 ? .lowEnergyOnly : .always
+		}
+		if !c.contains(.llmUnloadSoonerInLowEnergy) {
+			llmUnloadSoonerInLowEnergy = low?.llmUnloadMinutes != 0
+		} else {
+			llmUnloadSoonerInLowEnergy = value(.llmUnloadSoonerInLowEnergy, true, in: c)
+		}
+	}
+
+	private func value<T: Decodable>(_ key: CodingKeys, _ fallback: T, in c: KeyedDecodingContainer<CodingKeys>) -> T {
+		(try? c.decodeIfPresent(T.self, forKey: key)) ?? fallback
 	}
 
 	public func encode(to encoder: Encoder) throws {
@@ -373,10 +387,7 @@ public struct PerformanceSettings: Codable, Equatable, Sendable {
 		try c.encode(followSystemLowPower, forKey: .followSystemLowPower)
 		try c.encode(stepDownWhenHot, forKey: .stepDownWhenHot)
 		try c.encode(llmOverride, forKey: .llmOverride)
-		try c.encode(asrParallelWorkers, forKey: .asrParallelWorkers)
-		try c.encode(whisperGPUMel, forKey: .whisperGPUMel)
-		try c.encode(cohereFastDecode, forKey: .cohereFastDecode)
-		try c.encode(llmPromptKVCache, forKey: .llmPromptKVCache)
+		try c.encode(llmUnloadSoonerInLowEnergy, forKey: .llmUnloadSoonerInLowEnergy)
 		try c.encode(llmPrefillStepSize, forKey: .llmPrefillStepSize)
 		try c.encode(llmQuantizedKVCache, forKey: .llmQuantizedKVCache)
 		try c.encode(powerLimitEnabled, forKey: .powerLimitEnabled)

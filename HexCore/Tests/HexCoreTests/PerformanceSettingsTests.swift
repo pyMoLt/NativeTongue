@@ -20,8 +20,7 @@ final class PerformanceSettingsTests: XCTestCase {
 		let decoded = try JSONDecoder().decode(HexSettings.self, from: data)
 		XCTAssertEqual(decoded.performance, PerformanceSettings())
 		XCTAssertEqual(decoded.performance.mode, .balanced)
-		XCTAssertTrue(decoded.performance.llmPromptKVCache)
-		XCTAssertTrue(decoded.performance.cohereFastDecode)
+		XCTAssertTrue(decoded.performance.llmUnloadSoonerInLowEnergy)
 		XCTAssertTrue(decoded.performance.followSystemLowPower)
 		XCTAssertTrue(decoded.performance.powerLimitEnabled)
 		XCTAssertEqual(decoded.performance.powerLimitWatts, 10)
@@ -31,9 +30,9 @@ final class PerformanceSettingsTests: XCTestCase {
 	func testPerformanceRoundTripAndTolerantDecoding() throws {
 		var settings = HexSettings()
 		settings.performance.mode = .autoPower
-		settings.performance.asrParallelWorkers = .two
 		settings.performance.llmPrefillStepSize = 1024
-		settings.performance.maxTuning.asrWorkers = 6
+		settings.performance.maxTuning.mlxCacheMB = 128
+		settings.performance.llmUnloadSoonerInLowEnergy = false
 		settings.performance.lowEnergyASRModel = "parakeet-ultra-coreml"
 		settings.performance.liveSystemStyle = .gauges
 		let data = try JSONEncoder().encode(settings)
@@ -42,10 +41,41 @@ final class PerformanceSettingsTests: XCTestCase {
 		let partial = #"{"performance":{"mode":"maxSpeed","whisperGPUMel":"bogus","llmPrefillStepSize":333,"powerLimitWatts":500}}"#.data(using: .utf8)!
 		let decoded = try JSONDecoder().decode(HexSettings.self, from: partial).performance
 		XCTAssertEqual(decoded.mode, .maxSpeed)
-		XCTAssertEqual(decoded.whisperGPUMel, .automatic)
+		XCTAssertFalse(decoded.resolvedWhisperGPUMel(onACPower: true))
 		XCTAssertEqual(decoded.llmPrefillStepSize, 0)
 		XCTAssertEqual(decoded.powerLimitWatts, 40)
-		XCTAssertTrue(decoded.llmPromptKVCache)
+	}
+
+	func testEarlierControlsAreCarriedOverAndNoLongerWritten() throws {
+		let old = #"""
+		{"mode":"maxSpeed","cohereFastDecode":false,"asrParallelWorkers":4,"whisperGPUMel":"enabled","llmPromptKVCache":false,
+		 "powerLimitEnabled":false,"lowEnergyTuning":{"gpuTargetWatts":15,"llmUnloadMinutes":0,"asrWorkers":2},
+		 "maxTuning":{"asrWorkers":8,"llmUnloadMinutes":0}}
+		"""#.data(using: .utf8)!
+		let decoded = try JSONDecoder().decode(PerformanceSettings.self, from: old)
+		for mode in EffectivePerformance.allCases {
+			XCTAssertEqual(decoded.tuning(for: mode).fastDecode, false, "global fast decode off → every mode off")
+		}
+		XCTAssertTrue(decoded.powerLimitEnabled)
+		XCTAssertEqual(decoded.powerLimitWatts, 15)
+		XCTAssertEqual(decoded.powerLimitScope, .lowEnergyOnly)
+		XCTAssertFalse(decoded.llmUnloadSoonerInLowEnergy, "Low Energy was set to never unload")
+		XCTAssertFalse(decoded.resolvedWhisperGPUMel(onACPower: true))
+		XCTAssertEqual(decoded.resolvedASRWorkers(onACPower: true), 4, "workers follow the mode, not the old values")
+		let encoded = String(decoding: try JSONEncoder().encode(decoded), as: UTF8.self)
+		for key in ["cohereFastDecode", "asrParallelWorkers", "whisperGPUMel", "llmPromptKVCache", "gpuTargetWatts", "llmUnloadMinutes", "asrWorkers"] {
+			XCTAssertFalse(encoded.contains(key), "\(key) is no longer written")
+		}
+		XCTAssertEqual(try JSONDecoder().decode(PerformanceSettings.self, from: Data(encoded.utf8)), decoded)
+	}
+
+	func testGPUTargetsInSeveralModesBecomeOneLimitForAllModes() throws {
+		let old = #"{"balancedTuning":{"gpuTargetWatts":20},"maxTuning":{"gpuTargetWatts":25},"lowEnergyTuning":{"gpuTargetWatts":0}}"#
+		let decoded = try JSONDecoder().decode(PerformanceSettings.self, from: Data(old.utf8))
+		XCTAssertTrue(decoded.powerLimitEnabled)
+		XCTAssertEqual(decoded.powerLimitWatts, 20)
+		XCTAssertEqual(decoded.powerLimitScope, .always)
+		XCTAssertTrue(decoded.llmUnloadSoonerInLowEnergy, "no Low Energy unload value → the default")
 	}
 
 	func testUnusedChunkSettingIsDropped() throws {
@@ -74,7 +104,7 @@ final class PerformanceSettingsTests: XCTestCase {
 		XCTAssertTrue(p.resolvedCohereFastDecode(onACPower: false))
 		XCTAssertFalse(p.resolvedLLMLowMemoryMode(onACPower: true))
 		XCTAssertTrue(p.resolvedLLMLowMemoryMode(onACPower: false))
-		p.cohereFastDecode = false
+		p.maxTuning.fastDecode = false
 		XCTAssertFalse(p.resolvedCohereFastDecode(onACPower: true))
 
 		p.autoOnAdapter = .balanced
@@ -87,12 +117,9 @@ final class PerformanceSettingsTests: XCTestCase {
 		var p = PerformanceSettings()
 		p.mode = .maxSpeed
 		p.llmOverride = .balanced
-		p.asrParallelWorkers = .one
-		p.whisperGPUMel = .disabled
 		XCTAssertEqual(p.effectiveLLMMode(onACPower: true), .balanced)
 		XCTAssertTrue(p.resolvedLLMLowMemoryMode(onACPower: true))
-		XCTAssertEqual(p.resolvedASRWorkers(onACPower: true), 1)
-		XCTAssertFalse(p.resolvedWhisperGPUMel(onACPower: true))
+		XCTAssertEqual(p.resolvedASRWorkers(onACPower: true), 4, "workers follow the speech mode (Max)")
 		p.llmPrefillStepSize = 1024
 		XCTAssertEqual(p.resolvedPrefillStepSize(onACPower: false), 1024)
 		p.mode = .balanced
@@ -114,8 +141,11 @@ final class PerformanceSettingsTests: XCTestCase {
 		XCTAssertFalse(p.resolvedOverlapFiles(onACPower: true))
 		p.powerLimitEnabled = false
 		XCTAssertNil(p.resolvedGPUTargetMilliwatts(onACPower: true))
-		p.lowEnergyTuning.gpuTargetWatts = 15
-		XCTAssertEqual(p.resolvedGPUTargetMilliwatts(onACPower: true), 15_000)
+		p.llmUnloadSoonerInLowEnergy = false
+		XCTAssertNil(p.resolvedLLMUnloadMinutes(onACPower: true), "the memory setting alone decides")
+		p.mode = .balanced
+		p.llmUnloadSoonerInLowEnergy = true
+		XCTAssertNil(p.resolvedLLMUnloadMinutes(onACPower: true), "only in Low Energy")
 	}
 
 	func testPowerLimitScope() {
@@ -125,10 +155,7 @@ final class PerformanceSettingsTests: XCTestCase {
 		p.powerLimitScope = .always
 		p.powerLimitWatts = 12
 		XCTAssertEqual(p.resolvedGPUTargetMilliwatts(onACPower: true), 12_000)
-		p.maxTuning.gpuTargetWatts = 0
-		XCTAssertNil(p.resolvedGPUTargetMilliwatts(onACPower: true))
 		p.powerLimitWatts = 1
-		p.maxTuning.gpuTargetWatts = nil
 		XCTAssertEqual(p.resolvedGPUTargetMilliwatts(onACPower: true), 5_000)
 	}
 
@@ -175,8 +202,6 @@ final class PerformanceSettingsTests: XCTestCase {
 		p.mode = .maxSpeed
 		p.memoryClassOverride = 16
 		XCTAssertEqual(p.resolvedASRWorkers(onACPower: true, environment: PerformanceEnvironment(physicalMemoryGB: 48)), 3)
-		p.maxTuning.asrWorkers = 16
-		XCTAssertEqual(p.resolvedASRWorkers(onACPower: true), 16)
 	}
 
 	func testUltraChipsCountTwoDies() {
@@ -205,8 +230,8 @@ final class PerformanceSettingsTests: XCTestCase {
 	}
 
 	func testSettingsWithTheFormerPromptLookupSwitchesStillLoad() throws {
-		let data = #"{"llmFastDecode":false,"balancedTuning":{"promptLookup":false,"asrWorkers":2}}"#.data(using: .utf8)!
+		let data = #"{"llmFastDecode":false,"balancedTuning":{"promptLookup":false,"asrWorkers":2,"mlxCacheMB":128}}"#.data(using: .utf8)!
 		let decoded = try JSONDecoder().decode(PerformanceSettings.self, from: data)
-		XCTAssertEqual(decoded.balancedTuning.asrWorkers, 2)
+		XCTAssertEqual(decoded.balancedTuning.mlxCacheMB, 128)
 	}
 }
