@@ -1,3 +1,10 @@
+# NativeTongue 3.6.1
+
+## Behoben in 3.6.1
+
+- **Gemma-Drafter funktionieren** — mit eingeschalteter Beschleunigung fallen Gemma- und MedGemma-Modelle nicht mehr bei jedem Diktat auf deinen Originaltext zurück. Für früher installierte Modelle den Drafter einmal neu einschalten, dann lädt die App die kleine fehlende Datei nach.
+- **Keine Weblinks in der App** — die Wortpakete gibt es als eigenen Download auf der Release-Seite.
+
 # NativeTongue 3.6.0
 
 ## Neu in 3.6

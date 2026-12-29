@@ -48,7 +48,24 @@ public enum LLMModelInstaller {
 		"config.json", "generation_config.json", "*.safetensors", "model.safetensors.index.json",
 		"tokenizer.json", "tokenizer_config.json", "special_tokens_map.json", "chat_template.jinja",
 		"chat_template.json", "tokenizer.model", "vocab.json", "merges.txt", "added_tokens.json",
+		"processor_config.json", "preprocessor_config.json",
 	]
+
+	/// Processor files of a vision-language build. Gemma assistant drafters run on that build, so
+	/// a model installed before these files were part of the download needs them to use its drafter.
+	static let processorGlobs = ["processor_config.json", "preprocessor_config.json"]
+
+	/// True when the model folder holds the processor file the vision-language build reads.
+	public static func hasProcessorFiles(repository: String, baseDirectory: URL) -> Bool {
+		FileManager.default.fileExists(
+			atPath: localDirectory(repository: repository, baseDirectory: baseDirectory).appendingPathComponent("processor_config.json").path)
+	}
+
+	/// Downloads only the processor files of an installed model (a few kilobytes).
+	public static func downloadProcessorFiles(repository: String, revision: String, baseDirectory: URL) async throws {
+		let hub = HubApi(downloadBase: baseDirectory, cache: nil, useOfflineMode: false)
+		_ = try await hub.snapshot(from: Hub.Repo(id: repository), revision: revision, matching: processorGlobs)
+	}
 
 	/// Accepts "org/name", "https://huggingface.co/org/name" and links to a
 	/// file or tree inside the repository.

@@ -180,7 +180,7 @@ final class LexiconPackAcceptanceTests: XCTestCase {
 		.appendingPathComponent("dev-docs", isDirectory: true)
 
 	private static let index: LexiconIndex? = {
-		let packsDirectory = docs.appendingPathComponent("06-wortlisten/packs", isDirectory: true)
+		let packsDirectory = docs.appendingPathComponent("archiv/06-wortlisten/packs", isDirectory: true)
 		let packs = ["medical-de", "medical-en", "anatomy-la", "technical"].compactMap { id -> LexiconPack? in
 			guard let data = try? Data(contentsOf: packsDirectory.appendingPathComponent("\(id).json")) else { return nil }
 			return try? JSONDecoder().decode(LexiconPack.self, from: data)
@@ -193,7 +193,7 @@ final class LexiconPackAcceptanceTests: XCTestCase {
 	}()
 
 	private func benchmarkText(_ name: String) throws -> String {
-		let url = Self.docs.appendingPathComponent("04-tests/ergebnisse/2026-09-26_benchmark-matrix/\(name)--Terminology-de-en.json")
+		let url = Self.docs.appendingPathComponent("archiv/04-tests/ergebnisse/2026-09-26_benchmark-matrix/\(name)--Terminology-de-en.json")
 		guard let data = try? Data(contentsOf: url),
 		      let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
 		      let text = json["text"] as? String

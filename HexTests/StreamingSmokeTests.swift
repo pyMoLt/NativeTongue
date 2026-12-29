@@ -56,7 +56,7 @@ final class StreamingSmokeTests: XCTestCase {
 
   private func recording() throws -> [Float] {
     let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    let url = root.appendingPathComponent("dev-docs/04-tests/audio/Terminology-de-en.m4a")
+    let url = root.appendingPathComponent("dev-docs/archiv/04-tests/audio/Terminology-de-en.m4a")
     guard FileManager.default.fileExists(atPath: url.path) else { throw XCTSkip("Private audio fixture missing") }
     return try AudioFileLoader.load(url: url, targetSampleRate: 16_000)
   }
@@ -163,7 +163,7 @@ final class StreamingSmokeTests: XCTestCase {
 
   private func fixture(_ name: String) throws -> [Float] {
     let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    let url = root.appendingPathComponent("dev-docs/04-tests/audio/\(name)")
+    let url = root.appendingPathComponent("dev-docs/archiv/04-tests/audio/\(name)")
     guard FileManager.default.fileExists(atPath: url.path) else { throw XCTSkip("Private audio fixture missing") }
     return try AudioFileLoader.load(url: url, targetSampleRate: 16_000)
   }
@@ -233,7 +233,7 @@ final class StreamingSmokeTests: XCTestCase {
   /// represents an explicit dictation-box action after streaming has ended.
   func testStreamingPipelineAblationsWithOptionalBoxAI() async throws {
     let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    let packURL = root.appendingPathComponent("dev-docs/06-wortlisten/packs/technical.json")
+    let packURL = root.appendingPathComponent("dev-docs/archiv/06-wortlisten/packs/technical.json")
     let pack = try JSONDecoder().decode(LexiconPack.self, from: Data(contentsOf: packURL))
     var packAliases: [String: String] = [:]
     for entry in pack.entries {

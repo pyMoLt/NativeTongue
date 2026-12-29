@@ -173,9 +173,11 @@ struct PostProcessingPageView: View {
       onInstall: { models.install(model, settings: post) { selectIfUnset(model) } },
       onRemove: { models.remove(model, settings: post) },
       onForget: model.isCustom ? { forgetCustom(model) } : nil,
-      isAccelerated: LLMModelCatalog.isAccelerated(model, settings: post),
+      // On only when the drafter can run: a Gemma install without its processor file shows it off,
+      // so switching it on offers the download that completes it.
+      isAccelerated: LLMModelCatalog.isAccelerated(model, settings: post) && models.isAcceleratorInstalled(model),
       onAccelerate: { on in
-        guard on, let accelerator = model.accelerator, !models.isAcceleratorInstalled(accelerator) else {
+        guard on, model.accelerator != nil, !models.isAcceleratorInstalled(model) else {
           setAccelerated(model, on)
           return
         }
@@ -782,26 +784,28 @@ final class LLMModelManager {
   func refresh(settings: PostProcessingSettings) {
     let all = LLMModelCatalog.all(settings: settings)
     installed = Set(all.filter { llm.isInstalled($0) }.map(\.id))
-    installedAccelerators = Set(all.compactMap(\.accelerator).filter { llm.isAcceleratorInstalled($0) }.map(\.repository))
+    installedAccelerators = Set(all.filter { $0.accelerator != nil && llm.isAcceleratorInstalled($0) }.map(\.id))
   }
 
-  func isAcceleratorInstalled(_ accelerator: LLMAccelerator) -> Bool {
-    installedAccelerators.contains(accelerator.repository)
+  /// The drafter of `model` is installed and ready (keyed by model: Gemma builds share a drafter
+  /// but each needs its own processor files).
+  func isAcceleratorInstalled(_ model: LLMModelDescriptor) -> Bool {
+    installedAccelerators.contains(model.id)
   }
 
   /// Downloads the drafter of `model` (only after the user confirmed in the download window).
   func installAccelerator(for model: LLMModelDescriptor, onInstalled: @escaping @MainActor () -> Void) {
-    guard let accelerator = model.accelerator, acceleratorDownloads[model.id] == nil else { return }
+    guard model.accelerator != nil, acceleratorDownloads[model.id] == nil else { return }
     error = nil
     acceleratorProgress[model.id] = 0
     acceleratorDownloads[model.id] = Task {
       do {
-        try await llm.installAccelerator(accelerator) { value in
+        try await llm.installAccelerator(model) { value in
           Task { @MainActor in if self.acceleratorProgress[model.id] != nil { self.acceleratorProgress[model.id] = value } }
         }
         try Task.checkCancellation()
-        if llm.isAcceleratorInstalled(accelerator) {
-          installedAccelerators.insert(accelerator.repository)
+        if llm.isAcceleratorInstalled(model) {
+          installedAccelerators.insert(model.id)
           onInstalled()
         }
       } catch is CancellationError {

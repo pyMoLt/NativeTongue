@@ -99,9 +99,7 @@ enum TestAudio {
 			.deletingLastPathComponent() // HexCore
 			.deletingLastPathComponent() // NativeTongue
 			.deletingLastPathComponent() // Local_ASR
-		let devDocsURL = root.appendingPathComponent("dev-docs/04-tests/audio/\(name)")
-		let legacyURL = root.appendingPathComponent("dev-docs/04-tests/audio/\(name)")
-		let url = FileManager.default.fileExists(atPath: devDocsURL.path) ? devDocsURL : legacyURL
+		let url = root.appendingPathComponent("dev-docs/archiv/04-tests/audio/\(name)")
 		guard FileManager.default.fileExists(atPath: url.path) else {
 			throw XCTSkip("Private audio fixture \(name) not available")
 		}

@@ -6315,16 +6315,6 @@
         }
       }
     },
-    "Get word packs" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wortpakete holen"
-          }
-        }
-      }
-    },
     "Gives the AI direct access to text before the cursor." : {
       "localizations" : {
         "de" : {
@@ -10422,16 +10412,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Öffnet oder schließt das Menüleistenfenster."
-          }
-        }
-      }
-    },
-    "Opens the release page with the word packs." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Öffnet die Release-Seite mit den Wortpaketen."
           }
         }
       }

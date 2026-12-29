@@ -93,8 +93,10 @@ struct LLMClient {
   var install: @Sendable (_ descriptor: LLMModelDescriptor, _ progress: @escaping @Sendable (Double) -> Void) async throws -> Void
   var remove: @Sendable (_ descriptor: LLMModelDescriptor) async throws -> Void
   /// Drafter of a model (model card → Acceleration).
-  var isAcceleratorInstalled: @Sendable (_ accelerator: LLMAccelerator) -> Bool = { _ in false }
-  var installAccelerator: @Sendable (_ accelerator: LLMAccelerator, _ progress: @escaping @Sendable (Double) -> Void) async throws -> Void
+  /// The drafter of `model` can run: it is installed, and a Gemma assistant also needs the
+  /// processor files of its model.
+  var isAcceleratorInstalled: @Sendable (_ model: LLMModelDescriptor) -> Bool = { _ in false }
+  var installAccelerator: @Sendable (_ model: LLMModelDescriptor, _ progress: @escaping @Sendable (Double) -> Void) async throws -> Void
   /// Loads or drops the drafter of the loaded model after the switch changed.
   var refreshAccelerator: @Sendable (_ settings: PostProcessingSettings) async -> Void = { _ in }
   var remoteInfo: @Sendable (_ linkOrID: String) async throws -> LLMRemoteInfo
@@ -139,14 +141,19 @@ extension LLMClient: DependencyKey {
           }
         }
       },
-      isAcceleratorInstalled: { LLMModelInstaller.isInstalled(repository: $0.repository, baseDirectory: LLMHost.baseDirectory) },
-      installAccelerator: { accelerator, progress in
+      isAcceleratorInstalled: { LLMHost.isAcceleratorReady(for: $0) },
+      installAccelerator: { model, progress in
+        guard let accelerator = model.accelerator else { return }
         _ = try await LLMModelInstaller.download(
           repository: accelerator.repository,
           revision: accelerator.revision,
           baseDirectory: LLMHost.baseDirectory,
           progress: progress
         )
+        if accelerator.kind == .assistant,
+           !LLMModelInstaller.hasProcessorFiles(repository: model.repository, baseDirectory: LLMHost.baseDirectory) {
+          try await LLMModelInstaller.downloadProcessorFiles(repository: model.repository, revision: model.revision, baseDirectory: LLMHost.baseDirectory)
+        }
       },
       refreshAccelerator: { await host.refreshAccelerator(settings: $0) },
       remoteInfo: { text in
@@ -700,10 +707,20 @@ actor LLMHost {
       throw PolishFailure.modelNotInstalled
     }
     if loadedModelID != descriptor.id { await engine.unload() }
-    let drafter = Self.drafterDirectory(for: descriptor, settings: settings)
-    // Gemma assistants read the shared attention cache of the vision-language build.
-    let architecture: LocalLLMArchitecture = drafter != nil && descriptor.accelerator?.kind == .assistant ? .vision : .text
-    try await engine.load(directory: directory, architecture: architecture)
+    var drafter = Self.drafterDirectory(for: descriptor, settings: settings)
+    // Gemma assistants read the shared attention cache of the vision-language build. If that
+    // build cannot load, the model runs as text without its drafter instead of failing.
+    if drafter != nil, descriptor.accelerator?.kind == .assistant {
+      do {
+        try await engine.load(directory: directory, architecture: .vision)
+      } catch {
+        llmLogger.error("AI model acceleration unavailable: \(error.localizedDescription, privacy: .private)")
+        drafter = nil
+        try await engine.load(directory: directory, architecture: .text)
+      }
+    } else {
+      try await engine.load(directory: directory, architecture: .text)
+    }
     // Another call may have unloaded the engine while it was loading.
     loadedModelID = await engine.loadedDirectory == directory ? descriptor.id : nil
     guard loadedModelID != nil else { throw LocalLLMError.notLoaded }
@@ -723,10 +740,18 @@ actor LLMHost {
     }
   }
 
-  /// The installed drafter of `descriptor` when its Acceleration switch is on.
+  /// The drafter of `model` is installed and can run (a Gemma assistant also needs the processor
+  /// files of its model, which older installs lack).
+  static func isAcceleratorReady(for model: LLMModelDescriptor) -> Bool {
+    guard let accelerator = model.accelerator,
+          LLMModelInstaller.isInstalled(repository: accelerator.repository, baseDirectory: baseDirectory) else { return false }
+    return accelerator.kind != .assistant || LLMModelInstaller.hasProcessorFiles(repository: model.repository, baseDirectory: baseDirectory)
+  }
+
+  /// The installed drafter of `descriptor` when its Acceleration switch is on and it can run.
   private static func drafterDirectory(for descriptor: LLMModelDescriptor, settings: PostProcessingSettings) -> URL? {
     guard LLMModelCatalog.isAccelerated(descriptor, settings: settings), let accelerator = descriptor.accelerator,
-          LLMModelInstaller.isInstalled(repository: accelerator.repository, baseDirectory: baseDirectory)
+          isAcceleratorReady(for: descriptor)
     else { return nil }
     return LLMModelInstaller.localDirectory(repository: accelerator.repository, baseDirectory: baseDirectory)
   }
